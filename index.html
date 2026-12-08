@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vista Villa — Планинска вила в Катарино СПА, до Банско</title>
+  <meta name="description" content="Планинска вила за до 8 гости (4 възрастни + 4 деца) в Катарино СПА, до Банско. Камина, гледка към Пирин, 100 Mbps Wi-Fi, 100 м до минералните басейни. Директни резервации от €300/нощ.">
+  <meta name="theme-color" content="#123226">
+
+  <!-- Open Graph / Social -->
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://vistavilla.estate/">
+  <meta property="og:title" content="Vista Villa — Планинска вила в Катарино СПА, до Банско">
+  <meta property="og:description" content="Планинска вила за до 8 гости в Катарино СПА, до Банско. Камина, гледка към Пирин, 100 Mbps Wi-Fi. Директни резервации от €300/нощ.">
+  <meta property="og:image" content="https://vistavilla.estate/img/og-cover.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body id="top">
+  <a class="skip-link" href="#main-content" data-i18n="skipToContent">Към съдържанието</a>
+
+  <!-- ====================================================================
+       Sticky Top Bar
+       ==================================================================== -->
+  <header class="site-header">
+    <div class="container site-header__inner">
+      <a class="brand" href="#top" aria-label="Vista Villa">Vista Villa</a>
+
+      <nav class="desktop-nav" aria-label="Основна навигация">
+        <a href="#gallery" data-nav="gallery" data-i18n="navGallery">Снимки</a>
+        <a href="#villa" data-nav="villa" data-i18n="navVilla">Вилата</a>
+        <a href="#rooms" data-nav="rooms" data-i18n="navRooms">Стаи</a>
+        <a href="#prices" data-nav="prices" data-i18n="navPrices">Цени</a>
+        <a href="#location" data-nav="location" data-i18n="navLocation">Локация</a>
+        <a href="#contact" data-nav="contact" data-i18n="navContact">Контакт</a>
+      </nav>
+
+      <div class="header-actions">
+        <div class="lang-switch" role="group" aria-label="Избор на език">
+          <button type="button" class="lang-switch__btn" data-lang-btn="bg" aria-pressed="true">BG</button>
+          <span class="lang-switch__sep" aria-hidden="true">|</span>
+          <button type="button" class="lang-switch__btn" data-lang-btn="en" aria-pressed="false">EN</button>
+        </div>
+
+        <button type="button" class="btn btn--primary btn--compact header-cta" data-action="check-dates" data-i18n="ctaCheckDates">
+          Провери дати
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <!-- ==================================================================
+         Hero (Desktop scrim + straddling booking card; Phone stacked cleanly)
+         ================================================================== -->
+    <section class="hero" aria-labelledby="hero-heading">
+      <div class="hero__stage">
+        <div class="hero__media">
+          <img
+            class="hero__img"
+            src="img/hero.webp"
+            alt="Дървената фасада на Vista Villa в СПА комплекс Катарино"
+            width="1600"
+            height="1200"
+            fetchpriority="high"
+            decoding="async"
+          >
+        </div>
+        <div class="hero__scrim" aria-hidden="true"></div>
+
+        <div class="hero__content">
+          <h1 id="hero-heading" class="hero__title" data-i18n="heroH1">Планинска вила
+с гледка към Пирин</h1>
+          <p class="hero__value" data-i18n="heroValue">Катарино СПА, до Банско · до 8 гости</p>
+          <ul class="hero__chips" aria-label="Основни характеристики">
+            <li class="hero__chip" data-i18n="chipBedrooms">2 спални</li>
+            <li class="hero__chip" data-i18n="chipArea">100 кв.м</li>
+            <li class="hero__chip" data-i18n="chipWifi">Wi-Fi 100 Mbps</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Mobile visible section anchors right below hero (no hidden menu) -->
+      <nav class="mobile-anchors" aria-label="Бързи връзки">
+        <div class="container">
+          <ul class="mobile-anchors__list">
+            <li><a href="#gallery" data-i18n="navGallery">Снимки</a></li>
+            <li><a href="#villa" data-i18n="navVilla">Вилата</a></li>
+            <li><a href="#rooms" data-i18n="navRooms">Стаи</a></li>
+            <li><a href="#prices" data-i18n="navPrices">Цени</a></li>
+            <li><a href="#location" data-i18n="navLocation">Локация</a></li>
+            <li><a href="#contact" data-i18n="navContact">Контакт</a></li>
+          </ul>
+        </div>
+      </nav>
+
+      <!-- Desktop Floating Booking Request Card -->
+      <div class="hero__card-wrap">
+        <div class="container">
+          <div class="booking-card" aria-label="Избор на дати и ориентировъчна цена">
+            <div class="booking-card__grid">
+              <div class="field">
+                <label class="field__label" for="hero-checkin" data-i18n="labelCheckin">Пристигане</label>
+                <input class="field__input" type="date" id="hero-checkin" data-sync-date="checkin">
+              </div>
+
+              <div class="field">
+                <label class="field__label" for="hero-checkout" data-i18n="labelCheckout">Заминаване</label>
+                <input class="field__input" type="date" id="hero-checkout" data-sync-date="checkout">
+              </div>
+
+              <div class="field">
+                <span class="field__label" id="hero-guests-label" data-i18n="labelGuests">Гости</span>
+                <button
+                  type="button"
+                  class="field__trigger"
+                  id="hero-guests-trigger"
+                  aria-labelledby="hero-guests-label hero-guests-summary"
+                  aria-expanded="false"
+                  aria-controls="hero-guests-popover"
+                >
+                  <span id="hero-guests-summary" data-guests-summary>2 възрастни, 0 деца</span>
+                  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M6 9l6 6 6-6"/>
+                  </svg>
+                </button>
+
+                <div class="guest-popover" id="hero-guests-popover" hidden>
+                  <div class="stepper-row">
+                    <div>
+                      <div class="stepper-row__title" data-i18n="labelAdults">Възрастни</div>
+                      <div class="stepper-row__sub" data-i18n="adultsHint">До 4 възрастни</div>
+                    </div>
+                    <div class="stepper">
+                      <button type="button" class="stepper__btn" data-guest-step="adults:-1" aria-label="-">−</button>
+                      <span class="stepper__value" data-guest-count="adults">2</span>
+                      <button type="button" class="stepper__btn" data-guest-step="adults:1" aria-label="+">+</button>
+                    </div>
+                  </div>
+                  <div class="stepper-row">
+                    <div>
+                      <div class="stepper-row__title" data-i18n="labelChildren">Деца</div>
+                      <div class="stepper-row__sub" data-i18n="childrenHint">До 4 деца</div>
+                    </div>
+                    <div class="stepper">
+                      <button type="button" class="stepper__btn" data-guest-step="children:-1" aria-label="-">−</button>
+                      <span class="stepper__value" data-guest-count="children">0</span>
+                      <button type="button" class="stepper__btn" data-guest-step="children:1" aria-label="+">+</button>
+                    </div>
+                  </div>
+                  <div style="margin-top: 12px;">
+                    <button type="button" class="btn btn--secondary btn--compact btn--full" id="hero-guests-done" data-i18n="guestDone">Готово</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="booking-card__price-col" aria-live="polite">
+                <div class="booking-card__price-caption" id="hero-price-caption">от</div>
+                <div class="booking-card__price-eur" id="hero-price-eur">€300 <span style="font-size:16px;font-weight:400;color:var(--muted);">/ нощ</span></div>
+                <div class="booking-card__price-bgn" id="hero-price-bgn">≈ 587 лв.</div>
+              </div>
+            </div>
+
+            <div class="booking-card__footer">
+              <button type="button" class="btn btn--primary btn--full" data-action="check-dates" data-i18n="ctaCheckDates">
+                Провери дати
+              </button>
+              <p class="booking-card__note" id="hero-availability-note" data-i18n="availabilityPromise">
+                Потвърждаваме наличността до 2 часа
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================================================================
+         Highlights Strip (4 items)
+         ================================================================== -->
+    <section class="highlights" aria-label="Основни предимства">
+      <div class="container">
+        <ul class="highlights__list">
+          <li class="highlights__item">
+            <svg class="highlights__icon" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 25L12 10l6 9 4-6 7 12H3z"/>
+              <path d="M9.5 14.5l2.5 2 2.5-2"/>
+            </svg>
+            <span data-i18n="hlView">Гледка към Пирин</span>
+          </li>
+          <li class="highlights__item">
+            <svg class="highlights__icon" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4" y="6" width="24" height="20" rx="2"/>
+              <path d="M2 6h28M9 26v-9a7 7 0 0114 0v9"/>
+              <path d="M16 14c1.5 2 2.5 3.5 2.5 5.2a2.5 2.5 0 01-5 0C13.5 17.5 14.5 16 16 14z"/>
+            </svg>
+            <span data-i18n="hlFireplace">Камина</span>
+          </li>
+          <li class="highlights__item">
+            <svg class="highlights__icon" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 13a16 16 0 0122 0"/>
+              <path d="M9 17.5a10.5 10.5 0 0114 0"/>
+              <path d="M13 21.5a4.5 4.5 0 016 0"/>
+              <circle cx="16" cy="25" r="1.4" fill="currentColor" stroke="none"/>
+            </svg>
+            <span data-i18n="hlWifi">Wi-Fi 100 Mbps</span>
+          </li>
+          <li class="highlights__item">
+            <svg class="highlights__icon" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M16 7c-3 4-4 8-4 12a4 4 0 008 0c0-4-1-8-4-12z"/>
+              <path d="M12.5 19.5C8.5 18 6 15 5 11c4.5.5 7.5 2.5 9 5.5"/>
+              <path d="M19.5 19.5c4-1.5 6.5-4.5 7.5-8.5-4.5.5-7.5 2.5-9 5.5"/>
+              <path d="M7 24h18"/>
+            </svg>
+            <span data-i18n="hlSpa">СПА на 100 м</span>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ==================================================================
+         Gallery Mosaic + Mobile Swipe Stage (All 15 Photos in Lightbox)
+         ================================================================== -->
+    <section id="gallery" class="section" aria-labelledby="gallery-heading">
+      <div class="container">
+        <div class="section-header section-header--center">
+          <h2 id="gallery-heading" data-i18n="galleryTitle">Галерия</h2>
+        </div>
+
+        <!-- Desktop 1 large + 3 stacked mosaic (matches Mockup A2) -->
+        <div class="gallery-mosaic">
+          <button type="button" class="gallery-tile gallery-tile--lead" data-open-lightbox="0">
+            <img src="img/living-room.webp" alt="Просторна дневна с дървен таван, голям ъглов диван и телевизор" width="1400" height="1050" loading="lazy" decoding="async">
+            <span class="gallery-tile__caption" data-gallery-label="0">Дневна</span>
+          </button>
+
+          <div class="gallery-mosaic__side">
+            <button type="button" class="gallery-tile gallery-tile--side" data-open-lightbox="1">
+              <img src="img/thumbs/balcony.webp" alt="Тераса с мека мебел и панорамна гледка към Пирин и гората" width="720" height="540" loading="lazy" decoding="async">
+              <span class="gallery-tile__caption" data-gallery-label="1">Балкон</span>
+            </button>
+
+            <button type="button" class="gallery-tile gallery-tile--side" data-open-lightbox="2">
+              <img src="img/thumbs/bedroom-1.webp" alt="Първа спалня със super king size легло и излаз към самостоятелен балкон" width="720" height="540" loading="lazy" decoding="async">
+              <span class="gallery-tile__caption" data-gallery-label="2">Спалня 1</span>
+            </button>
+
+            <button type="button" class="gallery-tile gallery-tile--side" data-open-lightbox="3">
+              <img src="img/thumbs/bathroom.webp" alt="Модерна баня с душ кабина, масажен душ и осветено огледало с отопление" width="720" height="540" loading="lazy" decoding="async">
+              <span class="gallery-tile__caption" data-gallery-label="3">Баня</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Phone single swipe stage with visible "1 / 15" counter (no tiny dots, no autoplay) -->
+        <div class="gallery-mobile" id="mobile-gallery">
+          <div class="gallery-mobile__frame">
+            <button type="button" class="gallery-mobile__btn" id="mobile-gallery-open">
+              <img class="gallery-mobile__img" id="mobile-gallery-img" src="img/thumbs/living-room.webp" alt="Просторна дневна с дървен таван, голям ъглов диван и телевизор" width="720" height="540" loading="lazy" decoding="async">
+            </button>
+          </div>
+          <div class="gallery-mobile__controls">
+            <div class="gallery-mobile__meta">
+              <span id="mobile-gallery-count">1 / 15</span> · <span id="mobile-gallery-room">Дневна</span>
+            </div>
+            <div class="gallery-mobile__nav">
+              <button type="button" class="icon-btn" id="mobile-gallery-prev" aria-label="Предишна снимка">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+              </button>
+              <button type="button" class="icon-btn" id="mobile-gallery-next" aria-label="Следваща снимка">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="gallery-actions">
+          <button type="button" class="btn btn--secondary" data-open-lightbox="0" data-i18n="galleryAllBtn">
+            Всички 15 снимки
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================================================================
+         About the Villa, 6 Facts & 6-Icon Amenities Grid
+         ================================================================== -->
+    <section id="villa" class="section section--compact" aria-labelledby="villa-heading">
+      <div class="container">
+        <div class="villa-grid">
+          <div class="villa-copy">
+            <h2 id="villa-heading" data-i18n="villaTitle">Вилата</h2>
+            <p class="villa-copy__lead" data-i18n="villaLead">
+              Планинска вила за до 8 души на крачка от минералните басейни на Катарино СПА — с камина, панорама към Пирин и бърз интернет.
+            </p>
+            <p data-i18n="villaP1">
+              Vista Villa съчетава уюта на естественото дърво и камък с удобствата на петзвезден СПА комплекс. Подходяща е за семейства, две двойки с деца или по-дълъг престой за дистанционна работа сред планината.
+            </p>
+            <p data-i18n="villaP2">
+              Разпределение за спане: 2 просторни спални, всяка с голямо легло (super king size) и 2 разтегателни детски легла — общо до 4 възрастни и 4 деца.
+            </p>
+          </div>
+
+          <div class="facts-grid" aria-label="Характеристики на вилата">
+            <div class="fact-card">
+              <span class="fact-card__label" data-i18n="factAreaLabel">Площ</span>
+              <span class="fact-card__value" data-i18n="factAreaValue">100 кв.м</span>
+            </div>
+            <div class="fact-card">
+              <span class="fact-card__label" data-i18n="factBedroomsLabel">Спални</span>
+              <span class="fact-card__value" data-i18n="factBedroomsValue">2 спални</span>
+            </div>
+            <div class="fact-card">
+              <span class="fact-card__label" data-i18n="factGuestsLabel">Гости</span>
+              <span class="fact-card__value" data-i18n="factGuestsValue">4 възрастни + 4 деца</span>
+            </div>
+            <div class="fact-card">
+              <span class="fact-card__label" data-i18n="factAcLabel">Климатизация</span>
+              <span class="fact-card__value" data-i18n="factAcValue">3 климатика</span>
+            </div>
+            <div class="fact-card">
+              <span class="fact-card__label" data-i18n="factLaundryLabel">Пералня</span>
+              <span class="fact-card__value" data-i18n="factLaundryValue">Пералня + сушилня</span>
+            </div>
+            <div class="fact-card">
+              <span class="fact-card__label" data-i18n="factWifiLabel">Интернет</span>
+              <span class="fact-card__value" data-i18n="factWifiValue">100 Mbps Wi-Fi</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 6-Icon Amenities Grid (Mockup A2) -->
+        <div class="amenities-wrap">
+          <div class="section-header section-header--center" style="margin-bottom: 0;">
+            <h2 data-i18n="amenitiesTitle">Удобства</h2>
+          </div>
+
+          <ul class="amenities-grid">
+            <li class="amenity-item">
+              <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="4" y="10" width="32" height="14" rx="3"/>
+                <path d="M9 19h22M12 28c0 2-1.5 3-1.5 4M20 28c0 2-1.5 3-1.5 4M28 28c0 2-1.5 3-1.5 4"/>
+              </svg>
+              <span data-i18n="amAc">Климатик</span>
+            </li>
+            <li class="amenity-item">
+              <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="7" y="5" width="26" height="30" rx="3"/>
+                <path d="M7 12h26"/>
+                <circle cx="20" cy="23" r="7"/>
+                <path d="M15.5 23.5c1.5-1.5 3 1.5 4.5 0s3-1.5 4.5 0"/>
+                <circle cx="12" cy="8.5" r="1" fill="currentColor" stroke="none"/>
+                <circle cx="16" cy="8.5" r="1" fill="currentColor" stroke="none"/>
+              </svg>
+              <span data-i18n="amWasher">Пералня</span>
+            </li>
+            <li class="amenity-item">
+              <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M6 16a20 20 0 0128 0"/>
+                <path d="M11 21.5a13 13 0 0118 0"/>
+                <path d="M16 26.5a6 6 0 018 0"/>
+                <circle cx="20" cy="31" r="1.8" fill="currentColor" stroke="none"/>
+              </svg>
+              <span data-i18n="amWifi">Wi-Fi</span>
+            </li>
+            <li class="amenity-item">
+              <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="6" y="8" width="28" height="24" rx="2"/>
+                <path d="M4 8h32M12 32V21a8 8 0 0116 0v11"/>
+                <path d="M20 18c1.8 2.4 3 4.2 3 6.2a3 3 0 01-6 0c0-2 1.2-3.8 3-6.2z"/>
+              </svg>
+              <span data-i18n="amFireplace">Камина</span>
+            </li>
+            <li class="amenity-item">
+              <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="5" y="14" width="30" height="20" rx="2"/>
+                <path d="M5 20h30M15 20v14M25 20v14"/>
+                <path d="M28 14V8h4v6"/>
+                <circle cx="10" cy="17" r="1" fill="currentColor" stroke="none"/>
+                <circle cx="14" cy="17" r="1" fill="currentColor" stroke="none"/>
+              </svg>
+              <span data-i18n="amKitchen">Кухня</span>
+            </li>
+            <li class="amenity-item">
+              <svg viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 31L15 11l7 11 5-7 9 16H4z"/>
+              </svg>
+              <span data-i18n="amView">Гледка</span>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================================================================
+         Rooms (All 6 Stacked — Zero Hidden Tabs)
+         ================================================================== -->
+    <section id="rooms" class="section" aria-labelledby="rooms-heading">
+      <div class="container">
+        <div class="section-header section-header--center">
+          <h2 id="rooms-heading" data-i18n="roomsTitle">Стаи</h2>
+          <p class="lead" data-i18n="roomsIntro">
+            Всички помещения на едно място — просторна дневна с кухня, две спални, модерна баня и балкон с гледка към Пирин.
+          </p>
+        </div>
+
+        <div class="rooms-grid" id="rooms-grid">
+          <!-- Populated from i18n.js for clean bilingual rendering -->
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================================================================
+         Prices & House Rules (NO Availability Calendar / NO Booked Dates)
+         ================================================================== -->
+    <section id="prices" class="section" aria-labelledby="prices-heading">
+      <div class="container">
+        <div class="section-header">
+          <h2 id="prices-heading" data-i18n="pricesTitle">Цени и условия</h2>
+          <p class="lead" data-i18n="pricesIntro">
+            Ясни цени за цялата вила (до 8 гости), без скрити комисиони от платформи. Изберете дати, за да видите общата сума.
+          </p>
+        </div>
+
+        <div class="pricing-tiers">
+          <!-- Current tier: until 31 Jan 2027 -->
+          <article class="tier-card tier-card--active">
+            <span class="tier-card__badge" data-i18n="tierCurrentBadge">До 31 януари 2027 г.</span>
+            <div class="tier-card__main">
+              <span class="tier-card__eur">€300</span>
+              <span class="tier-card__unit" data-i18n="perNightShort">/ нощ</span>
+              <span class="tier-card__bgn" data-bgn-for="300">≈ 587 лв.</span>
+            </div>
+            <ul class="tier-list">
+              <li>
+                <span data-i18n="tierNightlyLabel">Нощувка</span>
+                <span class="tier-list__val">€300 <span class="tier-list__sub" data-bgn-for="300">≈ 587 лв.</span></span>
+              </li>
+              <li>
+                <span data-i18n="tierWeeklyLabel">Седмичен престой (7 нощи)</span>
+                <span class="tier-list__val">€2 100 <span class="tier-list__sub" data-bgn-for="2100">≈ 4 107 лв.</span></span>
+              </li>
+              <li>
+                <span data-i18n="tierMonthlyLabel">Месечен престой (30 нощи)</span>
+                <span class="tier-list__val">€9 000 <span class="tier-list__sub" data-bgn-for="9000">≈ 17 602 лв.</span></span>
+              </li>
+            </ul>
+          </article>
+
+          <!-- Next tier: from 1 Feb 2027 -->
+          <article class="tier-card">
+            <span class="tier-card__badge" data-i18n="tierNextBadge">От 1 февруари 2027 г.</span>
+            <div class="tier-card__main">
+              <span class="tier-card__eur">€350</span>
+              <span class="tier-card__unit" data-i18n="perNightShort">/ нощ</span>
+              <span class="tier-card__bgn" data-bgn-for="350">≈ 685 лв.</span>
+            </div>
+            <ul class="tier-list">
+              <li>
+                <span data-i18n="tierNightlyLabel">Нощувка</span>
+                <span class="tier-list__val">€350 <span class="tier-list__sub" data-bgn-for="350">≈ 685 лв.</span></span>
+              </li>
+              <li>
+                <span data-i18n="tierWeeklyLabel">Седмичен престой (7 нощи)</span>
+                <span class="tier-list__val">€2 450 <span class="tier-list__sub" data-bgn-for="2450">≈ 4 792 лв.</span></span>
+              </li>
+              <li>
+                <span data-i18n="tierMonthlyLabel">Месечен престой (30 нощи)</span>
+                <span class="tier-list__val">€10 500 <span class="tier-list__sub" data-bgn-for="10500">≈ 20 536 лв.</span></span>
+              </li>
+            </ul>
+          </article>
+        </div>
+
+        <p class="rate-note" data-i18n="tierChangeNotice">
+          От 1 февруари 2027 г. нощувката става €350 (седмично €2 450, месечно €10 500). При престой, който обхваща и двата периода, калкулаторът изчислява всяка нощ по точната ѝ тарифа.
+        </p>
+
+        <!-- Synced Stay Calculator -->
+        <div class="calc-panel" aria-labelledby="calc-heading">
+          <h3 id="calc-heading" data-i18n="calcTitle">Калкулатор за престоя</h3>
+          <p class="lead" data-i18n="calcSubtitle">
+            Без календар за заетост — въведете желаните дати, а домакинът ще потвърди лично.
+          </p>
+
+          <div class="calc-panel__grid">
+            <div class="field">
+              <label class="field__label" for="calc-checkin" data-i18n="labelCheckin">Пристигане</label>
+              <input class="field__input" type="date" id="calc-checkin" data-sync-date="checkin">
+            </div>
+
+            <div class="field">
+              <label class="field__label" for="calc-checkout" data-i18n="labelCheckout">Заминаване</label>
+              <input class="field__input" type="date" id="calc-checkout" data-sync-date="checkout">
+            </div>
+
+            <div class="summary-box" id="calc-summary" aria-live="polite">
+              <!-- Live calculated breakdown -->
+            </div>
+          </div>
+
+          <div style="margin-top: 20px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px;">
+            <button type="button" class="btn btn--primary" data-action="check-dates" data-i18n="ctaCheckDates">
+              Провери дати
+            </button>
+            <span class="field__hint" data-i18n="directNoFeeNote">Директно запитване · Без такси на платформи</span>
+          </div>
+        </div>
+
+        <!-- Scannable House Rules & Why Book Direct -->
+        <div class="rules-layout">
+          <div class="panel-card">
+            <h3 data-i18n="rulesTitle">Правила и удобства на престоя</h3>
+            <p class="field__hint" style="margin-top: 8px; font-weight: 600; color: var(--ink);" data-i18n="rulesKnownTitle">Основни правила</p>
+            <ul class="check-list" id="rules-known-list"></ul>
+
+            <hr class="rules-divider">
+
+            <p class="field__hint" style="font-weight: 600; color: var(--ink);" data-i18n="rulesDetailsTitle">Допълнителни условия (потвърждават се при запитване)</p>
+            <ul class="check-list" id="rules-details-list"></ul>
+          </div>
+
+          <div class="panel-card panel-card--mist">
+            <h3 data-i18n="directTitle">Защо да резервирате директно</h3>
+            <ul class="direct-list" id="direct-points-list"></ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================================================================
+         Location, Distances & Katarino SPA Resort
+         ================================================================== -->
+    <section id="location" class="section" aria-labelledby="location-heading">
+      <div class="container">
+        <div class="section-header">
+          <h2 id="location-heading" data-i18n="locationTitle">Локация</h2>
+          <p class="lead" data-i18n="locationSubtitle">
+            В затворения СПА комплекс Катарино, между Разлог и Банско — с директен достъп до минерални басейни и ски пистите на Пирин.
+          </p>
+        </div>
+
+        <div class="location-grid">
+          <div class="map-frame">
+            <iframe
+              title="Карта на Vista Villa в Катарино СПА"
+              loading="lazy"
+              referrerpolicy="no-referrer-when-downgrade"
+              src="https://www.openstreetmap.org/export/embed.html?bbox=23.3965%2C41.8688%2C23.4565%2C41.9048&layer=mapnik&marker=41.886803%2C23.426488"
+            ></iframe>
+          </div>
+
+          <div>
+            <h3 data-i18n="nearbyHeading">В близост до вилата</h3>
+            <ul class="distance-list" id="distances-list"></ul>
+            <a
+              class="map-link"
+              href="https://www.google.com/maps/search/?api=1&query=41.886803,23.426488"
+              target="_blank"
+              rel="noopener noreferrer"
+              data-i18n="openGoogleMaps"
+            >
+              Отвори в Google Maps
+            </a>
+          </div>
+        </div>
+
+        <!-- Katarino SPA Complex Block -->
+        <article class="resort-card">
+          <div class="resort-card__photos">
+            <img src="img/thumbs/katarino-pool.webp" alt="Външен минерален басейн в СПА комплекс Катарино с гледка към планината" width="720" height="480" loading="lazy" decoding="async">
+            <img src="img/thumbs/katarino-spa.webp" alt="Главен вход на хотел Катарино СПА" width="720" height="480" loading="lazy" decoding="async">
+          </div>
+          <div class="resort-card__body">
+            <h3 data-i18n="resortTitle">СПА комплекс Катарино</h3>
+            <ul class="resort-list" id="resort-list"></ul>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- ==================================================================
+         Reviews (Omitted unless real guest reviews with permission exist)
+         ================================================================== -->
+    <section id="reviews" class="section" aria-labelledby="reviews-heading" hidden>
+      <div class="container">
+        <div class="section-header">
+          <h2 id="reviews-heading" data-i18n="reviewsTitle">Отзиви от гости</h2>
+        </div>
+        <div class="reviews-grid" id="reviews-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================================================================
+         Host Trust Block & Enquiry Form (Mockups A3 & C)
+         ================================================================== -->
+    <section id="contact" class="section" aria-labelledby="enquiry-heading">
+      <div class="container">
+        <!-- Host Trust Banner -->
+        <div class="host-banner">
+          <img class="host-avatar" src="img/host-miryana.webp" alt="Миряна, домакин на Vista Villa" width="112" height="112" loading="lazy" decoding="async">
+          <div class="host-banner__info">
+            <h2 style="margin-bottom: 4px; font-size: 28px; line-height: 34px;" data-i18n="hostBannerTitle">Вашият домакин — Миряна</h2>
+            <a class="host-banner__phone tabular" href="tel:+359896840077">0896 840 077</a>
+            <p class="host-banner__bio" data-i18n="hostBannerBio">
+              Отговарям лично на всяко запитване до 2 часа и ще ви помогна с препоръки за СПА зоната, ски гардероба и ресторантите в района.
+            </p>
+            <p class="host-banner__langs" data-i18n="hostLanguagesLabel">Езици: български, английски</p>
+            <div class="host-banner__actions">
+              <a class="btn btn--secondary" href="tel:+359896840077" data-i18n="hostCallBtn">Обади се</a>
+              <button type="button" class="btn btn--primary" id="host-focus-form-btn" data-i18n="sendRequestBtn">Изпрати запитване</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Enquiry Form + Side Host Panel -->
+        <div class="section-header" style="margin-bottom: 24px;">
+          <h2 id="enquiry-heading" data-i18n="formTitle">Запитване</h2>
+          <p class="field__hint" data-i18n="formRequiredHint">* задължително поле</p>
+        </div>
+
+        <div class="contact-layout">
+          <div class="enquiry-card">
+            <form id="enquiry-form" class="enquiry-form" novalidate>
+              <div class="enquiry-form__dates">
+                <div class="field">
+                  <label class="field__label" for="form-checkin">
+                    <span data-i18n="labelCheckin">Пристигане</span><span class="field__req" aria-hidden="true">*</span>
+                  </label>
+                  <input class="field__input" type="date" id="form-checkin" name="checkin" data-sync-date="checkin" required aria-describedby="err-checkin">
+                  <div class="field__error" id="err-checkin" role="alert"></div>
+                </div>
+
+                <div class="field">
+                  <label class="field__label" for="form-checkout">
+                    <span data-i18n="labelCheckout">Заминаване</span><span class="field__req" aria-hidden="true">*</span>
+                  </label>
+                  <input class="field__input" type="date" id="form-checkout" name="checkout" data-sync-date="checkout" required aria-describedby="err-checkout">
+                  <div class="field__error" id="err-checkout" role="alert"></div>
+                </div>
+              </div>
+
+              <!-- Guests inline steppers -->
+              <div class="field">
+                <span class="field__label">
+                  <span data-i18n="labelGuests">Гости</span><span class="field__req" aria-hidden="true">*</span>
+                </span>
+                <div class="guests-inline">
+                  <div class="stepper-row">
+                    <div>
+                      <div class="stepper-row__title" data-i18n="labelAdults">Възрастни</div>
+                      <div class="stepper-row__sub" data-i18n="adultsHint">До 4 възрастни</div>
+                    </div>
+                    <div class="stepper">
+                      <button type="button" class="stepper__btn" data-guest-step="adults:-1" aria-label="-">−</button>
+                      <span class="stepper__value" data-guest-count="adults">2</span>
+                      <button type="button" class="stepper__btn" data-guest-step="adults:1" aria-label="+">+</button>
+                    </div>
+                  </div>
+                  <div class="stepper-row">
+                    <div>
+                      <div class="stepper-row__title" data-i18n="labelChildren">Деца</div>
+                      <div class="stepper-row__sub" data-i18n="childrenHint">До 4 деца</div>
+                    </div>
+                    <div class="stepper">
+                      <button type="button" class="stepper__btn" data-guest-step="children:-1" aria-label="-">−</button>
+                      <span class="stepper__value" data-guest-count="children">0</span>
+                      <button type="button" class="stepper__btn" data-guest-step="children:1" aria-label="+">+</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Live stay estimate inside form -->
+              <div class="form-estimate" id="form-estimate" aria-live="polite"></div>
+
+              <div class="field">
+                <label class="field__label" for="form-name">
+                  <span data-i18n="formNameLabel">Име</span><span class="field__req" aria-hidden="true">*</span>
+                </label>
+                <input class="field__input" type="text" id="form-name" name="name" autocomplete="name" required aria-describedby="err-name" placeholder="Вашето име">
+                <div class="field__error" id="err-name" role="alert"></div>
+              </div>
+
+              <div class="field">
+                <label class="field__label" for="form-contact">
+                  <span data-i18n="formContactLabel">Телефон или имейл</span><span class="field__req" aria-hidden="true">*</span>
+                </label>
+                <input class="field__input" type="text" id="form-contact" name="contact" autocomplete="tel email" required aria-describedby="hint-contact err-contact" placeholder="напр. 0896 840 077 или name@example.com">
+                <p class="field__hint" id="hint-contact" data-i18n="formContactHint">Достатъчен е един начин за връзка — телефон или имейл.</p>
+                <div class="field__error" id="err-contact" role="alert"></div>
+              </div>
+
+              <div class="field">
+                <label class="field__label" for="form-message" data-i18n="formMessageLabel">Съобщение (по желание)</label>
+                <textarea class="field__textarea" id="form-message" name="message" rows="3" placeholder="Напр. възраст на децата, желан час на пристигане или въпроси за комплекса..."></textarea>
+              </div>
+
+              <!-- Special offers opt-in: UNTICKED by default, completely optional -->
+              <div class="checkbox-field">
+                <input type="checkbox" id="form-optin" name="special_offers_optin" value="yes">
+                <label for="form-optin">
+                  <span data-i18n="formOptinLabel">Първи научавате за свободни дати извън сезона и цени за завръщащи се гости — 3–4 имейла годишно</span>
+                  (<button type="button" class="link-btn" data-open-privacy data-i18n="formOptinPrivacy">Политика за поверителност</button>).
+                </label>
+              </div>
+
+              <div class="form-global-error" id="form-global-error" role="alert"></div>
+
+              <button type="submit" class="btn btn--primary btn--full" id="form-submit-btn" data-i18n="sendRequestBtn">
+                Изпрати запитване
+              </button>
+              <p class="form-reply-note" data-i18n="replyPromiseFooter">Ще ви отговорим до 2 часа</p>
+            </form>
+
+            <!-- Confirmation replaces the form after submission -->
+            <div id="enquiry-confirmation" class="confirmation-box" hidden tabindex="-1" role="status" aria-live="polite">
+              <div class="confirmation-box__header">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10"/>
+                  <path d="M8 12.5l2.5 2.5L16 9.5"/>
+                </svg>
+                <h3 data-i18n="confirmHeading">Получихме запитването ви</h3>
+              </div>
+              <p id="confirm-summary-text"></p>
+              <p>
+                <span data-i18n="confirmFallback">При спешен въпрос можете да се обадите директно:</span>
+                <strong><a href="tel:+359896840077">0896 840 077</a></strong>
+              </p>
+              <div class="confirmation-box__actions">
+                <a class="btn btn--secondary btn--compact" href="tel:+359896840077" data-i18n="hostCallBtn">Обади се</a>
+                <button type="button" class="btn btn--forest btn--compact" id="confirm-reset-btn" data-i18n="confirmNewBtn">Изпрати ново запитване</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Sticky side host card (Mockup C) -->
+          <aside class="host-side-card" aria-label="Директен контакт с домакина">
+            <img class="host-avatar" src="img/host-miryana.webp" alt="Миряна, домакин на Vista Villa" width="112" height="112" loading="lazy" decoding="async">
+            <p class="host-side-card__role" data-i18n="hostCardRole">Миряна, домакин</p>
+            <a class="host-side-card__phone tabular" href="tel:+359896840077">0896 840 077</a>
+            <a class="btn btn--secondary btn--full" href="tel:+359896840077" data-i18n="hostCallBtn">Обади се</a>
+            <p class="host-side-card__note" data-i18n="hostCardNote">Директна връзка по телефон или чрез формата. Без посредници.</p>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================================================================
+         Email Sign-up Near Footer (Rental requirement 10b — NO pop-up on entry)
+         ================================================================== -->
+    <section class="newsletter-section" aria-labelledby="newsletter-heading">
+      <div class="container">
+        <div class="newsletter-card">
+          <div>
+            <h2 id="newsletter-heading" style="font-size: 28px; line-height: 34px;" data-i18n="newsletterTitle">Специални оферти по имейл</h2>
+            <p class="lead" data-i18n="newsletterDesc">
+              Първи научавате за свободни дати извън сезона и цени за завръщащи се гости — 3–4 имейла годишно.
+            </p>
+          </div>
+
+          <form id="newsletter-form" novalidate>
+            <div class="newsletter-form__row">
+              <div class="field">
+                <label class="field__label" for="newsletter-email" data-i18n="newsletterEmailLabel">Имейл адрес</label>
+                <input class="field__input" type="email" id="newsletter-email" name="email" autocomplete="email" placeholder="name@example.com" aria-describedby="newsletter-status">
+              </div>
+              <button type="submit" class="btn btn--forest" id="newsletter-submit" data-i18n="newsletterBtn">Абонирай се</button>
+            </div>
+            <p class="field__hint" style="margin-top: 8px;">
+              <span data-i18n="newsletterNote">Двойно потвърждение (double opt-in) и линк за отписване във всеки имейл. Без спам.</span>
+              <button type="button" class="link-btn" data-open-privacy data-i18n="footerPrivacy">Поверителност</button>
+            </p>
+            <div class="newsletter-status" id="newsletter-status" role="status" aria-live="polite"></div>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ====================================================================
+       Footer (Pine #123226)
+       ==================================================================== -->
+  <footer class="site-footer">
+    <div class="container site-footer__inner">
+      <a class="site-footer__brand" href="#top">Vista Villa</a>
+
+      <div class="site-footer__meta">
+        <span id="footer-operator">Катарино СПА, Разлог · Директни резервации</span>
+        <a class="site-footer__link tabular" href="tel:+359896840077">0896 840 077</a>
+        <button type="button" class="site-footer__link" data-open-privacy data-i18n="footerPrivacy">Поверителност</button>
+      </div>
+
+      <div class="lang-switch lang-switch--dark" role="group" aria-label="Избор на език">
+        <button type="button" class="lang-switch__btn" data-lang-btn="bg" aria-pressed="true">BG</button>
+        <span class="lang-switch__sep" aria-hidden="true">|</span>
+        <button type="button" class="lang-switch__btn" data-lang-btn="en" aria-pressed="false">EN</button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ====================================================================
+       Mobile Sticky Bottom Bar (Mockup B1)
+       ==================================================================== -->
+  <div class="mobile-bar" id="mobile-bar" role="region" aria-label="Бърза проверка на цена">
+    <div class="mobile-bar__price">
+      <span class="mobile-bar__from" data-i18n="priceFromLabel">от</span>
+      <span class="mobile-bar__amount">
+        <span id="mobile-bar-rate">€300</span>
+        <span class="mobile-bar__unit" data-i18n="perNightShort">/ нощ</span>
+      </span>
+    </div>
+    <button type="button" class="btn btn--primary mobile-bar__cta" data-action="open-sheet" data-i18n="ctaCheckDates">
+      Провери дати
+    </button>
+  </div>
+
+  <!-- ====================================================================
+       Mobile Booking Bottom Sheet (Mockup B2 — NO availability status line)
+       ==================================================================== -->
+  <div class="sheet-backdrop" id="booking-sheet-backdrop" hidden>
+    <div class="sheet" id="booking-sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-heading" tabindex="-1">
+      <div class="sheet__handle" aria-hidden="true"></div>
+      <div class="sheet__head">
+        <h2 id="sheet-heading" data-i18n="checkPriceTitle">Провери цена</h2>
+        <button type="button" class="icon-btn" id="sheet-close-btn" aria-label="Затвори">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <div class="sheet__dates">
+        <div class="field">
+          <label class="field__label" for="sheet-checkin" data-i18n="labelCheckin">Пристигане</label>
+          <input class="field__input" type="date" id="sheet-checkin" data-sync-date="checkin">
+        </div>
+        <div class="field">
+          <label class="field__label" for="sheet-checkout" data-i18n="labelCheckout">Заминаване</label>
+          <input class="field__input" type="date" id="sheet-checkout" data-sync-date="checkout">
+        </div>
+      </div>
+
+      <div class="sheet__guests">
+        <div class="stepper-row">
+          <div>
+            <div class="stepper-row__title" data-i18n="labelAdults">Възрастни</div>
+            <div class="stepper-row__sub" data-i18n="adultsHint">До 4 възрастни</div>
+          </div>
+          <div class="stepper">
+            <button type="button" class="stepper__btn" data-guest-step="adults:-1" aria-label="-">−</button>
+            <span class="stepper__value" data-guest-count="adults">2</span>
+            <button type="button" class="stepper__btn" data-guest-step="adults:1" aria-label="+">+</button>
+          </div>
+        </div>
+        <div class="stepper-row">
+          <div>
+            <div class="stepper-row__title" data-i18n="labelChildren">Деца</div>
+            <div class="stepper-row__sub" data-i18n="childrenHint">До 4 деца</div>
+          </div>
+          <div class="stepper">
+            <button type="button" class="stepper__btn" data-guest-step="children:-1" aria-label="-">−</button>
+            <span class="stepper__value" data-guest-count="children">0</span>
+            <button type="button" class="stepper__btn" data-guest-step="children:1" aria-label="+">+</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="summary-box" id="sheet-summary" aria-live="polite"></div>
+
+      <div class="sheet__actions">
+        <button type="button" class="btn btn--primary btn--full" id="sheet-continue-btn" data-i18n="sendRequestBtn">
+          Изпрати запитване
+        </button>
+        <p class="form-reply-note" data-i18n="replyPromiseFooter">Ще ви отговорим до 2 часа</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ====================================================================
+       Accessible Lightbox for All 15 Photos
+       ==================================================================== -->
+  <div class="modal-backdrop" id="lightbox-backdrop" hidden>
+    <div class="lightbox" id="lightbox-dialog" role="dialog" aria-modal="true" aria-label="Галерия снимки" tabindex="-1">
+      <div class="lightbox__bar">
+        <span class="lightbox__counter" id="lightbox-counter">1 / 15</span>
+        <button type="button" class="lightbox__close" id="lightbox-close" aria-label="Затвори галерията">×</button>
+      </div>
+
+      <div class="lightbox__stage" id="lightbox-stage">
+        <button type="button" class="lightbox__nav lightbox__nav--prev" id="lightbox-prev" aria-label="Предишна снимка">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
+        <img class="lightbox__img" id="lightbox-img" src="" alt="">
+        <button type="button" class="lightbox__nav lightbox__nav--next" id="lightbox-next" aria-label="Следваща снимка">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg>
+        </button>
+      </div>
+
+      <p class="lightbox__caption" id="lightbox-caption"></p>
+    </div>
+  </div>
+
+  <!-- ====================================================================
+       Privacy Policy Modal
+       ==================================================================== -->
+  <div class="modal-backdrop" id="privacy-backdrop" hidden>
+    <div class="dialog-card" id="privacy-dialog" role="dialog" aria-modal="true" aria-labelledby="privacy-heading" tabindex="-1">
+      <div class="dialog-card__head">
+        <h2 id="privacy-heading" data-i18n="privacyTitle">Поверителност и лични данни</h2>
+        <button type="button" class="icon-btn" id="privacy-close" aria-label="Затвори">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="privacy-body"></div>
+      <button type="button" class="btn btn--secondary btn--compact" id="privacy-close-bottom" data-i18n="modalClose">Затвори</button>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
