@@ -70,8 +70,8 @@ export const GALLERY_PHOTOS = [
     thumb: 'img/thumbs/hero.webp',
     roomBg: 'Екстериор',
     roomEn: 'Exterior',
-    captionBg: 'Дървената фасада на Vista Villa в СПА комплекс Катарино',
-    captionEn: 'Timber facade of Vista Villa inside Katarino SPA complex',
+    captionBg: 'Дървената фасада на Vista Villa, к-с Катарино',
+    captionEn: 'Timber facade of Vista Villa in Katarino',
   },
   {
     id: 'bedroom-1-alt',
@@ -106,15 +106,15 @@ export const GALLERY_PHOTOS = [
     thumb: 'img/thumbs/pirin-winter-morning.webp',
     roomBg: 'Утрин в Пирин',
     roomEn: 'Morning over Pirin',
-    captionBg: 'Утринна светлина над боровите гори и комплекс Катарино',
-    captionEn: 'Early morning light over the pine forest and Katarino complex',
+    captionBg: 'Утринна светлина над боровите гори и Пирин',
+    captionEn: 'Early morning light over the pine forest and Pirin',
   },
   {
     id: 'pirin-snow',
     full: 'img/pirin-snow.webp',
     thumb: 'img/thumbs/pirin-snow.webp',
-    roomBg: 'Сняг в Катарино',
-    roomEn: 'Snowy Katarino',
+    roomBg: 'Зимна гледка',
+    roomEn: 'Winter view',
     captionBg: 'Зимна приказка около вилата след пресен снеговалеж',
     captionEn: 'Fresh snow over the garden and surrounding pine forest',
   },
@@ -133,16 +133,16 @@ export const GALLERY_PHOTOS = [
     thumb: 'img/thumbs/pirin-autumn.webp',
     roomBg: 'Есенна панорама',
     roomEn: 'Autumn panorama',
-    captionBg: 'Есенна гледка от балкона към планината и двора на комплекса',
-    captionEn: 'Autumn view from the balcony toward Pirin and the resort grounds',
+    captionBg: 'Есенна гледка от балкона към планината и двора',
+    captionEn: 'Autumn view from the balcony toward Pirin and the garden',
   },
 ];
 
 export const TRANSLATIONS = {
   bg: {
-    metaTitle: 'Vista Villa — Планинска вила в Катарино СПА, до Банско',
+    metaTitle: 'Vista Villa — Планинска вила до Разлог и Банско',
     metaDescription:
-      'Планинска вила за до 8 гости (4 възрастни + 4 деца) в Катарино СПА, до Банско. Камина, гледка към Пирин, 100 Mbps Wi-Fi, 100 м до минералните басейни. Директни резервации от €300/нощ.',
+      'Самостоятелна планинска вила за до 8 гости (4 възрастни + 4 деца), местност Катарино, до Разлог и Банско. Камина, гледка към Пирин, 100 Mbps Wi-Fi. Директни резервации от €300/нощ.',
     skipToContent: 'Към съдържанието',
 
     // Navigation
@@ -156,7 +156,7 @@ export const TRANSLATIONS = {
 
     // Hero
     heroH1: 'Планинска вила\nс гледка към Пирин',
-    heroValue: `Катарино СПА, до Банско · до ${SITE_CONFIG.property.maxGuests} гости`,
+    heroValue: `к-с Катарино, до Банско · до ${SITE_CONFIG.property.maxGuests} гости`,
     chipBedrooms: '2 спални',
     chipArea: `${SITE_CONFIG.property.areaSqm} кв.м`,
     chipWifi: 'Wi-Fi 100 Mbps',
@@ -189,7 +189,7 @@ export const TRANSLATIONS = {
     hlView: 'Гледка към Пирин',
     hlFireplace: 'Камина',
     hlWifi: 'Wi-Fi 100 Mbps',
-    hlSpa: 'СПА на 100 м',
+    hlGuests: `До ${SITE_CONFIG.property.maxGuests} гости`,
 
     // Gallery
     galleryTitle: 'Галерия',
@@ -201,9 +201,9 @@ export const TRANSLATIONS = {
     // Villa & Facts
     villaTitle: 'Вилата',
     villaLead:
-      'Планинска вила за до 8 души на крачка от минералните басейни на Катарино СПА — с камина, панорама към Пирин и бърз интернет.',
+      'Самостоятелна планинска вила за до 8 души с камина, панорама към Пирин и бърз интернет — разположена на тихо място в местност Катарино, между Разлог и Банско.',
     villaP1:
-      'Vista Villa съчетава уюта на естественото дърво и камък с удобствата на петзвезден СПА комплекс. Подходяща е за семейства, две двойки с деца или по-дълъг престой за дистанционна работа сред планината.',
+      'Vista Villa съчетава уюта на естественото дърво и камък с модерен комфорт — подходяща за семейства, две двойки с деца или по-дълъг престой за дистанционна работа сред планината.',
     villaP2:
       'Разпределение за спане: 2 просторни спални, всяка с голямо легло (super king size) и 2 разтегателни детски легла — общо до 4 възрастни и 4 деца.',
     factAreaLabel: 'Площ',
@@ -272,7 +272,7 @@ export const TRANSLATIONS = {
         photoIndex: 1,
         img: 'img/thumbs/balcony.webp',
         title: 'Балкон',
-        desc: 'Големият балкон е отлично място за сутрешно кафе с мека външна мебел и гледка към Пирин и Катарино СПА.',
+        desc: 'Големият балкон е отлично място за сутрешно кафе с мека външна мебел и панорамна гледка към Пирин.',
         tags: ['Мека външна мебел', 'Гледка към Пирин'],
       },
     ],
@@ -310,7 +310,7 @@ export const TRANSLATIONS = {
     directPoints: [
       {
         title: 'Говорите директно с домакина',
-        text: 'Миряна отговаря лично на всички въпроси за вилата, децата и комплекса.',
+        text: 'Миряна отговаря лично на всички въпроси за вилата, настаняването и района.',
       },
       {
         title: 'Бърз личен отговор',
@@ -322,36 +322,21 @@ export const TRANSLATIONS = {
       },
     ],
 
-    // Location & Resort
+    // Location
     locationTitle: 'Локация',
-    locationSubtitle: 'В затворения СПА комплекс Катарино, между Разлог и Банско — с директен достъп до минерални басейни и ски пистите на Пирин.',
+    locationSubtitle: 'Адрес: к-с Катарино, общ. Разлог (на 9,5 км от Банско). Частна вила, разположена на територията на комплекса — отделен имот, не е част от официалния хотел.',
     openGoogleMaps: 'Отвори в Google Maps',
     nearbyHeading: 'В близост до вилата',
     distances: [
       { place: 'Пиано бар', dist: '80 м' },
-      { place: 'СПА зона', dist: '100 м' },
+      { place: 'СПА зона (външна услуга)', dist: '100 м' },
       { place: 'Боулинг', dist: '110 м' },
-      { place: 'Минерален басейн', dist: '120 м' },
+      { place: 'Басейн', dist: '120 м' },
       { place: 'Ресторант', dist: '120 м' },
       { place: 'Кулинарен магазин', dist: '130 м' },
       { place: 'гр. Разлог', dist: '4,5 км' },
       { place: 'Фитнес', dist: '6 км' },
       { place: 'гр. Банско и ски лифт', dist: '9,5 км' },
-    ],
-    resortTitle: 'СПА комплекс Катарино',
-    resortItems: [
-      {
-        title: 'Минерални басейни (34°C)',
-        text: 'Вътрешни и външни басейни с топла минерална вода, подходящи за деца и възрастни през цялата година.',
-      },
-      {
-        title: 'СПА и релакс зона',
-        text: 'Панорамна парна баня с гледка към планината, сауни и зона за релакс с жив огън.',
-      },
-      {
-        title: 'Ресторант с фермерски продукти',
-        text: 'Избрани български специалитети, приготвени с продукти от собствените ферми на комплекса.',
-      },
     ],
 
     // Reviews (rendered only when SITE_CONFIG.reviews has verified entries)
@@ -359,7 +344,7 @@ export const TRANSLATIONS = {
 
     // Host & Enquiry
     hostBannerTitle: `Вашият домакин — ${SITE_CONFIG.host.nameBg}`,
-    hostBannerBio: `Отговарям лично на всяко запитване ${SITE_CONFIG.host.replyTimeBg} и ще ви помогна с препоръки за СПА зоната, ски гардероба и ресторантите в района.`,
+    hostBannerBio: `Отговарям лично на всяко запитване ${SITE_CONFIG.host.replyTimeBg} и с удоволствие ще ви помогна с информация за вилата, настаняването и района.`,
     hostLanguagesLabel: `Езици: ${SITE_CONFIG.host.languagesBg}`,
     hostCallBtn: 'Обади се',
     hostCardRole: `${SITE_CONFIG.host.nameBg}, домакин`,
@@ -373,7 +358,7 @@ export const TRANSLATIONS = {
     formContactPlaceholder: 'напр. 0896 840 077 или name@example.com',
     formContactHint: 'Достатъчен е един начин за връзка — телефон или имейл.',
     formMessageLabel: 'Съобщение (по желание)',
-    formMessagePlaceholder: 'Напр. възраст на децата, желан час на пристигане или въпроси за комплекса...',
+    formMessagePlaceholder: 'Напр. възраст на децата, желан час на пристигане или други въпроси...',
     formOptinLabel:
       'Искам да се абонирам, за да получавам съобщения за промоции, специални оферти и сезонни предложения',
     formOptinPrivacy: 'Политика за поверителност',
@@ -421,9 +406,9 @@ export const TRANSLATIONS = {
   },
 
   en: {
-    metaTitle: 'Vista Villa — Mountain Villa in Katarino SPA, near Bansko',
+    metaTitle: 'Vista Villa — Mountain Villa near Razlog & Bansko',
     metaDescription:
-      'Mountain villa for up to 8 guests (4 adults + 4 children) in Katarino SPA, near Bansko. Fireplace, Pirin views, 100 Mbps Wi-Fi, 100 m to mineral pools. Direct bookings from €300/night.',
+      'Private mountain villa for up to 8 guests (4 adults + 4 children) in Katarino, near Razlog and Bansko. Fireplace, Pirin views, 100 Mbps Wi-Fi. Direct bookings from €300/night.',
     skipToContent: 'Skip to content',
 
     // Navigation
@@ -437,7 +422,7 @@ export const TRANSLATIONS = {
 
     // Hero
     heroH1: 'Mountain villa\nwith Pirin views',
-    heroValue: `Katarino SPA, near Bansko · up to ${SITE_CONFIG.property.maxGuests} guests`,
+    heroValue: `Katarino, near Bansko · up to ${SITE_CONFIG.property.maxGuests} guests`,
     chipBedrooms: '2 bedrooms',
     chipArea: `${SITE_CONFIG.property.areaSqm} m²`,
     chipWifi: 'Wi-Fi 100 Mbps',
@@ -470,7 +455,7 @@ export const TRANSLATIONS = {
     hlView: 'Pirin Mountain view',
     hlFireplace: 'Fireplace',
     hlWifi: 'Wi-Fi 100 Mbps',
-    hlSpa: 'SPA 100 m away',
+    hlGuests: `Up to ${SITE_CONFIG.property.maxGuests} guests`,
 
     // Gallery
     galleryTitle: 'Gallery',
@@ -482,9 +467,9 @@ export const TRANSLATIONS = {
     // Villa & Facts
     villaTitle: 'The Villa',
     villaLead:
-      'Mountain villa for up to 8 guests steps from the mineral pools of Katarino SPA — with a fireplace, Pirin views and fast Wi-Fi.',
+      'Private mountain villa for up to 8 guests with a fireplace, Pirin views and fast Wi-Fi — quietly situated in Katarino, between Razlog and Bansko.',
     villaP1:
-      'Vista Villa blends natural timber and stone architecture with the facilities of a five-star SPA resort. Ideal for families, two couples with children, or month-long remote-work stays in the mountains.',
+      'Vista Villa combines natural timber and stone architecture with modern comfort — ideal for families, two couples with children, or month-long remote-work stays in the mountains.',
     villaP2:
       'Sleeping arrangement: 2 spacious bedrooms, each with one super king size bed and two pull-out children’s beds — up to 4 adults and 4 children in total.',
     factAreaLabel: 'Area',
@@ -553,7 +538,7 @@ export const TRANSLATIONS = {
         photoIndex: 1,
         img: 'img/thumbs/balcony.webp',
         title: 'Balcony',
-        desc: 'Spacious balcony with cushioned outdoor lounge seating overlooking the Pirin peaks and Katarino SPA.',
+        desc: 'Spacious balcony with cushioned outdoor lounge seating overlooking the Pirin peaks and pine forest.',
         tags: ['Outdoor lounge seating', 'Pirin Mountain view'],
       },
     ],
@@ -591,7 +576,7 @@ export const TRANSLATIONS = {
     directPoints: [
       {
         title: 'Talk directly to the host',
-        text: 'Miryana personally answers your questions about the villa, kids’ setup and the resort.',
+        text: 'Miryana personally answers your questions about the villa, your stay and the area.',
       },
       {
         title: 'Fast personal reply',
@@ -603,36 +588,21 @@ export const TRANSLATIONS = {
       },
     ],
 
-    // Location & Resort
+    // Location
     locationTitle: 'Location',
-    locationSubtitle: 'Inside the gated Katarino SPA complex between Razlog and Bansko — steps from mineral pools and minutes from Pirin ski slopes.',
+    locationSubtitle: 'Address: Katarino complex, Razlog municipality (9.5 km from Bansko). Private independent villa situated on the complex grounds — not affiliated with the hotel.',
     openGoogleMaps: 'Open in Google Maps',
     nearbyHeading: 'Nearby distances',
     distances: [
       { place: 'Piano bar', dist: '80 m' },
-      { place: 'SPA area', dist: '100 m' },
+      { place: 'SPA centre (external facility)', dist: '100 m' },
       { place: 'Bowling', dist: '110 m' },
-      { place: 'Mineral pool', dist: '120 m' },
+      { place: 'Swimming pool', dist: '120 m' },
       { place: 'Restaurant', dist: '120 m' },
       { place: 'Gourmet shop', dist: '130 m' },
       { place: 'Razlog town', dist: '4.5 km' },
       { place: 'Fitness centre', dist: '6 km' },
       { place: 'Bansko & ski gondola', dist: '9.5 km' },
-    ],
-    resortTitle: 'Katarino SPA Complex',
-    resortItems: [
-      {
-        title: 'Mineral pools (34°C)',
-        text: 'Indoor and outdoor pools filled with warm mineral water, ideal for adults and children year-round.',
-      },
-      {
-        title: 'SPA & relaxation zone',
-        text: 'Panoramic mountain-view steam bath, saunas and a fireside relaxation lounge.',
-      },
-      {
-        title: 'Farm-to-table restaurant',
-        text: 'Bulgarian specialties prepared with fresh ingredients from Katarino’s own farms.',
-      },
     ],
 
     // Reviews
@@ -640,7 +610,7 @@ export const TRANSLATIONS = {
 
     // Host & Enquiry
     hostBannerTitle: `Your host — ${SITE_CONFIG.host.nameEn}`,
-    hostBannerBio: `I reply personally to every enquiry ${SITE_CONFIG.host.replyTimeEn} and am happy to share local tips on the SPA, ski rental and restaurants.`,
+    hostBannerBio: `I reply personally to every enquiry ${SITE_CONFIG.host.replyTimeEn} and am happy to help with details about the villa, your stay and the area.`,
     hostLanguagesLabel: `Languages: ${SITE_CONFIG.host.languagesEn}`,
     hostCallBtn: 'Call',
     hostCardRole: `${SITE_CONFIG.host.nameEn}, host`,
@@ -654,7 +624,7 @@ export const TRANSLATIONS = {
     formContactPlaceholder: 'e.g. +359 896 840 077 or name@example.com',
     formContactHint: 'One contact method is all we need — phone or email.',
     formMessageLabel: 'Message (optional)',
-    formMessagePlaceholder: 'E.g. children’s ages, expected arrival time or questions about the resort...',
+    formMessagePlaceholder: 'E.g. children’s ages, expected arrival time or any questions...',
     formOptinLabel:
       'I want to subscribe to receive messages about promotions, special offers and seasonal updates',
     formOptinPrivacy: 'Privacy policy',

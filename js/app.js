@@ -190,25 +190,12 @@ function renderRulesAndDirect() {
 function renderLocationLists() {
   const dict = t();
   const distEl = document.getElementById('distances-list');
-  const resortEl = document.getElementById('resort-list');
 
   if (distEl) {
     distEl.innerHTML = dict.distances
       .map(
         (d) =>
           `<li><span>${escapeHtml(d.place)}</span><span class="distance-list__dist">${escapeHtml(d.dist)}</span></li>`
-      )
-      .join('');
-  }
-
-  if (resortEl) {
-    resortEl.innerHTML = dict.resortItems
-      .map(
-        (item) => `
-        <li>
-          <h4>${escapeHtml(item.title)}</h4>
-          <p>${escapeHtml(item.text)}</p>
-        </li>`
       )
       .join('');
   }

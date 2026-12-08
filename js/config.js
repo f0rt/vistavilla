@@ -24,8 +24,8 @@ export const SITE_CONFIG = {
 
   // Operator & legal footer info (Owner to fill legal name, address, ID/VAT)
   operator: {
-    bg: 'Катарино СПА, Разлог · Директни резервации',
-    en: 'Katarino SPA, Razlog · Direct bookings',
+    bg: 'к-с Катарино, общ. Разлог · Частна вила · Директни резервации',
+    en: 'Katarino, Razlog · Private villa · Direct bookings',
   },
 
   // Formspree endpoints

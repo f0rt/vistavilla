@@ -1,6 +1,6 @@
 # Vista Villa — Alpine Timber Redesign
 
-Static one-page direct-booking website for **Vista Villa** (Katarino SPA, near Bansko), implementing the usability review & Alpine Timber redesign specification.
+Static one-page direct-booking website for **Vista Villa** (Katarino, Razlog, near Bansko), implementing the usability review & Alpine Timber redesign specification.
 
 ## Key Highlights
 
@@ -9,7 +9,7 @@ Static one-page direct-booking website for **Vista Villa** (Katarino SPA, near B
 - **Unified booking path** — Every `"Провери дати"` (`Check dates`) CTA leads to the same synced flow (floating hero card & enquiry form on desktop; sticky bottom bar & accessible bottom sheet on phone).
 - **Accessible & responsive (320px – 1440px+)** — WCAG AA+ color contrast pairs (`#F6F1E8` Sand, `#123226` Pine, `#1F4D3A` Forest, `#B4531A` Copper), `>= 44px` touch targets, `3px` Forest focus rings, visible form labels above inputs, plain-language inline validation, and `prefers-reduced-motion` support.
 - **Bilingual (`BG | EN`)** — Defaults to `<html lang="bg">` with instant client-side switching to English.
-- **Optimized real villa photography** — All 15 gallery photos, hero exterior, resort photos and host portrait converted to resized WebP (`img/` and `img/thumbs/`), lazy-loaded below the fold with descriptive `alt` text and room captions in a keyboard- and touch-accessible lightbox.
+- **Optimized real villa photography** — All 15 gallery photos, hero exterior, and host portrait converted to resized WebP (`img/` and `img/thumbs/`), lazy-loaded below the fold with descriptive `alt` text and room captions in a keyboard- and touch-accessible lightbox.
 
 ## Local Preview
 
