@@ -353,20 +353,33 @@ h3 {
 .brand {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-2);
+  gap: 10px;
   min-height: 44px;
   font-family: var(--font-serif);
   font-weight: 600;
-  font-size: 24px;
+  font-size: 22px;
   line-height: 1.2;
   color: var(--ink);
   text-decoration: none;
   white-space: nowrap;
 }
 
+.brand__logo {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  display: block;
+}
+
 @media (min-width: 960px) {
   .brand {
-    font-size: 28px;
+    font-size: 26px;
+    gap: 12px;
+  }
+
+  .brand__logo {
+    width: 36px;
+    height: 36px;
   }
 }
 
@@ -2098,11 +2111,23 @@ h3 {
 }
 
 .site-footer__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
   font-family: var(--font-serif);
-  font-size: 26px;
+  font-size: 24px;
   font-weight: 600;
   color: var(--white);
   text-decoration: none;
+}
+
+.site-footer__brand:hover {
+  color: var(--gold);
+}
+
+.site-footer__brand:focus-visible {
+  outline-color: var(--gold);
 }
 
 .site-footer__meta {

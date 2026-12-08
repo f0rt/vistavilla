@@ -16,6 +16,9 @@
   <meta name="twitter:card" content="summary_large_image">
 
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
+  <link rel="manifest" href="site.webmanifest">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@600&display=swap" rel="stylesheet">
@@ -29,7 +32,17 @@
        ==================================================================== -->
   <header class="site-header">
     <div class="container site-header__inner">
-      <a class="brand" href="#top" aria-label="Vista Villa">Vista Villa</a>
+      <a class="brand" href="#top" aria-label="Vista Villa">
+        <svg class="brand__logo" viewBox="0 0 64 64" width="34" height="34" aria-hidden="true">
+          <rect width="64" height="64" rx="15" fill="#123226"/>
+          <path d="M10 46L22 21l7.5 11.5L40 16.5L54 46" fill="none" stroke="#E3B26B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>
+          <path d="M17.5 46V35.5L32 24.5l14.5 11V46" fill="#123226" stroke="#F6F1E8" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M13 38.5L32 24L51 38.5" fill="none" stroke="#F6F1E8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M28.5 46V36.5a1.5 1.5 0 011.5-1.5h4a1.5 1.5 0 011.5 1.5V46" fill="#E3B26B"/>
+          <path d="M9.5 46h45" stroke="#F6F1E8" stroke-width="2.8" stroke-linecap="round"/>
+        </svg>
+        <span>Vista Villa</span>
+      </a>
 
       <nav class="desktop-nav" aria-label="Основна навигация">
         <a href="#gallery" data-nav="gallery" data-i18n="navGallery">Снимки</a>
@@ -776,7 +789,17 @@
        ==================================================================== -->
   <footer class="site-footer">
     <div class="container site-footer__inner">
-      <a class="site-footer__brand" href="#top">Vista Villa</a>
+      <a class="site-footer__brand" href="#top">
+        <svg class="brand__logo brand__logo--footer" viewBox="0 0 64 64" width="32" height="32" aria-hidden="true">
+          <rect x="1.5" y="1.5" width="61" height="61" rx="14" fill="#1F4D3A" stroke="rgba(227,178,107,0.45)" stroke-width="2"/>
+          <path d="M10 46L22 21l7.5 11.5L40 16.5L54 46" fill="none" stroke="#E3B26B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity="0.95"/>
+          <path d="M17.5 46V35.5L32 24.5l14.5 11V46" fill="#1F4D3A" stroke="#F6F1E8" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M13 38.5L32 24L51 38.5" fill="none" stroke="#F6F1E8" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M28.5 46V36.5a1.5 1.5 0 011.5-1.5h4a1.5 1.5 0 011.5 1.5V46" fill="#E3B26B"/>
+          <path d="M9.5 46h45" stroke="#F6F1E8" stroke-width="2.8" stroke-linecap="round"/>
+        </svg>
+        <span>Vista Villa</span>
+      </a>
 
       <div class="site-footer__meta">
         <span id="footer-operator">к-с Катарино, общ. Разлог · Частна вила · Директни резервации</span>
