@@ -375,7 +375,7 @@ export const TRANSLATIONS = {
     formMessageLabel: 'Съобщение (по желание)',
     formMessagePlaceholder: 'Напр. възраст на децата, желан час на пристигане или въпроси за комплекса...',
     formOptinLabel:
-      'Първи научавате за свободни дати извън сезона и цени за завръщащи се гости — 3–4 имейла годишно',
+      'Искам да се абонирам, за да получавам съобщения за промоции, специални оферти и сезонни предложения',
     formOptinPrivacy: 'Политика за поверителност',
     formSubmitting: 'Изпращане...',
 
@@ -399,7 +399,7 @@ export const TRANSLATIONS = {
     // Email sign-up block near footer
     newsletterTitle: 'Специални оферти по имейл',
     newsletterDesc:
-      'Първи научавате за свободни дати извън сезона и цени за завръщащи се гости — 3–4 имейла годишно.',
+      'Абонирайте се, за да получавате съобщения за промоции, специални оферти и сезонни новини от Vista Villa.',
     newsletterEmailLabel: 'Имейл адрес',
     newsletterEmailPlaceholder: 'name@example.com',
     newsletterBtn: 'Абонирай се',
@@ -414,7 +414,7 @@ export const TRANSLATIONS = {
     privacyBody: [
       'Данните, които въвеждате във формата за запитване (име, телефон или имейл, дати и брой гости), се използват единствено за отговор на вашето запитване за престой във Vista Villa.',
       'Формата се обработва чрез услугата Formspree за доставка на съобщението до домакина. Не споделяме вашите контакти с трети страни с рекламна цел.',
-      'Абонаментът за специални оферти е изцяло доброволен (неотметнат по подразбиране). Изпращаме до 3–4 имейла годишно и можете да се отпишете по всяко време с един клик.',
+      'Абонаментът за съобщения за промоции и специални оферти е изцяло доброволен (неотметнат по подразбиране) и можете да се отпишете по всяко време с един клик.',
       'Забележка: Този текст е информационен шаблон и подлежи на финално потвърждение от юрист преди окончателното публикуване.',
     ],
     modalClose: 'Затвори',
@@ -656,7 +656,7 @@ export const TRANSLATIONS = {
     formMessageLabel: 'Message (optional)',
     formMessagePlaceholder: 'E.g. children’s ages, expected arrival time or questions about the resort...',
     formOptinLabel:
-      'Be the first to hear about off-season free dates and returning-guest prices — 3–4 emails a year',
+      'I want to subscribe to receive messages about promotions, special offers and seasonal updates',
     formOptinPrivacy: 'Privacy policy',
     formSubmitting: 'Sending...',
 
@@ -680,7 +680,7 @@ export const TRANSLATIONS = {
     // Newsletter
     newsletterTitle: 'Special offers by email',
     newsletterDesc:
-      'Be the first to hear about off-season free dates and returning-guest prices — 3–4 emails a year.',
+      'Subscribe to receive messages about promotions, special offers and seasonal updates from Vista Villa.',
     newsletterEmailLabel: 'Email address',
     newsletterEmailPlaceholder: 'name@example.com',
     newsletterBtn: 'Subscribe',
@@ -695,7 +695,7 @@ export const TRANSLATIONS = {
     privacyBody: [
       'Details submitted through the enquiry form (name, phone or email, requested dates and guests) are used solely to reply to your stay request at Vista Villa.',
       'Form submissions are delivered via Formspree directly to the host. We never sell or share your contact details with third parties for advertising.',
-      'The special-offers email sign-up is strictly optional (unticked by default). Expect 3–4 seasonal emails per year with a one-click unsubscribe link in every message.',
+      'The promotions and special-offers email sign-up is strictly optional (unticked by default), with a one-click unsubscribe link in every message.',
       'Note: This notice is an informational draft pending final review by a Bulgarian lawyer.',
     ],
     modalClose: 'Close',

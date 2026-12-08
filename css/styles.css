@@ -1201,17 +1201,26 @@ h3 {
   color: var(--ink);
 }
 
-/* 6-Icon Amenities Grid */
+/* 6-Icon Amenities Grid (Encapsulated Card) */
 .amenities-wrap {
   margin-top: var(--space-7);
-  padding-top: var(--space-7);
-  border-top: 1px solid var(--hairline);
+  padding: var(--space-5);
+  background-color: var(--white);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+@media (min-width: 768px) {
+  .amenities-wrap {
+    padding: var(--space-6);
+  }
 }
 
 .amenities-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
-  gap: var(--space-5) var(--space-4);
+  gap: var(--space-3);
   list-style: none;
   margin: var(--space-5) 0 0;
   padding: 0;
@@ -1220,7 +1229,7 @@ h3 {
 @media (min-width: 640px) {
   .amenities-grid {
     grid-template-columns: repeat(3, 1fr);
-    gap: var(--space-6) var(--space-5);
+    gap: var(--space-4);
   }
 }
 
@@ -1228,8 +1237,13 @@ h3 {
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   text-align: center;
-  gap: var(--space-2);
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-4);
+  background-color: var(--sand);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius-control);
   font-size: 16px;
   line-height: 24px;
   font-weight: 500;
@@ -1237,9 +1251,9 @@ h3 {
 }
 
 .amenity-item svg {
-  width: 40px;
-  height: 40px;
-  color: var(--ink);
+  width: 36px;
+  height: 36px;
+  color: var(--forest);
 }
 
 /* ==========================================================================
