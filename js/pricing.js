@@ -70,16 +70,42 @@ export function formatHumanDate(iso, lang = 'bg') {
 }
 
 /**
- * Format Euro amount cleanly without trailing .00.
+ * Round money to nearest cent (half euros supported).
+ * @param {number} amount
+ * @returns {number}
+ */
+export function roundMoney(amount) {
+  return Math.round(amount * 100) / 100;
+}
+
+/**
+ * Format Euro amount cleanly without trailing .00; uses non-breaking spaces in the amount.
  * @param {number} amount
  * @param {'bg'|'en'} lang
  * @returns {string}
  */
 export function formatEur(amount, lang = 'bg') {
-  const formatted = new Intl.NumberFormat(lang === 'bg' ? 'bg-BG' : 'en-IE', {
-    maximumFractionDigits: 0,
-  }).format(Math.round(amount));
-  return `€${formatted}`;
+  const rounded = roundMoney(amount);
+  const centsPart = Math.round(Math.abs(rounded) * 100) % 100;
+  const hasCents = centsPart !== 0;
+  const sign = rounded < 0 ? '−' : '';
+  const abs = Math.abs(rounded);
+
+  if (lang === 'bg') {
+    const whole = Math.floor(abs);
+    const wholeGrouped = String(whole).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00A0');
+    const body = hasCents
+      ? `${wholeGrouped},${String(centsPart).padStart(2, '0')}`
+      : wholeGrouped;
+    return `${sign}€${body}`;
+  }
+
+  let formatted = new Intl.NumberFormat('en-IE', {
+    minimumFractionDigits: hasCents ? 2 : 0,
+    maximumFractionDigits: 2,
+  }).format(abs);
+  formatted = formatted.replace(/ /g, '\u00A0');
+  return `${sign}€${formatted}`;
 }
 
 /**
@@ -153,3 +179,84 @@ export function getStartingNightlyRate() {
   }
   return SITE_CONFIG.pricing.currentTier.nightlyEur;
 }
+
+/**
+ * Whether to show the seasonal “Promo until Jan 31” badge (any selected night ≤ 2027-01-31,
+ * or no dates yet and today is still before the rate change).
+ * @param {string} checkinIso
+ * @param {string} checkoutIso
+ */
+export function showsSeasonalPromoBadge(checkinIso, checkoutIso) {
+  const changeDt = parseIsoDate(SITE_CONFIG.pricing.rateChangeDate);
+  if (!changeDt) return false;
+
+  if (!checkinIso || !checkoutIso) {
+    const today = parseIsoDate(getTodayIso());
+    return Boolean(today && today.getTime() < changeDt.getTime());
+  }
+
+  const calc = calculateStayPrice(checkinIso, checkoutIso);
+  if (!calc) return false;
+  return calc.currentTierNights > 0;
+}
+
+/**
+ * @param {number} nights
+ * @returns {'weekly'|'monthly'|null}
+ */
+export function getLongStayTier(nights) {
+  if (nights >= 30) return 'monthly';
+  if (nights >= 7) return 'weekly';
+  return null;
+}
+
+/**
+ * Full pricing: seasonal subtotal, automatic long-stay tiers, optional VISTA10 (non-stacking).
+ * @param {string} checkinIso
+ * @param {string} checkoutIso
+ * @param {string} promoCode
+ */
+export function computeStayPricing(checkinIso, checkoutIso, promoCode = '') {
+  const calc = calculateStayPrice(checkinIso, checkoutIso);
+  if (!calc) return null;
+
+  const subtotalEur = calc.totalEur;
+  const longStayKind = getLongStayTier(calc.nights);
+  const code = (promoCode || '').trim().toUpperCase();
+  const vistaKnown = Boolean(SITE_CONFIG.pricing.promoCodes?.VISTA10);
+  const vistaEntered = code === 'VISTA10' && vistaKnown;
+
+  let longStayPercent = 0;
+  if (longStayKind === 'weekly') longStayPercent = 15;
+  if (longStayKind === 'monthly') longStayPercent = 30;
+
+  const longStayDiscountEur =
+    longStayPercent > 0 ? roundMoney((subtotalEur * longStayPercent) / 100) : 0;
+
+  const vistaActive = vistaEntered && calc.nights < 7;
+  const vistaDiscountEur = vistaActive ? roundMoney(subtotalEur * 0.1) : 0;
+
+  const discountEur = longStayDiscountEur > 0 ? longStayDiscountEur : vistaDiscountEur;
+  const grandTotalEur = roundMoney(subtotalEur - discountEur);
+
+  return {
+    ...calc,
+    subtotalEur,
+    longStayKind,
+    longStayPercent,
+    longStayDiscountEur,
+    vistaEntered,
+    vistaActive,
+    vistaDiscountEur,
+    discountEur,
+    grandTotalEur,
+    showSeasonalBadge: showsSeasonalPromoBadge(checkinIso, checkoutIso),
+    showNonStackNotice: vistaEntered && calc.nights >= 7 && longStayPercent > 0,
+  };
+}
+
+/** Display totals for rate cards (7 nights Jan / Feb tiers with long-stay discount). */
+export const RATE_CARD_WEEKLY_JAN_EUR = 1785;
+export const RATE_CARD_WEEKLY_FEB_EUR = 2082.5;
+export const RATE_CARD_MONTHLY_JAN_EUR = 6300;
+export const RATE_CARD_MONTHLY_FEB_EUR = 7350;
