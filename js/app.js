@@ -28,6 +28,7 @@ const state = {
   lightboxIdx: 0,
   sheetOpen: false,
   sheetHistoryPushed: false,
+  enquiryOpen: false,
   lastFocused: null,
 };
 
@@ -116,12 +117,9 @@ function applyLanguage(lang) {
     }
   });
 
-  renderRooms();
   renderRulesAndDirect();
-  renderLocationLists();
   renderDistanceChips();
   renderHostRules();
-  renderReviews();
   renderPrivacyBody();
   renderMobileGallery();
   renderGuestsUI();
@@ -144,39 +142,9 @@ function applyLanguage(lang) {
   if (!document.getElementById('lightbox-backdrop').hidden) {
     renderLightbox();
   }
-}
-
-function renderRooms() {
-  const container = document.getElementById('rooms-grid');
-  if (!container) return;
-  const dict = t();
-
-  container.innerHTML = dict.rooms
-    .map((room) => {
-      const photo = GALLERY_PHOTOS[room.photoIndex];
-      const alt = photo
-        ? state.lang === 'bg'
-          ? photo.captionBg
-          : photo.captionEn
-        : room.title;
-      const tagsHtml = room.tags
-        .map((tag) => `<li class="room-card__tag">${escapeHtml(tag)}</li>`)
-        .join('');
-
-      return `
-        <article class="room-card">
-          <button type="button" class="room-card__media" data-open-lightbox="${room.photoIndex}" aria-label="${escapeHtml(room.title)}">
-            <img src="${room.img}" alt="${escapeHtml(alt)}" width="720" height="540" loading="lazy" decoding="async">
-          </button>
-          <div class="room-card__body">
-            <h3>${escapeHtml(room.title)}</h3>
-            <p class="room-card__desc">${escapeHtml(room.desc)}</p>
-            <ul class="room-card__tags">${tagsHtml}</ul>
-          </div>
-        </article>
-      `;
-    })
-    .join('');
+  if (state.enquiryOpen) {
+    updateEnquiryModalSummary();
+  }
 }
 
 function renderRulesAndDirect() {
@@ -203,20 +171,6 @@ function renderRulesAndDirect() {
           <span class="direct-list__title">${escapeHtml(pt.title)}</span>
           <p class="direct-list__text">${escapeHtml(pt.text)}</p>
         </li>`
-      )
-      .join('');
-  }
-}
-
-function renderLocationLists() {
-  const dict = t();
-  const distEl = document.getElementById('distances-list');
-
-  if (distEl) {
-    distEl.innerHTML = dict.distances
-      .map(
-        (d) =>
-          `<li><span>${escapeHtml(d.place)}</span><span class="distance-list__dist">${escapeHtml(d.dist)}</span></li>`
       )
       .join('');
   }
@@ -260,12 +214,22 @@ function hydrateIcons(root = document) {
   });
 }
 
+function clearPromoFieldError() {
+  const input = document.getElementById('promo-code');
+  const err = document.getElementById('promo-error');
+  if (input) input.removeAttribute('aria-invalid');
+  if (err) {
+    err.textContent = '';
+    err.classList.remove('is-visible');
+  }
+}
+
 function applyPromoFromInput() {
   const dict = t();
   const input = document.getElementById('promo-code');
   const err = document.getElementById('promo-error');
   const code = (input?.value || '').trim().toUpperCase();
-  if (err) err.textContent = '';
+  clearPromoFieldError();
   if (!code) {
     state.promoCode = '';
     state.promoPercent = 0;
@@ -276,7 +240,11 @@ function applyPromoFromInput() {
   if (!entry) {
     state.promoCode = '';
     state.promoPercent = 0;
-    if (err) err.textContent = dict.promoInvalid;
+    if (err) {
+      err.textContent = dict.promoInvalid;
+      err.classList.add('is-visible');
+    }
+    if (input) input.setAttribute('aria-invalid', 'true');
     renderPricingUI();
     return;
   }
@@ -374,35 +342,6 @@ function buildBookingTotalsHtml(calc) {
   `;
 }
 
-function renderReviews() {
-  const section = document.getElementById('reviews');
-  const grid = document.getElementById('reviews-grid');
-  if (!section || !grid) return;
-
-  // Per usability review: omit Reviews section completely if no real verified reviews exist.
-  if (!SITE_CONFIG.reviews || SITE_CONFIG.reviews.length === 0) {
-    section.hidden = true;
-    return;
-  }
-
-  section.hidden = false;
-  grid.innerHTML = SITE_CONFIG.reviews
-    .map((rev) => {
-      const stars = '★'.repeat(Math.max(1, Math.min(5, rev.rating || 5)));
-      const text = state.lang === 'bg' ? rev.textBg : rev.textEn;
-      const date = state.lang === 'bg' ? rev.dateBg : rev.dateEn;
-      const trip = state.lang === 'bg' ? rev.tripBg : rev.tripEn;
-      return `
-        <article class="review-card">
-          <div class="review-card__stars" aria-label="${rev.rating || 5} / 5">${stars}</div>
-          <p class="review-card__quote">“${escapeHtml(text)}”</p>
-          <div class="review-card__meta"><strong>${escapeHtml(rev.author)}</strong> · ${escapeHtml(date)} · ${escapeHtml(trip)}</div>
-        </article>
-      `;
-    })
-    .join('');
-}
-
 function renderPrivacyBody() {
   const body = document.getElementById('privacy-body');
   if (!body) return;
@@ -422,6 +361,46 @@ function initDateConstraints() {
   });
 }
 
+function showHeroDateError(message) {
+  const err = document.getElementById('hero-dates-error');
+  const checkoutInput = document.getElementById('hero-checkout');
+  if (err) {
+    if (message) {
+      err.textContent = message;
+      err.classList.add('is-visible');
+    } else {
+      err.textContent = '';
+      err.classList.remove('is-visible');
+    }
+  }
+  if (checkoutInput) {
+    if (message) checkoutInput.setAttribute('aria-invalid', 'true');
+    else checkoutInput.removeAttribute('aria-invalid');
+  }
+}
+
+function bookingDatesAreValid() {
+  if (!state.checkin || !state.checkout) return false;
+  const inDate = parseIsoDate(state.checkin);
+  const outDate = parseIsoDate(state.checkout);
+  if (!inDate || !outDate) return false;
+  return outDate.getTime() > inDate.getTime();
+}
+
+function validateBookingDates() {
+  const dict = t();
+  if (state.checkin && state.checkout) {
+    const inDate = parseIsoDate(state.checkin);
+    const outDate = parseIsoDate(state.checkout);
+    if (inDate && outDate && outDate.getTime() <= inDate.getTime()) {
+      showHeroDateError(dict.errCheckoutBefore);
+      return false;
+    }
+  }
+  showHeroDateError('');
+  return true;
+}
+
 function syncDates(field, value) {
   if (field === 'checkin') {
     state.checkin = value;
@@ -434,8 +413,14 @@ function syncDates(field, value) {
     if (value && (!state.checkout || state.checkout <= value)) {
       state.checkout = addDaysIso(value, 3);
     }
+    showHeroDateError('');
   } else if (field === 'checkout') {
     state.checkout = value;
+    if (value && state.checkin && value <= state.checkin) {
+      validateBookingDates();
+    } else {
+      showHeroDateError('');
+    }
   }
 
   document.querySelectorAll('[data-sync-date="checkin"]').forEach((input) => {
@@ -445,9 +430,51 @@ function syncDates(field, value) {
     if (input.value !== state.checkout) input.value = state.checkout;
   });
 
-  clearFieldError('form-checkin', 'err-checkin');
-  clearFieldError('form-checkout', 'err-checkout');
   renderPricingUI();
+}
+
+function syncEnquiryHiddenFields() {
+  const calc = calculateStayPrice(state.checkin, state.checkout);
+  const adjusted = getAdjustedTotals(calc);
+  const setVal = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.value = val ?? '';
+  };
+  setVal('form-hidden-checkin', state.checkin);
+  setVal('form-hidden-checkout', state.checkout);
+  setVal('form-hidden-adults', String(state.adults));
+  setVal('form-hidden-children', String(state.children));
+  setVal('form-hidden-promo', state.promoCode);
+  setVal('form-hidden-nights', calc ? String(calc.nights) : '');
+  setVal('form-hidden-total', adjusted ? String(adjusted.grandTotalEur) : '');
+}
+
+function buildEnquiryModalSummary() {
+  const dict = t();
+  const calc = calculateStayPrice(state.checkin, state.checkout);
+  const adjusted = getAdjustedTotals(calc);
+  if (!calc || !bookingDatesAreValid()) {
+    return dict.selectDatesPrompt;
+  }
+  const parts = [
+    `${formatHumanDate(state.checkin, state.lang)} – ${formatHumanDate(state.checkout, state.lang)}`,
+    formatGuestsSummary(state.adults, state.children, state.lang),
+  ];
+  if (state.promoCode && adjusted?.discountEur > 0) {
+    parts.push(dict.promoApplied.replace('{pct}', String(state.promoPercent)));
+  } else if (state.promoCode) {
+    parts.push(state.promoCode);
+  }
+  if (adjusted) {
+    parts.push(`${formatNightsLabel(calc.nights, state.lang)} · ${formatEur(adjusted.grandTotalEur, state.lang)}`);
+  }
+  return parts.join(' · ');
+}
+
+function updateEnquiryModalSummary() {
+  const summaryEl = document.getElementById('enquiry-booking-summary');
+  if (summaryEl) summaryEl.textContent = buildEnquiryModalSummary();
+  syncEnquiryHiddenFields();
 }
 
 function stepGuests(type, delta) {
@@ -615,14 +642,12 @@ function renderPricingUI() {
   }
 
   const summaryHtml = buildSummaryBoxHtml(calc);
-  const calcSummaryEl = document.getElementById('calc-summary');
   const sheetSummaryEl = document.getElementById('sheet-summary');
-  if (calcSummaryEl) calcSummaryEl.innerHTML = summaryHtml;
   if (sheetSummaryEl) sheetSummaryEl.innerHTML = summaryHtml;
 
-  const formEstimate = document.getElementById('form-estimate');
-  if (formEstimate) {
-    formEstimate.innerHTML = summaryHtml;
+  syncEnquiryHiddenFields();
+  if (state.enquiryOpen) {
+    updateEnquiryModalSummary();
   }
 
   updateMobileBarScrollState();
@@ -831,27 +856,39 @@ function updateMobileBarVisibility() {
   if (!bar) return;
   const lightboxOpen = !document.getElementById('lightbox-backdrop').hidden;
   const privacyOpen = !document.getElementById('privacy-backdrop').hidden;
-  const shouldHide = state.sheetOpen || lightboxOpen || privacyOpen || keyboardLikelyOpen;
+  const enquiryOpen = state.enquiryOpen || !document.getElementById('enquiry-backdrop')?.hidden;
+  const shouldHide = state.sheetOpen || enquiryOpen || lightboxOpen || privacyOpen || keyboardLikelyOpen;
   bar.classList.toggle('is-hidden', shouldHide);
   if (!shouldHide) updateMobileBarScrollState();
 }
 
-function scrollToEnquiryAndFocus() {
-  const contactSection = document.getElementById('contact');
+function openEnquiryModal() {
+  state.lastFocused = document.activeElement;
+  state.enquiryOpen = true;
+  const backdrop = document.getElementById('enquiry-backdrop');
+  const dialog = document.getElementById('enquiry-dialog');
   const form = document.getElementById('enquiry-form');
-  if (contactSection) {
-    contactSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const confirmation = document.getElementById('enquiry-confirmation');
+  if (form) form.hidden = false;
+  if (confirmation) confirmation.hidden = true;
+  updateEnquiryModalSummary();
+  backdrop.hidden = false;
+  document.body.classList.add('no-scroll');
+  updateMobileBarVisibility();
+  dialog?.focus();
+  document.getElementById('form-name')?.focus({ preventScroll: true });
+}
+
+function closeEnquiryModal() {
+  const backdrop = document.getElementById('enquiry-backdrop');
+  if (!backdrop || backdrop.hidden) return;
+  state.enquiryOpen = false;
+  backdrop.hidden = true;
+  document.body.classList.remove('no-scroll');
+  updateMobileBarVisibility();
+  if (state.lastFocused && typeof state.lastFocused.focus === 'function') {
+    state.lastFocused.focus();
   }
-  setTimeout(() => {
-    if (!form || form.hidden) return;
-    if (!state.checkin) {
-      document.getElementById('form-checkin')?.focus({ preventScroll: true });
-    } else if (!state.checkout) {
-      document.getElementById('form-checkout')?.focus({ preventScroll: true });
-    } else {
-      document.getElementById('form-name')?.focus({ preventScroll: true });
-    }
-  }, 350);
 }
 
 /* ==========================================================================
@@ -932,38 +969,41 @@ function isValidPhone(val) {
   return digits.length >= 7 && digits.length <= 15;
 }
 
+function setEnquiryDatesError(message) {
+  const err = document.getElementById('err-enquiry-dates');
+  if (!err) return;
+  if (message) {
+    err.innerHTML = `${SVG_ALERT}<span>${escapeHtml(message)}</span>`;
+    err.classList.add('is-visible');
+  } else {
+    err.innerHTML = '';
+    err.classList.remove('is-visible');
+  }
+}
+
 function validateEnquiryForm() {
   const dict = t();
   let firstInvalid = null;
 
-  const checkinEl = document.getElementById('form-checkin');
-  const checkoutEl = document.getElementById('form-checkout');
   const nameEl = document.getElementById('form-name');
   const contactEl = document.getElementById('form-contact');
 
-  clearFieldError('form-checkin', 'err-checkin');
-  clearFieldError('form-checkout', 'err-checkout');
   clearFieldError('form-name', 'err-name');
   clearFieldError('form-contact', 'err-contact');
+  setEnquiryDatesError('');
 
-  const today = parseIsoDate(getTodayIso());
-  const inDate = parseIsoDate(checkinEl.value);
-  const outDate = parseIsoDate(checkoutEl.value);
-
-  if (!checkinEl.value) {
-    setFieldError('form-checkin', 'err-checkin', dict.errCheckinRequired);
-    firstInvalid = firstInvalid || checkinEl;
-  } else if (inDate && today && inDate.getTime() < today.getTime()) {
-    setFieldError('form-checkin', 'err-checkin', dict.errCheckinPast);
-    firstInvalid = firstInvalid || checkinEl;
+  if (!state.checkin || !state.checkout) {
+    setEnquiryDatesError(dict.selectDatesPrompt);
+    firstInvalid = firstInvalid || document.getElementById('inline-booking-cta');
+  } else if (!bookingDatesAreValid()) {
+    setEnquiryDatesError(dict.errCheckoutBefore);
+    firstInvalid = firstInvalid || document.getElementById('hero-checkout');
   }
 
-  if (!checkoutEl.value) {
-    setFieldError('form-checkout', 'err-checkout', dict.errCheckoutRequired);
-    firstInvalid = firstInvalid || checkoutEl;
-  } else if (inDate && outDate && outDate.getTime() <= inDate.getTime()) {
-    setFieldError('form-checkout', 'err-checkout', dict.errCheckoutBefore);
-    firstInvalid = firstInvalid || checkoutEl;
+  const today = parseIsoDate(getTodayIso());
+  const inDate = parseIsoDate(state.checkin);
+  if (state.checkin && inDate && today && inDate.getTime() < today.getTime()) {
+    setEnquiryDatesError(dict.errCheckinPast);
   }
 
   if (!nameEl.value.trim()) {
@@ -1218,7 +1258,7 @@ function initEvents() {
   // Unified "Провери дати" CTA behavior
   document.querySelectorAll('[data-action="check-dates"]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      scrollToEnquiryAndFocus();
+      openEnquiryModal();
     });
   });
 
@@ -1229,12 +1269,32 @@ function initEvents() {
       applyPromoFromInput();
     }
   });
+  document.getElementById('promo-code')?.addEventListener('input', (e) => {
+    if (!(e.target.value || '').trim()) {
+      clearPromoFieldError();
+    }
+  });
 
   document.querySelectorAll('[data-action="open-sheet"]').forEach((btn) => {
     btn.addEventListener('click', openBookingSheet);
   });
 
-  document.getElementById('host-focus-form-btn')?.addEventListener('click', scrollToEnquiryAndFocus);
+  document.getElementById('host-focus-form-btn')?.addEventListener('click', openEnquiryModal);
+
+  const enquiryBackdrop = document.getElementById('enquiry-backdrop');
+  const enquiryDialog = document.getElementById('enquiry-dialog');
+  document.getElementById('enquiry-close')?.addEventListener('click', closeEnquiryModal);
+  enquiryBackdrop?.addEventListener('click', (e) => {
+    if (e.target === enquiryBackdrop) closeEnquiryModal();
+  });
+  enquiryDialog?.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      closeEnquiryModal();
+      return;
+    }
+    trapFocusIn(enquiryDialog, e);
+  });
 
   // Mobile sheet controls
   const sheetBackdrop = document.getElementById('booking-sheet-backdrop');
@@ -1248,7 +1308,7 @@ function initEvents() {
 
   document.getElementById('sheet-continue-btn')?.addEventListener('click', () => {
     closeBookingSheet();
-    setTimeout(scrollToEnquiryAndFocus, 230);
+    setTimeout(openEnquiryModal, 230);
   });
 
   window.addEventListener('popstate', () => {
@@ -1299,6 +1359,7 @@ function initEvents() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (!lbBackdrop.hidden) closeLightbox();
+      else if (!document.getElementById('enquiry-backdrop').hidden) closeEnquiryModal();
       else if (!privacyBackdrop.hidden) closePrivacyModal();
       else if (state.sheetOpen) closeBookingSheet();
       else if (guestsPopover && !guestsPopover.hidden) {

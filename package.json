@@ -2,7 +2,7 @@
   "name": "vistavilla",
   "private": true,
   "scripts": {
-    "verify": "node scripts/verify-vista.mjs"
+    "verify": "node scripts/verify.mjs"
   },
   "devDependencies": {
     "playwright": "1.49.1"

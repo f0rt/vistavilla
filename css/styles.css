@@ -196,6 +196,11 @@ svg.i.l {
   color: var(--muted);
   text-transform: uppercase;
 }
+.brand__name,
+.brand__loc,
+.rate-card b {
+  white-space: nowrap;
+}
 
 .desktop-nav {
   display: none;
@@ -380,7 +385,7 @@ svg.i.l {
   z-index: 2;
 }
 .hero__open {
-  min-height: 32px;
+  min-height: 44px;
   padding: 0 13px;
   border-radius: 999px;
   background: rgba(11, 15, 19, 0.66);
@@ -809,7 +814,8 @@ svg.i.l {
   font-weight: 750;
   letter-spacing: -0.02em;
 }
-.rate-card span {
+.rate-card span,
+.rate-card__sub {
   display: block;
   margin-top: 6px;
   font-size: 13px;
@@ -823,10 +829,42 @@ svg.i.l {
   padding: 18px;
   box-shadow: var(--shadow);
 }
-.host-card__row {
+.host-card__head {
   display: flex;
   align-items: center;
   gap: 14px;
+}
+.host-card__info {
+  flex: 1;
+  min-width: 0;
+}
+.host-card__phone {
+  display: inline-flex;
+  width: 100%;
+  margin-top: 12px;
+}
+@media (min-width: 520px) {
+  .host-card {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      'head phone'
+      'rules rules';
+    align-items: center;
+  }
+  .host-card__head {
+    grid-area: head;
+  }
+  .host-card__phone {
+    grid-area: phone;
+    width: auto;
+    margin-top: 0;
+    margin-left: auto;
+    justify-self: end;
+  }
+  .host-card .rules {
+    grid-area: rules;
+  }
 }
 .host-card img {
   width: 60px;
@@ -864,16 +902,16 @@ svg.i.l {
   white-space: nowrap;
 }
 .host-call {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  width: 100%;
   min-height: 44px;
-  margin-top: 12px;
+  padding: 0 16px;
   border-radius: 999px;
   box-shadow: inset 0 0 0 1px var(--btnline);
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .chips {
@@ -894,10 +932,50 @@ svg.i.l {
   white-space: nowrap;
 }
 
-/* Enquiry */
-.enquiry-wrap {
-  margin-top: 24px;
+.field__error--dates {
+  margin: 0;
+  padding: 6px 14px 8px;
 }
+
+.hero-layout__amenities {
+  padding: 0;
+}
+.hero-layout__amenities .section__title {
+  margin-bottom: 12px;
+}
+
+.enquiry-modal__summary {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--inset);
+  border: 1px solid var(--line);
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink);
+}
+
+.checkbox-field--optin input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  flex: none;
+}
+.checkbox-field--optin label {
+  min-height: 44px;
+  display: flex;
+  align-items: flex-start;
+  cursor: pointer;
+  padding: 4px 0;
+}
+.checkbox-field__optin-text {
+  display: inline;
+  line-height: 1.45;
+}
+.checkbox-field__optin-text .link-btn {
+  display: inline;
+}
+
 .enquiry-card {
   background: var(--card);
   border: 1px solid var(--line);
@@ -1062,7 +1140,11 @@ svg.i.l {
   font-size: 14px;
   color: var(--muted);
 }
-.site-footer__meta a {
+.site-footer__meta a,
+.site-footer__meta .link-btn {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   text-decoration: underline;
 }
 
@@ -1313,12 +1395,24 @@ svg.i.l {
   .hero-layout__grid {
     display: grid;
     grid-template-columns: 1fr 420px;
+    grid-template-rows: auto auto;
     gap: 32px;
     align-items: start;
   }
+  .hero {
+    grid-column: 1;
+    grid-row: 1;
+  }
   .booking-card {
+    grid-column: 2;
+    grid-row: 1 / span 2;
     position: sticky;
     top: calc(var(--header-h) + 16px);
+  }
+  .hero-layout__amenities {
+    grid-column: 1;
+    grid-row: 2;
+    margin-top: 0;
   }
   .hero {
     min-height: 520px;
@@ -1363,13 +1457,57 @@ svg.i.l {
 }
 
 @media (max-width: 359px) {
+  .container {
+    width: min(100% - 16px, 1328px);
+  }
+  .site-header__inner {
+    gap: 4px;
+  }
+  .brand {
+    gap: 8px;
+    min-width: 0;
+  }
+  .brand img {
+    width: 32px;
+    height: 32px;
+  }
+  .brand__name {
+    font-size: 15px;
+  }
   .brand__loc {
-    display: none;
+    font-size: 8.5px;
+    letter-spacing: 0.1em;
+  }
+  .lang-switch {
+    height: 42px;
+  }
+  .lang-switch__btn {
+    min-width: 34px;
+    padding: 0 4px;
+    font-size: 12px;
+  }
+  .themebtn {
+    padding: 0 8px;
+    gap: 0;
+  }
+  .header-actions {
+    gap: 4px;
   }
   .hero__title {
     font-size: 28px;
   }
   .mobile-bar__cta {
     padding: 0 14px;
+  }
+  .date-cell {
+    padding: 8px 8px;
+  }
+  .date-cell input[type='date'] {
+    font-size: 12.5px;
+    letter-spacing: -0.02em;
+  }
+  .date-cell input[type='date']::-webkit-calendar-picker-indicator {
+    margin-left: -4px;
+    transform: scale(0.9);
   }
 }

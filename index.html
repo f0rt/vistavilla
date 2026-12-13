@@ -72,7 +72,6 @@
       <a href="#amenities" data-i18n="navAmenities">Удобства</a>
       <a href="#prices" data-i18n="navPrices">Цени</a>
       <a href="#location" data-i18n="navLocation">Локация</a>
-      <a href="#contact" data-i18n="navContact">Контакт</a>
     </nav>
   </header>
 
@@ -134,6 +133,7 @@
                   <input type="date" id="hero-checkout" data-sync-date="checkout">
                 </div>
               </div>
+              <p class="field__error field__error--dates" id="hero-dates-error" role="alert"></p>
               <div class="stps">
                 <div class="stp">
                   <span class="stp__label" data-i18n="labelAdults">Възрастни</span>
@@ -174,38 +174,36 @@
             </p>
           </div>
         </aside>
-      </div>
-    </section>
 
-    <section class="section" id="amenities" aria-labelledby="amenities-heading">
-      <div class="container">
-        <h2 id="amenities-heading" class="section__title" data-i18n="amenitiesTitle">Удобства</h2>
-        <ul class="tiles" style="list-style:none;margin:0;padding:0;">
-          <li class="tile">
-            <span class="tile__icon"><i data-i="bed"></i></span>
-            <div><b data-i18n="tileBedrooms">2 спални</b><span data-i18n="tileGuests">до 8 гости</span></div>
-          </li>
-          <li class="tile">
-            <span class="tile__icon"><i data-i="fire"></i></span>
-            <div><b data-i18n="tileFireplace">Камина</b><span data-i18n="tileFireplaceSub">в дневната</span></div>
-          </li>
-          <li class="tile">
-            <span class="tile__icon"><i data-i="pool"></i></span>
-            <div><b data-i18n="tilePoolDist">100–120 м</b><span data-i18n="tilePoolSub">до басейни и СПА</span></div>
-          </li>
-          <li class="tile">
-            <span class="tile__icon"><i data-i="balcony"></i></span>
-            <div><b data-i18n="tileBalcony">Балкон</b><span data-i18n="tileBalconySub">гледка към Пирин</span></div>
-          </li>
-          <li class="tile">
-            <span class="tile__icon"><i data-i="ev"></i></span>
-            <div><b data-i18n="tileEv">EV зарядна</b><span data-i18n="tileEvSub">за електромобил</span></div>
-          </li>
-          <li class="tile">
-            <span class="tile__icon"><i data-i="wifi"></i></span>
-            <div><b>Wi-Fi</b><span data-i18n="tileWifiSub">100 Mbps</span></div>
-          </li>
-        </ul>
+        <div class="hero-layout__amenities section" id="amenities" aria-labelledby="amenities-heading">
+          <h2 id="amenities-heading" class="section__title" data-i18n="amenitiesTitle">Удобства</h2>
+          <ul class="tiles" style="list-style:none;margin:0;padding:0;">
+            <li class="tile">
+              <span class="tile__icon"><i data-i="bed"></i></span>
+              <div><b data-i18n="tileBedrooms">2 спални</b><span data-i18n="tileGuests">до 8 гости</span></div>
+            </li>
+            <li class="tile">
+              <span class="tile__icon"><i data-i="fire"></i></span>
+              <div><b data-i18n="tileFireplace">Камина</b><span data-i18n="tileFireplaceSub">в дневната</span></div>
+            </li>
+            <li class="tile">
+              <span class="tile__icon"><i data-i="pool"></i></span>
+              <div><b data-i18n="tilePoolDist">100–120 м</b><span data-i18n="tilePoolSub">до басейни и СПА</span></div>
+            </li>
+            <li class="tile">
+              <span class="tile__icon"><i data-i="balcony"></i></span>
+              <div><b data-i18n="tileBalcony">Балкон</b><span data-i18n="tileBalconySub">гледка към Пирин</span></div>
+            </li>
+            <li class="tile">
+              <span class="tile__icon"><i data-i="ev"></i></span>
+              <div><b data-i18n="tileEv">EV зарядна</b><span data-i18n="tileEvSub">за електромобил</span></div>
+            </li>
+            <li class="tile">
+              <span class="tile__icon"><i data-i="wifi"></i></span>
+              <div><b>Wi-Fi</b><span data-i18n="tileWifiSub">100 Mbps</span></div>
+            </li>
+          </ul>
+        </div>
       </div>
     </section>
 
@@ -225,7 +223,7 @@
             <img src="img/kitchen-enhanced.jpg" alt="Кухня" width="800" height="600" loading="eager" decoding="sync">
             <span class="mosaic__label" data-i18n="mosaicKitchen">Кухня</span>
           </button>
-          <button type="button" class="mosaic__tile" data-open-lightbox="10">
+          <button type="button" class="mosaic__tile" data-open-lightbox="11">
             <img src="img/pirin-winter-morning-enhanced.jpg" alt="Зимен Пирин" width="800" height="600" loading="eager" decoding="sync">
             <span class="mosaic__label" data-i18n="mosaicWinter">Зимен Пирин</span>
           </button>
@@ -243,110 +241,31 @@
           <div class="rates num">
             <article class="rate-card">
               <small data-i18n="rateWeekLabel">Седмица · 7 нощи</small>
-              <b data-week-eur>€2 100</b>
-              <span data-i18n="rateWeekFuture">от 01.02: €2 450</span>
+              <b data-week-eur>€2&nbsp;100</b>
+              <span class="rate-card__sub" data-i18n="rateWeekFuture">от 01.02: €2&nbsp;450</span>
             </article>
             <article class="rate-card">
               <small data-i18n="rateMonthLabel">Месец · 30 нощи</small>
-              <b data-month-eur>€9 000</b>
-              <span data-i18n="rateMonthFuture">от 01.02: €10 500</span>
+              <b data-month-eur>€9&nbsp;000</b>
+              <span class="rate-card__sub" data-i18n="rateMonthFuture">от 01.02: €10&nbsp;500</span>
             </article>
           </div>
         </div>
         <div id="contact">
           <h2 class="section__title" data-i18n="hostSectionTitle">Домакин</h2>
           <article class="host-card">
-            <div class="host-card__row">
+            <div class="host-card__head">
               <img src="img/host-miryana.webp" alt="Миряна, домакин на Vista Villa" width="112" height="112" loading="lazy" decoding="async">
-              <div>
+              <div class="host-card__info">
                 <div class="host-card__name" data-i18n="hostCardRole">Миряна, домакин</div>
                 <p class="host-card__sub" data-i18n="hostCardSub">Отговаря лично · BG, EN</p>
               </div>
             </div>
             <div class="rules" id="host-rules"></div>
-            <a class="host-call tabular" href="tel:+359896840077">
+            <a class="host-call host-card__phone tabular" href="tel:+359896840077">
               <i data-i="phone" class="s"></i><span>0896 840 077</span>
             </a>
           </article>
-
-          <div class="enquiry-wrap">
-            <h2 class="section__title" id="enquiry-heading" data-i18n="formTitle">Запитване</h2>
-            <p class="field__hint" data-i18n="formRequiredHint">* задължително поле</p>
-            <div class="enquiry-card">
-              <form id="enquiry-form" class="enquiry-form" novalidate>
-                <div class="enquiry-form__dates">
-                  <div class="field">
-                    <label class="field__label" for="form-checkin"><span data-i18n="labelCheckin">Пристигане</span><span class="field__req">*</span></label>
-                    <input class="field__input" type="date" id="form-checkin" name="checkin" data-sync-date="checkin" required>
-                    <div class="field__error" id="err-checkin" role="alert"></div>
-                  </div>
-                  <div class="field">
-                    <label class="field__label" for="form-checkout"><span data-i18n="labelCheckout">Заминаване</span><span class="field__req">*</span></label>
-                    <input class="field__input" type="date" id="form-checkout" name="checkout" data-sync-date="checkout" required>
-                    <div class="field__error" id="err-checkout" role="alert"></div>
-                  </div>
-                </div>
-                <div class="field">
-                  <span class="field__label"><span data-i18n="labelGuests">Гости</span></span>
-                  <p class="sr-only" data-guests-summary>2 възрастни, 0 деца</p>
-                  <div class="guests-inline sel">
-                    <div class="stp"><span class="stp__label" data-i18n="labelAdults">Възрастни</span>
-                      <div class="stp__controls">
-                        <button type="button" class="stp__btn" data-guest-step="adults:-1" aria-label="-"><i data-i="minus" class="s"></i></button>
-                        <span class="stp__val num" data-guest-count="adults">2</span>
-                        <button type="button" class="stp__btn" data-guest-step="adults:1" aria-label="+"><i data-i="plus" class="s"></i></button>
-                      </div>
-                    </div>
-                    <div class="stp"><span class="stp__label" data-i18n="labelChildren">Деца</span>
-                      <div class="stp__controls">
-                        <button type="button" class="stp__btn" data-guest-step="children:-1" aria-label="-"><i data-i="minus" class="s"></i></button>
-                        <span class="stp__val num" data-guest-count="children">0</span>
-                        <button type="button" class="stp__btn" data-guest-step="children:1" aria-label="+"><i data-i="plus" class="s"></i></button>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-                <div class="form-estimate" id="form-estimate" aria-live="polite"></div>
-                <div class="field">
-                  <label class="field__label" for="form-name"><span data-i18n="formNameLabel">Име</span><span class="field__req">*</span></label>
-                  <input class="field__input" type="text" id="form-name" name="name" required>
-                  <div class="field__error" id="err-name" role="alert"></div>
-                </div>
-                <div class="field">
-                  <label class="field__label" for="form-contact"><span data-i18n="formContactLabel">Телефон или имейл</span><span class="field__req">*</span></label>
-                  <input class="field__input" type="text" id="form-contact" name="contact" required>
-                  <p class="field__hint" data-i18n="formContactHint">Достатъчен е един начин за връзка — телефон или имейл.</p>
-                  <div class="field__error" id="err-contact" role="alert"></div>
-                </div>
-                <div class="field">
-                  <label class="field__label" for="form-message" data-i18n="formMessageLabel">Съобщение (по желание)</label>
-                  <textarea class="field__textarea" id="form-message" name="message" rows="3"></textarea>
-                </div>
-                <div class="checkbox-field">
-                  <input type="checkbox" id="form-optin" name="special_offers_optin" value="yes">
-                  <label for="form-optin">
-                    <span data-i18n="formOptinLabel">Искам да се абонирам, за да получавам съобщения за промоции, специални оферти и сезонни предложения</span>
-                    (<button type="button" class="link-btn" data-open-privacy data-i18n="formOptinPrivacy">Политика за поверителност</button>).
-                  </label>
-                </div>
-                <div class="form-global-error" id="form-global-error" role="alert"></div>
-                <button type="submit" class="cta-primary" id="form-submit-btn" data-i18n="sendRequestBtn">Изпрати запитване</button>
-                <p class="form-reply-note" data-i18n="replyPromiseFooter">Ще ви отговорим до 2 часа</p>
-              </form>
-              <div id="enquiry-confirmation" class="confirmation-box" hidden tabindex="-1" role="status" aria-live="polite">
-                <div class="confirmation-box__header">
-                  <i data-i="check" class="l"></i>
-                  <h3 data-i18n="confirmHeading">Получихме запитването ви</h3>
-                </div>
-                <p id="confirm-summary-text"></p>
-                <p><span data-i18n="confirmFallback">При спешен въпрос можете да се обадите директно:</span> <strong><a href="tel:+359896840077">0896 840 077</a></strong></p>
-                <div class="confirmation-box__actions">
-                  <a class="btn-secondary" href="tel:+359896840077" data-i18n="hostCallBtn">Обади се</a>
-                  <button type="button" class="btn-secondary" id="confirm-reset-btn" data-i18n="confirmNewBtn">Изпрати ново запитване</button>
-                </div>
-              </div>
-            </div>
-          </div>
         </div>
       </div>
     </section>
@@ -360,13 +279,9 @@
       </div>
     </section>
 
-    <section id="reviews" hidden aria-hidden="true"><div id="reviews-grid"></div></section>
-    <div id="rooms-grid" hidden></div>
     <div id="rules-known-list" hidden></div>
     <div id="rules-details-list" hidden></div>
     <div id="direct-points-list" hidden></div>
-    <ul id="distances-list" hidden></ul>
-    <div id="calc-summary" hidden></div>
     <span id="hero-price-caption" hidden></span>
     <span id="hero-price-eur" hidden></span>
     <span id="hero-price-bgn" hidden></span>
@@ -427,6 +342,66 @@
         <button type="button" class="lightbox__nav lightbox__nav--next" id="lightbox-next" aria-label="Следваща"><i data-i="chevr" class="s"></i></button>
       </div>
       <p class="lightbox__caption" id="lightbox-caption"></p>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="enquiry-backdrop" hidden>
+    <div class="dialog-card enquiry-modal" id="enquiry-dialog" role="dialog" aria-modal="true" aria-labelledby="enquiry-modal-heading" tabindex="-1">
+      <div class="dialog-card__head">
+        <h2 id="enquiry-modal-heading" data-i18n="formTitle">Запитване</h2>
+        <button type="button" class="icon-btn" id="enquiry-close" aria-label="Затвори">×</button>
+      </div>
+      <p class="enquiry-modal__summary num" id="enquiry-booking-summary" aria-live="polite"></p>
+      <p class="field__hint" data-i18n="formRequiredHint">* задължително поле</p>
+      <form id="enquiry-form" class="enquiry-form" novalidate>
+        <input type="hidden" name="checkin" id="form-hidden-checkin">
+        <input type="hidden" name="checkout" id="form-hidden-checkout">
+        <input type="hidden" name="adults" id="form-hidden-adults">
+        <input type="hidden" name="children" id="form-hidden-children">
+        <input type="hidden" name="promo" id="form-hidden-promo">
+        <input type="hidden" name="nights" id="form-hidden-nights">
+        <input type="hidden" name="total" id="form-hidden-total">
+        <div class="field">
+          <label class="field__label" for="form-name"><span data-i18n="formNameLabel">Име</span><span class="field__req">*</span></label>
+          <input class="field__input" type="text" id="form-name" name="name" required>
+          <div class="field__error" id="err-name" role="alert"></div>
+        </div>
+        <div class="field">
+          <label class="field__label" for="form-contact"><span data-i18n="formContactLabel">Телефон или имейл</span><span class="field__req">*</span></label>
+          <input class="field__input" type="text" id="form-contact" name="contact" required>
+          <p class="field__hint" data-i18n="formContactHint">Достатъчен е един начин за връзка — телефон или имейл.</p>
+          <div class="field__error" id="err-contact" role="alert"></div>
+        </div>
+        <div class="field">
+          <label class="field__label" for="form-message" data-i18n="formMessageLabel">Съобщение (по желание)</label>
+          <textarea class="field__textarea" id="form-message" name="message" rows="3"></textarea>
+        </div>
+        <div class="checkbox-field checkbox-field--optin">
+          <input type="checkbox" id="form-optin" name="special_offers_optin" value="yes">
+          <label for="form-optin">
+            <span class="checkbox-field__optin-text">
+              <span data-i18n="formOptinLabel">Искам да се абонирам, за да получавам съобщения за промоции, специални оферти и сезонни предложения</span>
+              (<button type="button" class="link-btn" data-open-privacy data-i18n="formOptinPrivacy">Политика за поверителност</button>).
+            </span>
+          </label>
+        </div>
+        <div class="field__error" id="err-enquiry-dates" role="alert"></div>
+        <div class="form-global-error" id="form-global-error" role="alert"></div>
+        <button type="submit" class="cta-primary" id="form-submit-btn" data-i18n="sendRequestBtn">Изпрати запитване</button>
+        <p class="form-reply-note" data-i18n="replyPromiseFooter">Ще ви отговорим до 2 часа</p>
+      </form>
+      <div id="enquiry-confirmation" class="confirmation-box" hidden tabindex="-1" role="status" aria-live="polite">
+        <div class="confirmation-box__header">
+          <i data-i="check" class="l"></i>
+          <h3 data-i18n="confirmHeading">Получихме запитването ви</h3>
+        </div>
+        <p id="confirm-summary-text"></p>
+        <p><span data-i18n="confirmFallback">При спешен въпрос можете да се обадите директно:</span> <strong><a href="tel:+359896840077">0896 840 077</a></strong></p>
+        <div class="confirmation-box__actions">
+          <a class="btn-secondary" href="tel:+359896840077" data-i18n="hostCallBtn">Обади се</a>
+          <button type="button" class="btn-secondary" id="confirm-reset-btn" data-i18n="confirmNewBtn">Изпрати ново запитване</button>
+        </div>
+      </div>
     </div>
   </div>
 
