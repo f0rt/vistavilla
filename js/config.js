@@ -69,6 +69,11 @@ export const SITE_CONFIG = {
       monthlyEur: 10500,
       validFromIso: '2027-02-01',
     },
+    // Optional direct-booking promo codes (percent off stay subtotal).
+    promoCodes: {
+      VISTA10: { percentOff: 10 },
+      WELCOME10: { percentOff: 10 },
+    },
   },
 
   // Real guest reviews ONLY (with explicit guest permission).

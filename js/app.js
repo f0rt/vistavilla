@@ -22,12 +22,16 @@ const state = {
   checkout: '',
   adults: SITE_CONFIG.property.defaultAdults,
   children: SITE_CONFIG.property.defaultChildren,
+  promoCode: '',
+  promoPercent: 0,
   mobileGalleryIdx: 0,
   lightboxIdx: 0,
   sheetOpen: false,
   sheetHistoryPushed: false,
   lastFocused: null,
 };
+
+const THEME_STORAGE_KEY = 'vistavilla_theme';
 
 const SVG_CHECK = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>`;
 const SVG_INFO = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>`;
@@ -115,11 +119,28 @@ function applyLanguage(lang) {
   renderRooms();
   renderRulesAndDirect();
   renderLocationLists();
+  renderDistanceChips();
+  renderHostRules();
   renderReviews();
   renderPrivacyBody();
   renderMobileGallery();
   renderGuestsUI();
   renderPricingUI();
+
+  const promoInput = document.getElementById('promo-code');
+  if (promoInput) {
+    promoInput.placeholder = dict.promoLabel;
+  }
+  const themeLabel = document.querySelector('.themebtn__label');
+  if (themeLabel) {
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    themeLabel.textContent = isLight ? dict.themeDarkLabel : dict.themeLightLabel;
+  }
+
+  const heroCount = document.getElementById('hero-gallery-count');
+  if (heroCount) {
+    heroCount.textContent = `1 / ${GALLERY_PHOTOS.length}`;
+  }
   if (!document.getElementById('lightbox-backdrop').hidden) {
     renderLightbox();
   }
@@ -199,6 +220,158 @@ function renderLocationLists() {
       )
       .join('');
   }
+}
+
+function renderDistanceChips() {
+  const dict = t();
+  const chipsEl = document.getElementById('distances-chips');
+  if (!chipsEl || !dict.locationChips) return;
+  chipsEl.innerHTML = dict.locationChips
+    .map(
+      (d) =>
+        `<span class="chip"><span>${escapeHtml(d.place)}</span> <b>${escapeHtml(d.dist)}</b></span>`
+    )
+    .join('');
+}
+
+function renderHostRules() {
+  const dict = t();
+  const hostRules = document.getElementById('host-rules');
+  if (!hostRules) return;
+  const items = [
+    { icon: 'nopets', text: dict.hostRuleNoPets },
+    { icon: 'nosmoke', text: dict.hostRuleNoSmoke },
+    { icon: 'noparty', text: dict.hostRuleNoParty },
+  ];
+  hostRules.innerHTML = items
+    .map(
+      (it) =>
+        `<span class="rule-pill"><i data-i="${it.icon}" class="s"></i>${escapeHtml(it.text)}</span>`
+    )
+    .join('');
+  hydrateIcons(hostRules);
+}
+
+function hydrateIcons(root = document) {
+  root.querySelectorAll('i[data-i]').forEach((el) => {
+    const cls = el.className || '';
+    const name = el.getAttribute('data-i');
+    el.outerHTML = `<svg class="i ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+  });
+}
+
+function applyPromoFromInput() {
+  const dict = t();
+  const input = document.getElementById('promo-code');
+  const err = document.getElementById('promo-error');
+  const code = (input?.value || '').trim().toUpperCase();
+  if (err) err.textContent = '';
+  if (!code) {
+    state.promoCode = '';
+    state.promoPercent = 0;
+    renderPricingUI();
+    return;
+  }
+  const entry = SITE_CONFIG.pricing.promoCodes?.[code];
+  if (!entry) {
+    state.promoCode = '';
+    state.promoPercent = 0;
+    if (err) err.textContent = dict.promoInvalid;
+    renderPricingUI();
+    return;
+  }
+  state.promoCode = code;
+  state.promoPercent = entry.percentOff;
+  renderPricingUI();
+}
+
+function getAdjustedTotals(calc) {
+  if (!calc) return null;
+  const discountEur =
+    state.promoPercent > 0 ? Math.round((calc.totalEur * state.promoPercent) / 100) : 0;
+  return {
+    ...calc,
+    discountEur,
+    grandTotalEur: Math.max(0, calc.totalEur - discountEur),
+  };
+}
+
+function applyTheme(light) {
+  const root = document.documentElement;
+  if (light) root.setAttribute('data-theme', 'light');
+  else root.removeAttribute('data-theme');
+
+  try {
+    localStorage.setItem(THEME_STORAGE_KEY, light ? 'light' : 'dark');
+  } catch (_) {
+    // ignore
+  }
+
+  document.querySelectorAll('#theme-toggle, .themebtn').forEach((btn) => {
+    btn.setAttribute('aria-pressed', light ? 'true' : 'false');
+    btn.setAttribute('aria-label', light ? t().themeDarkLabel : t().themeLightLabel);
+    const label = btn.querySelector('.themebtn__label');
+    if (label) label.textContent = light ? t().themeDarkLabel : t().themeLightLabel;
+  });
+
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute('content', light ? '#FFFFFF' : '#171E26');
+}
+
+function initTheme() {
+  let light = false;
+  try {
+    const stored = localStorage.getItem(THEME_STORAGE_KEY);
+    if (stored === 'light') light = true;
+    if (stored === 'dark') light = false;
+  } catch (_) {
+  }
+  const urlTheme = new URLSearchParams(window.location.search).get('theme');
+  if (urlTheme === 'light') light = true;
+  applyTheme(light);
+
+  document.getElementById('theme-toggle')?.addEventListener('click', () => {
+    applyTheme(document.documentElement.getAttribute('data-theme') !== 'light');
+  });
+}
+
+function buildBookingTotalsHtml(calc) {
+  const dict = t();
+  const startRate = getStartingNightlyRate();
+  const adjusted = getAdjustedTotals(calc);
+
+  if (!adjusted) {
+    return `
+      <div class="tot__row"><span>${escapeHtml(dict.selectDatesPrompt)}</span></div>
+      <div class="tot__grand"><span>${escapeHtml(dict.totalLabel)}</span><b class="num">${escapeHtml(formatEur(startRate, state.lang))}</b></div>
+      <div class="tot__note">${escapeHtml(dict.perNightShort)}</div>
+    `;
+  }
+
+  const rows = buildBreakdownLines(calc)
+    .map(
+      (line) =>
+        `<div class="tot__row"><span>${escapeHtml(line.left)}</span><span class="num">${escapeHtml(line.right)}</span></div>`
+    )
+    .join('');
+
+  const discountFormatted = `−${formatEur(adjusted.discountEur, state.lang)}`;
+  const promoRowFixed =
+    adjusted.discountEur > 0
+      ? `<div class="tot__row tot__row--disc"><span>${escapeHtml(dict.promoApplied.replace('{pct}', String(state.promoPercent)))}</span><span class="num">${escapeHtml(discountFormatted)}</span></div>`
+      : '';
+
+  const splitNote = calc.isSplitRate
+    ? `<div class="tot__note">${escapeHtml(dict.rateSplitNote)}</div>`
+    : '';
+
+  return `
+    ${rows}
+    ${promoRowFixed}
+    <hr>
+    <div class="tot__grand"><span>${escapeHtml(dict.totalLabel)}</span><b class="num">${escapeHtml(formatEur(adjusted.grandTotalEur, state.lang))}</b></div>
+    ${splitNote}
+  `;
 }
 
 function renderReviews() {
@@ -341,6 +514,7 @@ function buildBreakdownLines(calc) {
 function buildSummaryBoxHtml(calc) {
   const dict = t();
   const startRate = getStartingNightlyRate();
+  const adjusted = getAdjustedTotals(calc);
 
   if (!calc) {
     const bgnLine = SITE_CONFIG.pricing.showBgnEquivalent
@@ -365,8 +539,13 @@ function buildSummaryBoxHtml(calc) {
     )
     .join('');
 
+  const promoRow =
+    adjusted.discountEur > 0
+      ? `<div class="summary-box__row" style="color:var(--accent-label);"><span>${escapeHtml(dict.promoApplied.replace('{pct}', String(state.promoPercent)))}</span><span class="tabular">${escapeHtml(`−${formatEur(adjusted.discountEur, state.lang)}`)}</span></div>`
+      : '';
+
   const bgnLine = SITE_CONFIG.pricing.showBgnEquivalent
-    ? `<span class="summary-box__bgn">${escapeHtml(formatBgnFromEur(calc.totalEur, state.lang))}</span>`
+    ? `<span class="summary-box__bgn">${escapeHtml(formatBgnFromEur(adjusted.grandTotalEur, state.lang))}</span>`
     : '';
 
   const splitNote = calc.isSplitRate
@@ -375,8 +554,9 @@ function buildSummaryBoxHtml(calc) {
 
   return `
     ${rowsHtml}
+    ${promoRow}
     <div class="summary-box__total-row">
-      <span class="summary-box__total">${escapeHtml(dict.totalLabel)} ${escapeHtml(formatEur(calc.totalEur, state.lang))}</span>
+      <span class="summary-box__total">${escapeHtml(dict.totalLabel)} ${escapeHtml(formatEur(adjusted.grandTotalEur, state.lang))}</span>
       ${bgnLine}
     </div>
     ${splitNote}
@@ -388,47 +568,64 @@ function renderPricingUI() {
   const dict = t();
   const startRate = getStartingNightlyRate();
   const calc = calculateStayPrice(state.checkin, state.checkout);
+  const adjusted = getAdjustedTotals(calc);
 
-  // Mobile sticky bar
+  const nightlyEl = document.getElementById('booking-nightly-rate');
+  if (nightlyEl) nightlyEl.textContent = formatEur(startRate, state.lang);
+
+  const totalsEl = document.getElementById('booking-totals');
+  if (totalsEl) totalsEl.innerHTML = buildBookingTotalsHtml(calc);
+
+  const promoBadge = document.getElementById('hero-promo-badge');
+  if (promoBadge) {
+    if (state.promoPercent > 0) {
+      promoBadge.hidden = false;
+      promoBadge.textContent = dict.heroPromoBadge;
+    } else {
+      promoBadge.hidden = true;
+    }
+  }
+
+  const heroRow = document.getElementById('hero-offer-row');
+  const heroTotal = document.getElementById('hero-offer-total');
+  const heroCaption = document.getElementById('hero-offer-caption');
+  if (heroTotal && heroCaption && heroRow) {
+    if (adjusted) {
+      const strike =
+        adjusted.discountEur > 0
+          ? `<s class="num">${escapeHtml(formatEur(calc.totalEur, state.lang))}</s>`
+          : '';
+      heroRow.innerHTML = `${strike}<b class="num" id="hero-offer-total">${escapeHtml(formatEur(adjusted.grandTotalEur, state.lang))}</b><span id="hero-offer-caption">${escapeHtml(formatNightsLabel(calc.nights, state.lang))} · ${escapeHtml(dict.totalLabel.toLowerCase())}</span>`;
+    } else {
+      heroRow.innerHTML = `<b class="num" id="hero-offer-total">${escapeHtml(formatEur(startRate, state.lang))}</b><span id="hero-offer-caption">${escapeHtml(dict.heroFromNight)}</span>`;
+    }
+  }
+
   const mobileRateEl = document.getElementById('mobile-bar-rate');
   if (mobileRateEl) {
     mobileRateEl.textContent = formatEur(startRate, state.lang);
   }
-
-  // Desktop Hero booking card right column
-  const heroCaption = document.getElementById('hero-price-caption');
-  const heroEur = document.getElementById('hero-price-eur');
-  const heroBgn = document.getElementById('hero-price-bgn');
-
-  if (heroCaption && heroEur && heroBgn) {
-    if (calc) {
-      const nLabel = formatNightsLabel(calc.nights, state.lang);
-      heroCaption.textContent = `${dict.totalFor} ${nLabel}`;
-      heroEur.textContent = formatEur(calc.totalEur, state.lang);
-      heroBgn.textContent = SITE_CONFIG.pricing.showBgnEquivalent
-        ? formatBgnFromEur(calc.totalEur, state.lang)
-        : '';
+  const mobileSub = document.getElementById('mobile-bar-sub');
+  if (mobileSub) {
+    if (adjusted) {
+      mobileSub.textContent = `${formatNightsLabel(calc.nights, state.lang)} · ${formatEur(adjusted.grandTotalEur, state.lang)}`;
     } else {
-      heroCaption.textContent = dict.priceFromLabel;
-      heroEur.innerHTML = `${escapeHtml(formatEur(startRate, state.lang))} <span style="font-size:16px;font-weight:400;color:var(--muted);">${escapeHtml(dict.perNightShort)}</span>`;
-      heroBgn.textContent = SITE_CONFIG.pricing.showBgnEquivalent
-        ? formatBgnFromEur(startRate, state.lang)
-        : '';
+      mobileSub.textContent = '';
     }
   }
 
-  // Prices calculator summary & Bottom Sheet summary
   const summaryHtml = buildSummaryBoxHtml(calc);
   const calcSummaryEl = document.getElementById('calc-summary');
   const sheetSummaryEl = document.getElementById('sheet-summary');
   if (calcSummaryEl) calcSummaryEl.innerHTML = summaryHtml;
   if (sheetSummaryEl) sheetSummaryEl.innerHTML = summaryHtml;
 
-  // Enquiry form live estimate
   const formEstimate = document.getElementById('form-estimate');
   if (formEstimate) {
     formEstimate.innerHTML = summaryHtml;
   }
+
+  updateMobileBarScrollState();
 }
 
 /* ==========================================================================
@@ -438,6 +635,7 @@ function renderMobileGallery() {
   const photo = GALLERY_PHOTOS[state.mobileGalleryIdx];
   if (!photo) return;
   const img = document.getElementById('mobile-gallery-img');
+  if (!img) return;
   const count = document.getElementById('mobile-gallery-count');
   const room = document.getElementById('mobile-gallery-room');
 
@@ -588,6 +786,47 @@ function closeBookingSheet({ fromPopstate = false } = {}) {
 
 let keyboardLikelyOpen = false;
 
+function updateMobileBarScrollState() {
+  const bar = document.getElementById('mobile-bar');
+  const cta = document.getElementById('inline-booking-cta');
+  if (!bar || !cta || window.innerWidth >= 768) {
+    bar?.classList.remove('off');
+    return;
+  }
+  const rect = cta.getBoundingClientRect();
+  const barHeight = bar.offsetHeight || 76;
+  const showBar = rect.bottom < window.innerHeight - barHeight - 8;
+  bar.classList.toggle('off', !showBar);
+}
+
+function initMobileBarScroll() {
+  window.addEventListener(
+    'scroll',
+    () => {
+      updateMobileBarScrollState();
+    },
+    { passive: true }
+  );
+  window.addEventListener('resize', updateMobileBarScrollState);
+  updateMobileBarScrollState();
+}
+
+function initMobileMenu() {
+  const btn = document.getElementById('mobile-menu-btn');
+  const nav = document.getElementById('mobile-nav');
+  if (!btn || !nav) return;
+  btn.addEventListener('click', () => {
+    const open = nav.classList.toggle('is-open');
+    btn.setAttribute('aria-expanded', String(open));
+  });
+  nav.querySelectorAll('a').forEach((link) => {
+    link.addEventListener('click', () => {
+      nav.classList.remove('is-open');
+      btn.setAttribute('aria-expanded', 'false');
+    });
+  });
+}
+
 function updateMobileBarVisibility() {
   const bar = document.getElementById('mobile-bar');
   if (!bar) return;
@@ -595,6 +834,7 @@ function updateMobileBarVisibility() {
   const privacyOpen = !document.getElementById('privacy-backdrop').hidden;
   const shouldHide = state.sheetOpen || lightboxOpen || privacyOpen || keyboardLikelyOpen;
   bar.classList.toggle('is-hidden', shouldHide);
+  if (!shouldHide) updateMobileBarScrollState();
 }
 
 function scrollToEnquiryAndFocus() {
@@ -779,7 +1019,9 @@ async function handleEnquirySubmit(event) {
   payload.append('adults', String(state.adults));
   payload.append('children', String(state.children));
   payload.append('guests_summary', `${state.adults} adults, ${state.children} children`);
-  payload.append('estimated_total_eur', calc ? `€${calc.totalEur}` : '');
+  const adjustedSubmit = getAdjustedTotals(calc);
+  payload.append('estimated_total_eur', adjustedSubmit ? `€${adjustedSubmit.grandTotalEur}` : '');
+  payload.append('promo_code', state.promoCode || '');
   payload.append('message', msgVal);
   payload.append('special_offers_optin', optinChecked ? 'yes' : 'no');
   payload.append('language', state.lang);
@@ -800,7 +1042,8 @@ async function handleEnquirySubmit(event) {
 
     const rangeText = `${formatHumanDate(state.checkin, state.lang)} – ${formatHumanDate(state.checkout, state.lang)}`;
     const nightsText = calc ? formatNightsLabel(calc.nights, state.lang) : '';
-    const totalStr = calc ? formatEur(calc.totalEur, state.lang) : '';
+    const adj = getAdjustedTotals(calc);
+    const totalStr = adj ? formatEur(adj.grandTotalEur, state.lang) : '';
 
     document.getElementById('confirm-summary-text').textContent = dict.confirmBody(
       rangeText,
@@ -976,12 +1219,16 @@ function initEvents() {
   // Unified "Провери дати" CTA behavior
   document.querySelectorAll('[data-action="check-dates"]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      if (window.innerWidth < 768) {
-        openBookingSheet();
-      } else {
-        scrollToEnquiryAndFocus();
-      }
+      scrollToEnquiryAndFocus();
     });
+  });
+
+  document.getElementById('promo-apply-btn')?.addEventListener('click', applyPromoFromInput);
+  document.getElementById('promo-code')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      applyPromoFromInput();
+    }
   });
 
   document.querySelectorAll('[data-action="open-sheet"]').forEach((btn) => {
@@ -1099,9 +1346,12 @@ function initEvents() {
 }
 
 function bootstrap() {
+  initTheme();
   initDateConstraints();
   initEvents();
   initScrollSpy();
+  initMobileBarScroll();
+  initMobileMenu();
 
   // Determine initial language (default Bulgarian per review)
   let savedLang = 'bg';
