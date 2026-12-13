@@ -794,8 +794,7 @@ function updateMobileBarScrollState() {
     return;
   }
   const rect = cta.getBoundingClientRect();
-  const barHeight = bar.offsetHeight || 76;
-  const showBar = rect.bottom < window.innerHeight - barHeight - 8;
+  const showBar = rect.bottom < 0;
   bar.classList.toggle('off', !showBar);
 }
 
