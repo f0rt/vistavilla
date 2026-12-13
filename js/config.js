@@ -72,7 +72,6 @@ export const SITE_CONFIG = {
     // Optional direct-booking promo codes (percent off stay subtotal).
     promoCodes: {
       VISTA10: { percentOff: 10 },
-      WELCOME10: { percentOff: 10 },
     },
   },
 

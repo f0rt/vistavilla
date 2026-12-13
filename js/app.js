@@ -2,12 +2,16 @@ import { SITE_CONFIG } from './config.js';
 import {
   addDaysIso,
   calculateStayPrice,
+  computeStayPricing,
   formatBgnFromEur,
   formatEur,
   formatHumanDate,
   getStartingNightlyRate,
   getTodayIso,
   parseIsoDate,
+  showsSeasonalPromoBadge,
+  RATE_CARD_MONTHLY_JAN_EUR,
+  RATE_CARD_WEEKLY_JAN_EUR,
 } from './pricing.js';
 import {
   formatGuestsSummary,
@@ -253,15 +257,23 @@ function applyPromoFromInput() {
   renderPricingUI();
 }
 
+function removeVista10Promo() {
+  const input = document.getElementById('promo-code');
+  if (input) input.value = '';
+  state.promoCode = '';
+  state.promoPercent = 0;
+  clearPromoFieldError();
+  renderPricingUI();
+}
+
+function getStayPricing() {
+  return computeStayPricing(state.checkin, state.checkout, state.promoCode);
+}
+
+/** @deprecated name kept for call sites — returns computeStayPricing result or null */
 function getAdjustedTotals(calc) {
   if (!calc) return null;
-  const discountEur =
-    state.promoPercent > 0 ? Math.round((calc.totalEur * state.promoPercent) / 100) : 0;
-  return {
-    ...calc,
-    discountEur,
-    grandTotalEur: Math.max(0, calc.totalEur - discountEur),
-  };
+  return getStayPricing();
 }
 
 function applyTheme(light) {
@@ -303,12 +315,17 @@ function initTheme() {
   });
 }
 
+function buildDiscountRow(label, amountEur) {
+  if (!amountEur || amountEur <= 0) return '';
+  return `<div class="tot__row tot__row--disc"><span>${escapeHtml(label)}</span><span class="num">−${escapeHtml(formatEur(amountEur, state.lang))}</span></div>`;
+}
+
 function buildBookingTotalsHtml(calc) {
   const dict = t();
   const startRate = getStartingNightlyRate();
-  const adjusted = getAdjustedTotals(calc);
+  const pricing = getStayPricing();
 
-  if (!adjusted) {
+  if (!pricing || !calc) {
     return `
       <div class="tot__row"><span>${escapeHtml(dict.selectDatesPrompt)}</span></div>
       <div class="tot__grand"><span>${escapeHtml(dict.totalLabel)}</span><b class="num">${escapeHtml(formatEur(startRate, state.lang))}</b></div>
@@ -323,11 +340,14 @@ function buildBookingTotalsHtml(calc) {
     )
     .join('');
 
-  const discountFormatted = `−${formatEur(adjusted.discountEur, state.lang)}`;
-  const promoRowFixed =
-    adjusted.discountEur > 0
-      ? `<div class="tot__row tot__row--disc"><span>${escapeHtml(dict.promoApplied.replace('{pct}', String(state.promoPercent)))}</span><span class="num">${escapeHtml(discountFormatted)}</span></div>`
-      : '';
+  let discountRows = '';
+  if (pricing.longStayDiscountEur > 0) {
+    const label =
+      pricing.longStayKind === 'monthly' ? dict.discountMonthlyLine : dict.discountWeeklyLine;
+    discountRows += buildDiscountRow(label, pricing.longStayDiscountEur);
+  } else if (pricing.vistaActive) {
+    discountRows += buildDiscountRow(dict.discountVista10Line, pricing.vistaDiscountEur);
+  }
 
   const splitNote = calc.isSplitRate
     ? `<div class="tot__note">${escapeHtml(dict.rateSplitNote)}</div>`
@@ -335,11 +355,48 @@ function buildBookingTotalsHtml(calc) {
 
   return `
     ${rows}
-    ${promoRowFixed}
+    ${discountRows}
     <hr>
-    <div class="tot__grand"><span>${escapeHtml(dict.totalLabel)}</span><b class="num">${escapeHtml(formatEur(adjusted.grandTotalEur, state.lang))}</b></div>
+    <div class="tot__grand"><span>${escapeHtml(dict.totalLabel)}</span><b class="num">${escapeHtml(formatEur(pricing.grandTotalEur, state.lang))}</b></div>
     ${splitNote}
   `;
+}
+
+function renderPromoPills(pricing) {
+  const dict = t();
+  const container = document.getElementById('booking-promo-pills');
+  if (!container) return;
+
+  const pills = [];
+  if (pricing?.showSeasonalBadge) {
+    pills.push(`<span class="promo-pill">${escapeHtml(dict.heroPromoBadge)}</span>`);
+  }
+  if (pricing?.longStayDiscountEur > 0) {
+    const label =
+      pricing.longStayKind === 'monthly' ? dict.promoMonthlyPill : dict.promoWeeklyPill;
+    pills.push(`<span class="promo-pill">${escapeHtml(label)}</span>`);
+  }
+  if (pricing?.vistaActive) {
+    pills.push(
+      `<span class="promo-pill">${escapeHtml(dict.promoVista10Pill)}<button type="button" class="promo-pill__remove" id="promo-vista10-remove" aria-label="${escapeHtml(dict.promoRemoveLabel)}">×</button></span>`
+    );
+  }
+
+  container.innerHTML = pills.join('');
+  document.getElementById('promo-vista10-remove')?.addEventListener('click', removeVista10Promo);
+
+  const notice = document.getElementById('promo-notice');
+  if (notice) {
+    if (pricing?.showNonStackNotice) {
+      const msg =
+        pricing.longStayPercent === 30 ? dict.promoNonStackNotice30 : dict.promoNonStackNotice15;
+      notice.textContent = msg;
+      notice.hidden = false;
+    } else {
+      notice.textContent = '';
+      notice.hidden = true;
+    }
+  }
 }
 
 function renderPrivacyBody() {
@@ -434,8 +491,7 @@ function syncDates(field, value) {
 }
 
 function syncEnquiryHiddenFields() {
-  const calc = calculateStayPrice(state.checkin, state.checkout);
-  const adjusted = getAdjustedTotals(calc);
+  const pricing = getStayPricing();
   const setVal = (id, val) => {
     const el = document.getElementById(id);
     if (el) el.value = val ?? '';
@@ -444,30 +500,37 @@ function syncEnquiryHiddenFields() {
   setVal('form-hidden-checkout', state.checkout);
   setVal('form-hidden-adults', String(state.adults));
   setVal('form-hidden-children', String(state.children));
-  setVal('form-hidden-promo', state.promoCode);
-  setVal('form-hidden-nights', calc ? String(calc.nights) : '');
-  setVal('form-hidden-total', adjusted ? String(adjusted.grandTotalEur) : '');
+  const promoField = pricing?.vistaActive
+    ? 'VISTA10'
+    : pricing?.longStayKind
+      ? pricing.longStayKind
+      : state.promoCode || '';
+  setVal('form-hidden-promo', promoField);
+  setVal('form-hidden-nights', pricing ? String(pricing.nights) : '');
+  setVal('form-hidden-total', pricing ? String(pricing.grandTotalEur) : '');
 }
 
 function buildEnquiryModalSummary() {
   const dict = t();
-  const calc = calculateStayPrice(state.checkin, state.checkout);
-  const adjusted = getAdjustedTotals(calc);
-  if (!calc || !bookingDatesAreValid()) {
+  const pricing = getStayPricing();
+  if (!pricing || !bookingDatesAreValid()) {
     return dict.selectDatesPrompt;
   }
   const parts = [
     `${formatHumanDate(state.checkin, state.lang)} – ${formatHumanDate(state.checkout, state.lang)}`,
     formatGuestsSummary(state.adults, state.children, state.lang),
   ];
-  if (state.promoCode && adjusted?.discountEur > 0) {
-    parts.push(dict.promoApplied.replace('{pct}', String(state.promoPercent)));
-  } else if (state.promoCode) {
-    parts.push(state.promoCode);
+  if (pricing.showSeasonalBadge) parts.push(dict.heroPromoBadge);
+  if (pricing.longStayDiscountEur > 0) {
+    parts.push(
+      pricing.longStayKind === 'monthly' ? dict.promoMonthlyPill : dict.promoWeeklyPill
+    );
+  } else if (pricing.vistaActive) {
+    parts.push(dict.promoVista10Pill);
   }
-  if (adjusted) {
-    parts.push(`${formatNightsLabel(calc.nights, state.lang)} · ${formatEur(adjusted.grandTotalEur, state.lang)}`);
-  }
+  parts.push(
+    `${formatNightsLabel(pricing.nights, state.lang)} · ${formatEur(pricing.grandTotalEur, state.lang)}`
+  );
   return parts.join(' · ');
 }
 
@@ -541,7 +604,7 @@ function buildBreakdownLines(calc) {
 function buildSummaryBoxHtml(calc) {
   const dict = t();
   const startRate = getStartingNightlyRate();
-  const adjusted = getAdjustedTotals(calc);
+  const pricing = getStayPricing();
 
   if (!calc) {
     const bgnLine = SITE_CONFIG.pricing.showBgnEquivalent
@@ -566,13 +629,17 @@ function buildSummaryBoxHtml(calc) {
     )
     .join('');
 
-  const promoRow =
-    adjusted.discountEur > 0
-      ? `<div class="summary-box__row" style="color:var(--accent-label);"><span>${escapeHtml(dict.promoApplied.replace('{pct}', String(state.promoPercent)))}</span><span class="tabular">${escapeHtml(`−${formatEur(adjusted.discountEur, state.lang)}`)}</span></div>`
-      : '';
+  let promoRow = '';
+  if (pricing.longStayDiscountEur > 0) {
+    const label =
+      pricing.longStayKind === 'monthly' ? dict.discountMonthlyLine : dict.discountWeeklyLine;
+    promoRow = `<div class="summary-box__row" style="color:var(--accent-label);"><span>${escapeHtml(label)}</span><span class="tabular">−${escapeHtml(formatEur(pricing.longStayDiscountEur, state.lang))}</span></div>`;
+  } else if (pricing.vistaActive) {
+    promoRow = `<div class="summary-box__row" style="color:var(--accent-label);"><span>${escapeHtml(dict.discountVista10Line)}</span><span class="tabular">−${escapeHtml(formatEur(pricing.vistaDiscountEur, state.lang))}</span></div>`;
+  }
 
   const bgnLine = SITE_CONFIG.pricing.showBgnEquivalent
-    ? `<span class="summary-box__bgn">${escapeHtml(formatBgnFromEur(adjusted.grandTotalEur, state.lang))}</span>`
+    ? `<span class="summary-box__bgn">${escapeHtml(formatBgnFromEur(pricing.grandTotalEur, state.lang))}</span>`
     : '';
 
   const splitNote = calc.isSplitRate
@@ -583,7 +650,7 @@ function buildSummaryBoxHtml(calc) {
     ${rowsHtml}
     ${promoRow}
     <div class="summary-box__total-row">
-      <span class="summary-box__total">${escapeHtml(dict.totalLabel)} ${escapeHtml(formatEur(adjusted.grandTotalEur, state.lang))}</span>
+      <span class="summary-box__total">${escapeHtml(dict.totalLabel)} ${escapeHtml(formatEur(pricing.grandTotalEur, state.lang))}</span>
       ${bgnLine}
     </div>
     ${splitNote}
@@ -595,7 +662,7 @@ function renderPricingUI() {
   const dict = t();
   const startRate = getStartingNightlyRate();
   const calc = calculateStayPrice(state.checkin, state.checkout);
-  const adjusted = getAdjustedTotals(calc);
+  const pricing = bookingDatesAreValid() ? getStayPricing() : null;
 
   const nightlyEl = document.getElementById('booking-nightly-rate');
   if (nightlyEl) nightlyEl.textContent = formatEur(startRate, state.lang);
@@ -603,9 +670,14 @@ function renderPricingUI() {
   const totalsEl = document.getElementById('booking-totals');
   if (totalsEl) totalsEl.innerHTML = buildBookingTotalsHtml(calc);
 
+  renderPromoPills(pricing);
+
   const promoBadge = document.getElementById('hero-promo-badge');
   if (promoBadge) {
-    if (state.promoPercent > 0) {
+    const showSeasonal = pricing
+      ? pricing.showSeasonalBadge
+      : showsSeasonalPromoBadge(state.checkin, state.checkout);
+    if (showSeasonal) {
       promoBadge.hidden = false;
       promoBadge.textContent = dict.heroPromoBadge;
     } else {
@@ -617,16 +689,23 @@ function renderPricingUI() {
   const heroTotal = document.getElementById('hero-offer-total');
   const heroCaption = document.getElementById('hero-offer-caption');
   if (heroTotal && heroCaption && heroRow) {
-    if (adjusted) {
+    if (pricing) {
       const strike =
-        adjusted.discountEur > 0
-          ? `<s class="num">${escapeHtml(formatEur(calc.totalEur, state.lang))}</s>`
+        pricing.discountEur > 0
+          ? `<s class="num">${escapeHtml(formatEur(pricing.subtotalEur, state.lang))}</s>`
           : '';
-      heroRow.innerHTML = `${strike}<b class="num" id="hero-offer-total">${escapeHtml(formatEur(adjusted.grandTotalEur, state.lang))}</b><span id="hero-offer-caption">${escapeHtml(formatNightsLabel(calc.nights, state.lang))} · ${escapeHtml(dict.totalLabel.toLowerCase())}</span>`;
+      heroRow.innerHTML = `${strike}<b class="num" id="hero-offer-total">${escapeHtml(formatEur(pricing.grandTotalEur, state.lang))}</b><span id="hero-offer-caption">${escapeHtml(formatNightsLabel(pricing.nights, state.lang))} · ${escapeHtml(dict.totalLabel.toLowerCase())}</span>`;
     } else {
       heroRow.innerHTML = `<b class="num" id="hero-offer-total">${escapeHtml(formatEur(startRate, state.lang))}</b><span id="hero-offer-caption">${escapeHtml(dict.heroFromNight)}</span>`;
     }
   }
+
+  document.querySelectorAll('[data-week-eur]').forEach((el) => {
+    el.textContent = formatEur(RATE_CARD_WEEKLY_JAN_EUR, state.lang);
+  });
+  document.querySelectorAll('[data-month-eur]').forEach((el) => {
+    el.textContent = formatEur(RATE_CARD_MONTHLY_JAN_EUR, state.lang);
+  });
 
   const mobileRateEl = document.getElementById('mobile-bar-rate');
   if (mobileRateEl) {
@@ -634,8 +713,8 @@ function renderPricingUI() {
   }
   const mobileSub = document.getElementById('mobile-bar-sub');
   if (mobileSub) {
-    if (adjusted) {
-      mobileSub.textContent = `${formatNightsLabel(calc.nights, state.lang)} · ${formatEur(adjusted.grandTotalEur, state.lang)}`;
+    if (pricing) {
+      mobileSub.textContent = `${formatNightsLabel(pricing.nights, state.lang)} · ${formatEur(pricing.grandTotalEur, state.lang)}`;
     } else {
       mobileSub.textContent = '';
     }

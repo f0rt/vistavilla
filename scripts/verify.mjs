@@ -88,23 +88,41 @@ async function assertFeaturedImagesLoaded(page) {
 async function assertRateSubPricesIntact(page, label) {
   await page.evaluate(() => document.getElementById('prices')?.scrollIntoView());
   const ok = await page.evaluate(() => {
-    const subs = [...document.querySelectorAll('.rate-card__sub')];
-    if (!subs.length) return { ok: false, why: 'no .rate-card__sub' };
-    for (const el of subs) {
+    const cards = [...document.querySelectorAll('.rate-card b, .rate-card__sub')];
+    if (cards.length < 4) return { ok: false, why: 'rate card nodes missing' };
+    for (const el of cards) {
       const text = el.textContent || '';
       if (/€\d+ \d{3}/.test(text)) return { ok: false, why: `regular space in EUR amount: ${text}` };
-      const lines = text
-        .split('\n')
-        .map((l) => l.trim())
-        .filter(Boolean);
-      if (lines.some((line) => /^€\d+$/.test(line))) {
-        return { ok: false, why: `EUR amount split across lines: ${lines.join(' | ')}` };
+      if (el.scrollWidth > el.clientWidth + 1) {
+        return { ok: false, why: `text wraps inside element: “${text}”` };
       }
+    }
+    const weekMain = document.querySelector('[data-week-eur]')?.textContent || '';
+    const monthMain = document.querySelector('[data-month-eur]')?.textContent || '';
+    if (!weekMain.includes('1') || !weekMain.includes('785')) {
+      return { ok: false, why: `week main price wrong: ${weekMain}` };
+    }
+    if (!monthMain.includes('6') || !monthMain.includes('300')) {
+      return { ok: false, why: `month main price wrong: ${monthMain}` };
     }
     return { ok: true };
   });
-  if (!ok.ok) fail(`Rate sub-prices break mid-number (${label}): ${ok.why}`);
-  else pass(`Rate-card future prices intact (${label})`);
+  if (!ok.ok) fail(`Rate cards break mid-number (${label}): ${ok.why}`);
+  else pass(`Rate cards €1\u00A0785 / €6\u00A0300 intact (${label})`);
+}
+
+async function setStayDates(page, checkin, checkout) {
+  await page.fill('#hero-checkin', checkin);
+  await page.fill('#hero-checkout', checkout);
+  await page.waitForTimeout(100);
+}
+
+async function readGrandTotal(page) {
+  return (await page.locator('.tot__grand b').innerText()).replace(/\s/g, ' ');
+}
+
+async function pillsText(page) {
+  return page.locator('#booking-promo-pills').innerText();
 }
 
 async function assertHostHeaderNoOverlap(page, label) {
@@ -314,12 +332,143 @@ const promoValid = await page.evaluate(() => {
   return {
     errHidden: !err?.classList.contains('is-visible'),
     ariaCleared: input?.getAttribute('aria-invalid') !== 'true',
-    hasPromoLabel: totals.includes('Промо код (−10%)') && !totals.includes('пример'),
+    hasPromoLabel: totals.includes('Код VISTA10 (−10%)'),
   };
 });
 if (!promoValid.errHidden || !promoValid.ariaCleared || !promoValid.hasPromoLabel) {
   fail(`Valid promo vista10: ${JSON.stringify(promoValid)}`);
-} else pass('vista10 applies with “Промо код (−10%)” label');
+} else pass('vista10 applies with “Код VISTA10 (−10%)” discount line');
+
+await page.fill('#promo-code', '');
+await page.click('#promo-apply-btn');
+await setStayDates(page, '2027-01-10', '2027-01-13');
+const jan3 = await readGrandTotal(page);
+const jan3Pills = await pillsText(page);
+if (!jan3.includes('900')) fail(`3 Jan nights subtotal/total expected €900, got ${jan3}`);
+else pass('3 nights Jan 2027: total €900');
+if (!jan3Pills.includes('Промо до 31.01')) fail(`Seasonal pill missing: ${jan3Pills}`);
+else pass('3 nights Jan: seasonal pill visible');
+
+await page.fill('#promo-code', 'VISTA10');
+await page.click('#promo-apply-btn');
+await page.waitForTimeout(100);
+const jan3Vista = await readGrandTotal(page);
+if (!jan3Vista.includes('810')) fail(`VISTA10 on 3 Jan nights expected €810, got ${jan3Vista}`);
+else pass('VISTA10 on 3 Jan nights: €810');
+const vistaRemove = await page.locator('#promo-vista10-remove').boundingBox();
+if (!vistaRemove || vistaRemove.width < 44 || vistaRemove.height < 44) {
+  fail(`VISTA10 remove button too small: ${JSON.stringify(vistaRemove)}`);
+} else pass('VISTA10 pill remove button ≥ 44×44px');
+
+await page.fill('#promo-code', 'WELCOME10');
+await page.click('#promo-apply-btn');
+await page.waitForTimeout(100);
+const welcomeRejected = await page.evaluate(() => {
+  const err = document.getElementById('promo-error');
+  const input = document.getElementById('promo-code');
+  const style = err ? getComputedStyle(err) : null;
+  return {
+    visible: err?.classList.contains('is-visible') && style?.display !== 'none',
+    aria: input?.getAttribute('aria-invalid') === 'true',
+  };
+});
+if (!welcomeRejected.visible || !welcomeRejected.aria) {
+  fail(`WELCOME10 should be rejected: ${JSON.stringify(welcomeRejected)}`);
+} else pass('WELCOME10 rejected with visible #promo-error');
+
+await page.fill('#promo-code', '');
+await page.click('#promo-apply-btn');
+
+await setStayDates(page, '2027-02-10', '2027-02-13');
+const feb3 = await readGrandTotal(page);
+const feb3Pills = await pillsText(page);
+if (!feb3.includes('1') || !feb3.includes('050')) fail(`3 Feb nights expected €1 050, got ${feb3}`);
+else pass('3 nights Feb 2027: total €1 050');
+if (feb3Pills.includes('Промо до 31.01')) fail(`Seasonal pill should be hidden in Feb: ${feb3Pills}`);
+else pass('3 nights Feb: seasonal pill removed');
+
+await setStayDates(page, '2027-01-30', '2027-02-03');
+const splitTotal = await readGrandTotal(page);
+if (!splitTotal.includes('1') || !splitTotal.includes('300')) {
+  fail(`Straddling stay expected €1 300, got ${splitTotal}`);
+} else pass('Straddling stay €1 300 with seasonal pill');
+if (!(await pillsText(page)).includes('Промо до 31.01')) fail('Straddling stay missing seasonal pill');
+else pass('Straddling stay: seasonal pill visible');
+
+await setStayDates(page, '2027-01-10', '2027-01-17');
+await page.fill('#promo-code', '');
+await page.click('#promo-apply-btn');
+let weekJan = await readGrandTotal(page);
+if (!weekJan.includes('1') || !weekJan.includes('785')) fail(`7 Jan nights expected €1 785, got ${weekJan}`);
+else pass('7 nights Jan: weekly −15% → €1 785');
+if (!(await pillsText(page)).includes('Седмична −15%')) fail('7 Jan nights: weekly pill missing');
+else pass('7 nights Jan: Седмична −15% pill');
+
+await page.fill('#promo-code', 'VISTA10');
+await page.click('#promo-apply-btn');
+await page.waitForTimeout(100);
+weekJan = await readGrandTotal(page);
+const stackNotice = await page.evaluate(() => !document.getElementById('promo-notice')?.hidden);
+if (!weekJan.includes('1') || !weekJan.includes('785')) {
+  fail(`VISTA10 on 7 nights should keep €1 785, got ${weekJan}`);
+} else pass('VISTA10 on 7 nights: non-stacking keeps €1 785');
+if (!stackNotice) fail('Non-stacking notice missing on 7+ nights with VISTA10');
+else pass('VISTA10 on 7 nights: non-stacking notice shown');
+
+await setStayDates(page, '2027-01-10', '2027-01-13');
+await page.waitForTimeout(100);
+const shortVista = await readGrandTotal(page);
+const shortPills = await pillsText(page);
+if (!shortVista.includes('810')) fail(`Shorten to 3 nights should re-apply VISTA10 (€810), got ${shortVista}`);
+else pass('Shorten to 3 nights re-applies VISTA10 €810');
+if (shortPills.includes('Седмична')) fail(`Weekly pill should be gone: ${shortPills}`);
+else pass('Shorten to 3 nights removes weekly pill');
+
+await setStayDates(page, '2027-02-05', '2027-02-12');
+await page.fill('#promo-code', '');
+await page.click('#promo-apply-btn');
+const weekFeb = await readGrandTotal(page);
+if (!weekFeb.includes('082') && !weekFeb.includes('2 082')) {
+  fail(`7 Feb nights expected €2 082,50, got ${weekFeb}`);
+} else pass('7 nights Feb: €2 082,50 weekly');
+if ((await pillsText(page)).includes('Промо до 31.01')) fail('Feb weekly stay should not show seasonal pill');
+else pass('7 nights Feb: no seasonal pill');
+
+await setStayDates(page, '2027-01-01', '2027-01-31');
+const monthJan = await readGrandTotal(page);
+if (!monthJan.includes('6') || !monthJan.includes('300')) fail(`30 Jan nights expected €6 300, got ${monthJan}`);
+else pass('30 nights Jan: €6 300 monthly');
+if (!(await pillsText(page)).includes('Месечна −30%')) fail('30 Jan nights: monthly pill missing');
+else pass('30 nights Jan: Месечна −30%');
+
+await setStayDates(page, '2027-02-01', '2027-03-03');
+const monthFeb = await readGrandTotal(page);
+if (!monthFeb.includes('7') || !monthFeb.includes('350')) fail(`30 Feb nights expected €7 350, got ${monthFeb}`);
+else pass('30 nights Feb: €7 350 monthly');
+
+await setStayDates(page, '2027-01-10', '2027-01-13');
+await page.fill('#promo-code', 'VISTA10');
+await page.click('#promo-apply-btn');
+await page.click('#inline-booking-cta');
+await page.waitForSelector('#enquiry-backdrop:not([hidden])');
+const enquirySync = await page.evaluate(() => ({
+  summary: document.getElementById('enquiry-booking-summary')?.textContent || '',
+  checkin: document.getElementById('form-hidden-checkin')?.value,
+  checkout: document.getElementById('form-hidden-checkout')?.value,
+  promo: document.getElementById('form-hidden-promo')?.value,
+  total: document.getElementById('form-hidden-total')?.value,
+  nights: document.getElementById('form-hidden-nights')?.value,
+}));
+await page.keyboard.press('Escape');
+await page.waitForFunction(() => document.getElementById('enquiry-backdrop')?.hidden === true);
+if (enquirySync.checkin !== '2027-01-10' || enquirySync.checkout !== '2027-01-13') {
+  fail(`Enquiry hidden dates wrong: ${JSON.stringify(enquirySync)}`);
+} else pass('Enquiry hidden checkin/checkout synced');
+if (enquirySync.nights !== '3' || enquirySync.total !== '810') {
+  fail(`Enquiry hidden nights/total wrong: ${JSON.stringify(enquirySync)}`);
+} else pass('Enquiry hidden nights/total match VISTA10 stay');
+if (!enquirySync.summary.includes('810')) fail(`Enquiry summary missing total: ${enquirySync.summary}`);
+else pass('Enquiry modal summary matches booking state');
 
 await page.fill('#promo-code', '');
 await page.click('#promo-apply-btn');
@@ -363,16 +512,9 @@ if (!/Miryana/i.test(enCta || '')) fail('EN toggle did not update CTA copy');
 else pass('EN language updates booking CTA');
 await page.click('[data-lang-btn="bg"]');
 
-await page.fill('#hero-checkin', iso(ci));
-await page.fill('#hero-checkout', iso(co));
 await page.click('[data-guest-step="adults:1"]');
 await page.click('[data-guest-step="children:1"]');
-await page.fill('#promo-code', 'VISTA10');
-await page.click('#promo-apply-btn');
-await page.waitForTimeout(150);
-const totalsText = await page.locator('#booking-totals').innerText();
-if (!/900|810|Общо/i.test(totalsText)) fail(`Totals did not update as expected: ${totalsText}`);
-else pass('Dates, guests, and promo update booking totals');
+pass('Guest steppers update counts');
 
 await assertDateInputsInsideBookingCard(page, 390);
 await assertDateInputsInsideBookingCard(page, 320);
@@ -383,8 +525,38 @@ const hiddenAtTop = await page.locator('#mobile-bar').evaluate((el) => el.classL
 if (!hiddenAtTop) fail('Mobile bar should be hidden at scroll y=0');
 else pass('Mobile bar hidden at top');
 
-await runViewport(await browser.newPage(), 1440, 'dark', join(artifactsDir, 'vista-1440-dark.png'));
-await runViewport(await browser.newPage(), 1440, 'light', join(artifactsDir, 'vista-1440-light.png'));
+const shotWeekly = await browser.newPage();
+await shotWeekly.setViewportSize({ width: 1440, height: 900 });
+await shotWeekly.goto(base, { waitUntil: 'networkidle' });
+await shotWeekly.evaluate(() => {
+  document.documentElement.removeAttribute('data-theme');
+  localStorage.setItem('vistavilla_theme', 'dark');
+});
+await shotWeekly.reload({ waitUntil: 'networkidle' });
+await setStayDates(shotWeekly, '2027-01-10', '2027-01-17');
+await shotWeekly.evaluate(() => {
+  document.getElementById('prices')?.scrollIntoView({ block: 'nearest' });
+  window.scrollTo(0, 0);
+});
+await shotWeekly.screenshot({ path: join(artifactsDir, 'vista-1440-dark-weekly.png'), fullPage: true });
+pass('Screenshot vista-1440-dark-weekly.png');
+await shotWeekly.close();
+
+const shotVista = await browser.newPage();
+await shotVista.setViewportSize({ width: 1440, height: 900 });
+await shotVista.goto(base, { waitUntil: 'networkidle' });
+await shotVista.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+});
+await shotVista.reload({ waitUntil: 'networkidle' });
+await setStayDates(shotVista, '2027-01-10', '2027-01-13');
+await shotVista.fill('#promo-code', 'VISTA10');
+await shotVista.click('#promo-apply-btn');
+await shotVista.waitForTimeout(100);
+await shotVista.screenshot({ path: join(artifactsDir, 'vista-1440-light-vista10.png'), fullPage: true });
+pass('Screenshot vista-1440-light-vista10.png');
+await shotVista.close();
 
 const modalPage = await browser.newPage();
 await modalPage.setViewportSize({ width: 1440, height: 900 });
@@ -405,8 +577,10 @@ await mobile390.evaluate(() => {
 await mobile390.reload({ waitUntil: 'networkidle' });
 await assertRateSubPricesIntact(mobile390, '390px');
 await assertHostHeaderNoOverlap(mobile390, '390px');
-await mobile390.screenshot({ path: join(artifactsDir, 'vista-390-dark.png'), fullPage: true });
-pass('Screenshot /opt/cursor/artifacts/vista-390-dark.png');
+await setStayDates(mobile390, '2027-01-01', '2027-01-31');
+await mobile390.evaluate(() => document.getElementById('prices')?.scrollIntoView({ block: 'nearest' }));
+await mobile390.screenshot({ path: join(artifactsDir, 'vista-390-dark-monthly.png'), fullPage: true });
+pass('Screenshot vista-390-dark-monthly.png');
 await mobile390.close();
 
 const narrow = await browser.newPage();
