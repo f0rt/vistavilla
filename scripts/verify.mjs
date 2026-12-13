@@ -85,6 +85,55 @@ async function assertFeaturedImagesLoaded(page) {
   pass('Featured images loaded (hero, 4 mosaic tiles, host, logo)');
 }
 
+async function assertRateSubPricesIntact(page, label) {
+  await page.evaluate(() => document.getElementById('prices')?.scrollIntoView());
+  const ok = await page.evaluate(() => {
+    const subs = [...document.querySelectorAll('.rate-card__sub')];
+    if (!subs.length) return { ok: false, why: 'no .rate-card__sub' };
+    for (const el of subs) {
+      const text = el.textContent || '';
+      if (/€\d+ \d{3}/.test(text)) return { ok: false, why: `regular space in EUR amount: ${text}` };
+      const lines = text
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean);
+      if (lines.some((line) => /^€\d+$/.test(line))) {
+        return { ok: false, why: `EUR amount split across lines: ${lines.join(' | ')}` };
+      }
+    }
+    return { ok: true };
+  });
+  if (!ok.ok) fail(`Rate sub-prices break mid-number (${label}): ${ok.why}`);
+  else pass(`Rate-card future prices intact (${label})`);
+}
+
+async function assertHostHeaderNoOverlap(page, label) {
+  await page.evaluate(() => document.getElementById('contact')?.scrollIntoView());
+  const ok = await page.evaluate(() => {
+    const sub = document.querySelector('.host-card__sub');
+    const phone = document.querySelector('.host-card__phone');
+    const info = document.querySelector('.host-card__info');
+    if (!sub || !phone || !info) return { ok: false, why: 'host nodes missing' };
+    const subR = sub.getBoundingClientRect();
+    const phoneR = phone.getBoundingClientRect();
+    const infoR = info.getBoundingClientRect();
+    const overlap = !(
+      subR.bottom <= phoneR.top + 1 ||
+      phoneR.bottom <= subR.top + 1 ||
+      subR.right <= phoneR.left + 1 ||
+      phoneR.right <= subR.left + 1
+    );
+  return {
+      ok: !overlap && infoR.width >= 100,
+      overlap,
+      infoWidth: infoR.width,
+      subWidth: subR.width,
+    };
+  });
+  if (!ok.ok) fail(`Host header overlap (${label}): ${JSON.stringify(ok)}`);
+  else pass(`Host card header stacks cleanly (${label})`);
+}
+
 async function assertDateInputsInsideBookingCard(page, viewportW) {
   await page.setViewportSize({ width: viewportW, height: 800 });
   await page.evaluate(() => window.scrollTo(0, 0));
@@ -346,7 +395,19 @@ await modalPage.screenshot({ path: join(artifactsDir, 'vista-1440-modal.png'), f
 pass('Screenshot /opt/cursor/artifacts/vista-1440-modal.png');
 await modalPage.close();
 
-await runViewport(await browser.newPage(), 390, 'dark', join(artifactsDir, 'vista-390-dark.png'));
+const mobile390 = await browser.newPage();
+await mobile390.setViewportSize({ width: 390, height: 800 });
+await mobile390.goto(base, { waitUntil: 'networkidle' });
+await mobile390.evaluate(() => {
+  document.documentElement.removeAttribute('data-theme');
+  localStorage.setItem('vistavilla_theme', 'dark');
+});
+await mobile390.reload({ waitUntil: 'networkidle' });
+await assertRateSubPricesIntact(mobile390, '390px');
+await assertHostHeaderNoOverlap(mobile390, '390px');
+await mobile390.screenshot({ path: join(artifactsDir, 'vista-390-dark.png'), fullPage: true });
+pass('Screenshot /opt/cursor/artifacts/vista-390-dark.png');
+await mobile390.close();
 
 const narrow = await browser.newPage();
 const narrowMon = await setupPageMonitoring(narrow);
@@ -355,6 +416,14 @@ await narrow.goto(base, { waitUntil: 'networkidle' });
 await assertNoOverflow(narrow, 320, 'dark');
 await narrow.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
 await assertNoOverflow(narrow, 320, 'light');
+await narrow.evaluate(() => {
+  document.documentElement.removeAttribute('data-theme');
+  localStorage.setItem('vistavilla_theme', 'dark');
+});
+await narrow.reload({ waitUntil: 'networkidle' });
+
+await assertRateSubPricesIntact(narrow, '320px');
+await assertHostHeaderNoOverlap(narrow, '320px');
 
 const narrowChecks = await narrow.evaluate(() => {
   const name = document.querySelector('.brand__name');

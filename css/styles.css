@@ -814,7 +814,8 @@ svg.i.l {
   font-weight: 750;
   letter-spacing: -0.02em;
 }
-.rate-card span {
+.rate-card span,
+.rate-card__sub {
   display: block;
   margin-top: 6px;
   font-size: 13px;
@@ -828,15 +829,42 @@ svg.i.l {
   padding: 18px;
   box-shadow: var(--shadow);
 }
-.host-card__row {
+.host-card__head {
   display: flex;
   align-items: center;
   gap: 14px;
-  flex-wrap: wrap;
 }
 .host-card__info {
   flex: 1;
   min-width: 0;
+}
+.host-card__phone {
+  display: inline-flex;
+  width: 100%;
+  margin-top: 12px;
+}
+@media (min-width: 520px) {
+  .host-card {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      'head phone'
+      'rules rules';
+    align-items: center;
+  }
+  .host-card__head {
+    grid-area: head;
+  }
+  .host-card__phone {
+    grid-area: phone;
+    width: auto;
+    margin-top: 0;
+    margin-left: auto;
+    justify-self: end;
+  }
+  .host-card .rules {
+    grid-area: rules;
+  }
 }
 .host-card img {
   width: 60px;
@@ -936,9 +964,16 @@ svg.i.l {
 .checkbox-field--optin label {
   min-height: 44px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   cursor: pointer;
   padding: 4px 0;
+}
+.checkbox-field__optin-text {
+  display: inline;
+  line-height: 1.45;
+}
+.checkbox-field__optin-text .link-btn {
+  display: inline;
 }
 
 .enquiry-card {
@@ -1378,12 +1413,6 @@ svg.i.l {
     grid-column: 1;
     grid-row: 2;
     margin-top: 0;
-  }
-  .host-card__row {
-    flex-wrap: nowrap;
-  }
-  .host-call {
-    margin-left: auto;
   }
   .hero {
     min-height: 520px;

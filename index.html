@@ -241,30 +241,30 @@
           <div class="rates num">
             <article class="rate-card">
               <small data-i18n="rateWeekLabel">Седмица · 7 нощи</small>
-              <b data-week-eur>€2 100</b>
-              <span data-i18n="rateWeekFuture">от 01.02: €2 450</span>
+              <b data-week-eur>€2&nbsp;100</b>
+              <span class="rate-card__sub" data-i18n="rateWeekFuture">от 01.02: €2&nbsp;450</span>
             </article>
             <article class="rate-card">
               <small data-i18n="rateMonthLabel">Месец · 30 нощи</small>
-              <b data-month-eur>€9 000</b>
-              <span data-i18n="rateMonthFuture">от 01.02: €10 500</span>
+              <b data-month-eur>€9&nbsp;000</b>
+              <span class="rate-card__sub" data-i18n="rateMonthFuture">от 01.02: €10&nbsp;500</span>
             </article>
           </div>
         </div>
         <div id="contact">
           <h2 class="section__title" data-i18n="hostSectionTitle">Домакин</h2>
           <article class="host-card">
-            <div class="host-card__row">
+            <div class="host-card__head">
               <img src="img/host-miryana.webp" alt="Миряна, домакин на Vista Villa" width="112" height="112" loading="lazy" decoding="async">
               <div class="host-card__info">
                 <div class="host-card__name" data-i18n="hostCardRole">Миряна, домакин</div>
                 <p class="host-card__sub" data-i18n="hostCardSub">Отговаря лично · BG, EN</p>
               </div>
-              <a class="host-call tabular" href="tel:+359896840077">
-                <i data-i="phone" class="s"></i><span>0896 840 077</span>
-              </a>
             </div>
             <div class="rules" id="host-rules"></div>
+            <a class="host-call host-card__phone tabular" href="tel:+359896840077">
+              <i data-i="phone" class="s"></i><span>0896 840 077</span>
+            </a>
           </article>
         </div>
       </div>
@@ -379,8 +379,10 @@
         <div class="checkbox-field checkbox-field--optin">
           <input type="checkbox" id="form-optin" name="special_offers_optin" value="yes">
           <label for="form-optin">
-            <span data-i18n="formOptinLabel">Искам да се абонирам, за да получавам съобщения за промоции, специални оферти и сезонни предложения</span>
-            (<button type="button" class="link-btn" data-open-privacy data-i18n="formOptinPrivacy">Политика за поверителност</button>).
+            <span class="checkbox-field__optin-text">
+              <span data-i18n="formOptinLabel">Искам да се абонирам, за да получавам съобщения за промоции, специални оферти и сезонни предложения</span>
+              (<button type="button" class="link-btn" data-open-privacy data-i18n="formOptinPrivacy">Политика за поверителност</button>).
+            </span>
           </label>
         </div>
         <div class="field__error" id="err-enquiry-dates" role="alert"></div>
