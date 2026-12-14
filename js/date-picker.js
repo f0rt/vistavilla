@@ -298,6 +298,7 @@ export function createDateRangePicker(hooks) {
   }
 
   function selectDay(iso) {
+    if (!pickerPointerReady) return;
     if (isDisabled(iso) && !(pendingCheckin && iso === pendingCheckin)) return;
     if (phase === 'checkin') {
       pendingCheckin = iso;
@@ -317,24 +318,47 @@ export function createDateRangePicker(hooks) {
   }
 
   const MIN_PICKER_VIEW_PX = 340;
+  const PICKER_SCROLL_MARGIN_PX = 12;
+
+  let pickerPointerReady = true;
 
   function headerBottomPx() {
     return document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 8;
   }
 
-  /** Scroll the window (never .sel) so the anchor can show a full picker below the header. */
+  /** Scroll the window (never .sel) only by the shortfall below the anchor; never under the header. */
   function scrollWindowForPickerRoom() {
-    if (!anchor) return;
+    if (!anchor) return false;
     const margin = 8;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const targetFieldTop = headerBottomPx() + 6;
     const rect = anchor.getBoundingClientRect();
+    const needH = Math.max(MIN_PICKER_VIEW_PX, root.offsetHeight || 0);
     const spaceBelow = window.innerHeight - rect.bottom - margin;
-    if (spaceBelow >= MIN_PICKER_VIEW_PX) return;
-    const scrollDelta = rect.top - targetFieldTop;
-    if (scrollDelta <= 1) return;
-    const targetY = Math.max(0, window.scrollY + scrollDelta);
-    window.scrollTo({ top: targetY, behavior: reduce ? 'auto' : 'smooth' });
+    if (spaceBelow >= needH) return false;
+    const shortfall = needH - spaceBelow + PICKER_SCROLL_MARGIN_PX;
+    const minFieldTop = headerBottomPx() + 4;
+    let scrollDelta = shortfall;
+    const maxDown = Math.max(0, rect.top - minFieldTop);
+    if (scrollDelta > maxDown) scrollDelta = maxDown;
+    if (scrollDelta <= 1) return false;
+    window.scrollTo({ top: window.scrollY + scrollDelta, behavior: 'auto' });
+    return true;
+  }
+
+  function releasePickerPointerAfterSettle(didScroll) {
+    if (!didScroll) {
+      pickerPointerReady = true;
+      root.style.pointerEvents = '';
+      return;
+    }
+    pickerPointerReady = false;
+    root.style.pointerEvents = 'none';
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        positionPortal();
+        pickerPointerReady = true;
+        root.style.pointerEvents = '';
+      });
+    });
   }
 
   function positionPortal() {
@@ -387,6 +411,7 @@ export function createDateRangePicker(hooks) {
   function detachPortalListeners() {
     window.removeEventListener('scroll', positionPortal, true);
     window.removeEventListener('resize', positionPortal);
+    portalListenersAttached = false;
   }
 
   function openPicker(mode = 'checkin') {
@@ -404,11 +429,9 @@ export function createDateRangePicker(hooks) {
     setViewFromIso(focusIso);
     renderGrid();
     updateNightCount();
-    scrollWindowForPickerRoom();
+    const didScroll = scrollWindowForPickerRoom();
     positionPortal();
-    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      requestAnimationFrame(() => positionPortal());
-    }
+    releasePickerPointerAfterSettle(didScroll);
     focusDayButton(focusIso);
   }
 
@@ -510,6 +533,7 @@ export function createDateRangePicker(hooks) {
 
   document.addEventListener('click', (e) => {
     if (!open) return;
+    if (!pickerPointerReady) return;
     if (root.contains(e.target)) return;
     if (e.target.closest('[data-date-trigger]')) return;
     closePicker(false);

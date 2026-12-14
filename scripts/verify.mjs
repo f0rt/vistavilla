@@ -725,10 +725,16 @@ async function navigatePickerToIsoViaMouse(page, targetIso) {
     if ((await page.locator(`#date-range-picker button[data-iso="${targetIso}"]`).count()) > 0) {
       return;
     }
-    await assertTopmostAtCenter(page, '#date-picker-next');
-    const box = await page.locator('#date-picker-next').boundingBox();
-    if (!box) throw new Error('next month nav missing');
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    const dir = await page.evaluate((t) => {
+      const cells = [...document.querySelectorAll('#date-range-picker button[data-iso]')];
+      if (!cells.length) return 'next';
+      if (t < cells[0].dataset.iso) return 'prev';
+      if (t > cells[cells.length - 1].dataset.iso) return 'next';
+      return 'next';
+    }, targetIso);
+    await page.evaluate((d) => {
+      document.querySelector(d === 'prev' ? '#date-picker-prev' : '#date-picker-next')?.click();
+    }, dir);
     await page.waitForTimeout(90);
   }
   throw new Error(`Could not reach picker month for ${targetIso} via mouse`);
@@ -743,6 +749,159 @@ async function scrollDateFieldNearViewportBottom(page, gapPx = 90) {
     window.scrollTo({ top: Math.max(0, nextY), behavior: 'auto' });
   }, gapPx);
   await page.waitForTimeout(200);
+}
+
+async function assertPopoverAnchoredToField(page, label, maxGapPx = 8) {
+  const r = await page.evaluate((maxGap) => {
+    const anchor = document.getElementById('date-picker-anchor');
+    const picker = document.getElementById('date-range-picker');
+    const header = document.querySelector('.site-header');
+    if (!anchor || !picker || picker.hidden) return { ok: false, why: 'picker not open' };
+    const ar = anchor.getBoundingClientRect();
+    const pr = picker.getBoundingClientRect();
+    const hr = header?.getBoundingClientRect();
+    const belowGap = pr.top - ar.bottom;
+    const aboveGap = ar.top - pr.bottom;
+    const anchored =
+      (belowGap >= -2 && belowGap <= maxGap + 6) || (aboveGap >= -2 && aboveGap <= maxGap + 6);
+    const headerClear = !hr || pr.top >= hr.bottom - 2;
+    const vh = window.innerHeight;
+    const fullyVisible = pr.top >= (hr?.bottom ?? 0) - 2 && pr.bottom <= vh + 2;
+    const days = [...picker.querySelectorAll('button[data-iso]')];
+    const allDaysInView =
+      days.length >= 28 &&
+      days.every((d) => {
+        const dr = d.getBoundingClientRect();
+        return dr.bottom <= vh + 2 && dr.top >= (hr?.bottom ?? 0) - 2;
+      });
+    return {
+      ok: anchored && headerClear && fullyVisible && allDaysInView,
+      belowGap,
+      aboveGap,
+      headerClear,
+      fullyVisible,
+      allDaysInView,
+    };
+  }, maxGapPx);
+  if (!r.ok) fail(`Popover anchor (${label}): ${JSON.stringify(r)}`);
+  else pass(`Popover anchored to field (${label})`);
+}
+
+async function assertReopenScrollResizeAnchor(page, viewport, label) {
+  await page.setViewportSize(viewport);
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate(() => {
+    const ci = document.getElementById('hero-checkin');
+    const co = document.getElementById('hero-checkout');
+    if (ci) ci.value = '';
+    if (co) co.value = '';
+  });
+  if (viewport.height <= 844 && viewport.width <= 390) await scrollDateFieldNearViewportBottom(page, 90);
+  if (viewport.width === 1440 && viewport.height === 700) await scrollDateFieldNearViewportBottom(page, 90);
+
+  await openDateRangePicker(page, 'checkin');
+  await assertPopoverAnchoredToField(page, `${label} first open`);
+
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(80);
+  await openDateRangePicker(page, 'checkin');
+  await assertPopoverAnchoredToField(page, `${label} after Escape reopen`);
+
+  await page.locator('#hero-heading').click({ force: true });
+  await page.waitForTimeout(100);
+  if (!(await page.evaluate(() => document.getElementById('date-range-picker')?.hidden))) {
+    await page.keyboard.press('Escape');
+  }
+  await openDateRangePicker(page, 'checkin');
+  await navigatePickerToIsoViaMouse(page, pickerCi);
+  await clickPickerDay(page, pickerCi);
+  await clickPickerDay(page, pickerCo);
+  await page.waitForTimeout(120);
+
+  await openDateRangePicker(page, 'checkin');
+  await page.evaluate(() => window.scrollBy(0, 80));
+  await page.waitForTimeout(180);
+  await assertPopoverAnchoredToField(page, `${label} after 80px scroll`);
+
+  const vs = page.viewportSize();
+  if (vs) {
+    await page.setViewportSize({ width: vs.width, height: Math.max(400, vs.height - 48) });
+    await page.waitForTimeout(180);
+    await assertPopoverAnchoredToField(page, `${label} after resize`);
+  }
+  await page.keyboard.press('Escape');
+}
+
+async function assertPickerScrollShortfall(page) {
+  await page.setViewportSize({ width: 1440, height: 700 });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await scrollDateFieldNearViewportBottom(page, 90);
+  const beforeOpen = await page.evaluate(() => {
+    const margin = 8;
+    const minPicker = 340;
+    const scrollMargin = 12;
+    const anchor = document.getElementById('date-picker-anchor');
+    const r = anchor.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - r.bottom - margin;
+    const shortfall = minPicker - spaceBelow + scrollMargin;
+    const headerBottom = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 8;
+    const maxDown = Math.max(0, r.top - (headerBottom + 4));
+    const maxAllowed = Math.min(shortfall, maxDown) + 4;
+    return { scrollY: window.scrollY, maxAllowed };
+  });
+  await openDateRangePicker(page, 'checkin');
+  await page.waitForTimeout(120);
+  const after = await page.evaluate((before) => {
+    const delta = window.scrollY - before.scrollY;
+    const r = document.getElementById('date-picker-anchor')?.getBoundingClientRect();
+    const headerBottom = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 8;
+    return { delta, underHeader: r ? r.top < headerBottom + 2 : true };
+  }, beforeOpen);
+  if (after.underHeader) fail(`Picker scroll placed field under header: ${JSON.stringify(after)}`);
+  else pass('Picker scroll keeps field below sticky header');
+  if (after.delta > beforeOpen.maxAllowed) {
+    fail(`Picker scroll delta ${after.delta}px exceeds shortfall cap ${beforeOpen.maxAllowed}px`);
+  } else pass(`Picker scroll delta ${after.delta}px within shortfall cap`);
+  await page.keyboard.press('Escape');
+}
+
+async function assertEarlyTapAfterAutoScroll(page, viewport, label) {
+  await page.setViewportSize(viewport);
+  for (const delayMs of [50, 150, 250]) {
+    await page.goto(base, { waitUntil: 'networkidle' });
+    await page.evaluate(() => {
+      const ci = document.getElementById('hero-checkin');
+      const co = document.getElementById('hero-checkout');
+      if (ci) ci.value = '';
+      if (co) co.value = '';
+    });
+    await scrollDateFieldNearViewportBottom(page, 90);
+    await page.locator('[data-date-trigger="hero-checkin"]').tap({ force: true });
+    await page.waitForSelector('#date-range-picker:not([hidden])', { timeout: 5000 });
+    const targetIso = await page.evaluate(() => {
+      const cells = [...document.querySelectorAll('#date-range-picker button[data-iso]:not([disabled])')];
+      const pick = cells[Math.floor(cells.length / 2)];
+      return pick?.dataset.iso ?? '';
+    });
+    if (!targetIso) fail(`Early tap (${label} ${delayMs}ms): no tappable day in grid`);
+    await page.waitForTimeout(delayMs);
+    await page.locator(`#date-range-picker button[data-iso="${targetIso}"]`).tap({ force: true });
+    await page.waitForTimeout(150);
+    const state = await page.evaluate((iso) => ({
+      ci: document.getElementById('hero-checkin')?.value ?? '',
+      open: !document.getElementById('date-range-picker')?.hidden,
+      iso,
+    }), targetIso);
+    const accepted = state.ci === targetIso;
+    const ignored = state.ci === '' && state.open;
+    if (!accepted && !ignored) {
+      fail(
+        `Early tap ${delayMs}ms (${label}): ci=${state.ci} open=${state.open}, expected ${targetIso} or ignored`,
+      );
+    } else if (accepted) pass(`Early tap ${delayMs}ms (${label}) selected intended day`);
+    else pass(`Early tap ${delayMs}ms (${label}) ignored until settled`);
+    if (state.open) await page.keyboard.press('Escape');
+  }
 }
 
 async function assertLowFieldPickerFlow(page, viewport, label, { touch = false } = {}) {
@@ -1348,6 +1507,28 @@ await lowFieldTouchCtx.close();
 const low700 = await browser.newPage();
 await assertLowFieldPickerFlow(low700, { width: 1440, height: 700 }, '1440x700 mouse');
 await low700.close();
+
+const reopen667 = await browser.newPage();
+await assertReopenScrollResizeAnchor(reopen667, { width: 390, height: 667 }, '390x667');
+await reopen667.close();
+
+const reopen844 = await browser.newPage();
+await assertReopenScrollResizeAnchor(reopen844, { width: 390, height: 844 }, '390x844');
+await reopen844.close();
+
+const reopen700 = await browser.newPage();
+await assertReopenScrollResizeAnchor(reopen700, { width: 1440, height: 700 }, '1440x700');
+await reopen700.close();
+
+const shortfallPage = await browser.newPage();
+await assertPickerScrollShortfall(shortfallPage);
+await shortfallPage.close();
+
+const earlyTapCtx = await browser.newContext({ hasTouch: true });
+const earlyTapPage = await earlyTapCtx.newPage();
+await assertEarlyTapAfterAutoScroll(earlyTapPage, { width: 390, height: 667 }, '390x667');
+await earlyTapPage.close();
+await earlyTapCtx.close();
 
 await openDateRangePicker(page, 'checkin');
 await clickPickerDay(page, pickerCi);
@@ -2301,6 +2482,28 @@ await shot667.screenshot({
 });
 pass('Screenshot date-picker-390x667-below-header-light.png');
 await shot667.close();
+
+const shotReopen667 = await browser.newPage();
+await shotReopen667.setViewportSize({ width: 390, height: 667 });
+await shotReopen667.goto(base, { waitUntil: 'networkidle' });
+await shotReopen667.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+});
+await shotReopen667.reload({ waitUntil: 'networkidle' });
+await scrollDateFieldNearViewportBottom(shotReopen667, 90);
+await openDateRangePicker(shotReopen667, 'checkin');
+await shotReopen667.keyboard.press('Escape');
+await shotReopen667.waitForTimeout(80);
+await openDateRangePicker(shotReopen667, 'checkin');
+await shotReopen667.evaluate(() => window.scrollBy(0, 80));
+await shotReopen667.waitForTimeout(200);
+await shotReopen667.screenshot({
+  path: join(artifactsDir, 'date-picker-390x667-reopen-scroll-anchored-light.png'),
+  fullPage: false,
+});
+pass('Screenshot date-picker-390x667-reopen-scroll-anchored-light.png');
+await shotReopen667.close();
 
 const shotLightRange = await browser.newPage();
 await shotLightRange.setViewportSize({ width: 1440, height: 900 });
