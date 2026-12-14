@@ -59,10 +59,42 @@ const fail = (msg) => {
   failures.push(msg);
 };
 
+const LEGAL_DRAFT_NEEDLES = [
+  'информационен шаблон',
+  'informational draft pending final review by a Bulgarian lawyer',
+];
+
+function assertNoLegalDraftDisclaimerInText(text, label) {
+  for (const needle of LEGAL_DRAFT_NEEDLES) {
+    if (text.includes(needle)) {
+      fail(`Legal draft disclaimer still present (${label}): contains "${needle}"`);
+      return false;
+    }
+  }
+  return true;
+}
+
+async function assertNoLegalDraftDisclaimer() {
+  const staticFiles = ['index.html', ...readdirSync(join(root, 'js')).map((f) => join('js', f))];
+  let ok = true;
+  for (const rel of staticFiles) {
+    const text = readFileSync(join(root, rel), 'utf8');
+    if (!assertNoLegalDraftDisclaimerInText(text, rel)) ok = false;
+  }
+  const htmlRes = await fetch(`${base}/`);
+  const html = await htmlRes.text();
+  if (!assertNoLegalDraftDisclaimerInText(html, 'served /')) ok = false;
+  const i18nRes = await fetch(`${base}/js/i18n.js`);
+  const i18n = await i18nRes.text();
+  if (!assertNoLegalDraftDisclaimerInText(i18n, 'served /js/i18n.js')) ok = false;
+  if (ok) pass('No legal draft disclaimer in served HTML/JS');
+}
+
 await waitForHealthz();
 pass('Go server ready (healthz)');
 assertNoFormspreeInRepo();
 assertNoPhoneInStaticAssets();
+await assertNoLegalDraftDisclaimer();
 assertHeroWebpRemoved();
 assertGalleryImagesUnique();
 
