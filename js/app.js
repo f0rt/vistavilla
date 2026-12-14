@@ -21,6 +21,12 @@ import {
   TRANSLATIONS,
 } from './i18n.js';
 import { initPhoneCTAs } from './phone.js';
+import { createDateRangePicker } from './date-picker.js';
+import {
+  formatBookingPromoConditions,
+  formatBookingPromoHeroLine,
+  formatStayNightsLabel,
+} from './i18n.js';
 
 const state = {
   lang: 'bg',
@@ -40,8 +46,18 @@ const state = {
 
 const THEME_STORAGE_KEY = 'vistavilla_theme';
 
+/** @type {ReturnType<typeof createDateRangePicker>|null} */
+let dateRangePicker = null;
+
 /** @type {{active: boolean, perNight: number, until: string, minNights: number, minLeadDays: number}} */
-let apiPromo = { active: false, perNight: 0, until: '', minNights: 2, minLeadDays: 4 };
+let apiPromo = {
+  active: false,
+  perNight: 0,
+  until: '',
+  minNights: 2,
+  minLeadDays: 4,
+  stacksWithCode: true,
+};
 
 const SVG_CHECK = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>`;
 const SVG_INFO = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>`;
@@ -108,6 +124,13 @@ function applyLanguage(lang) {
     const key = el.getAttribute('data-i18n');
     if (dict[key] !== undefined && typeof dict[key] === 'string') {
       el.textContent = dict[key];
+    }
+  });
+
+  document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-title');
+    if (dict[key] !== undefined && typeof dict[key] === 'string') {
+      el.setAttribute('title', dict[key]);
     }
   });
 
@@ -402,8 +425,6 @@ function buildBookingTotalsHtml(calc) {
 
   const promoHint = buildBookingPromoIneligibleHtml(pricing.bookingPromoIneligibleNotes);
 
-  const subtotalRow = `<div class="tot__row tot__row--pre"><span>${escapeHtml(dict.stayTotalLabel)}</span><span class="num">${escapeHtml(formatEur(pricing.subtotalEur, state.lang))}</span></div>`;
-
   let bookingPromoRow = '';
   if (pricing.bookingPromoApplied && pricing.bookingPromoDiscountEur > 0) {
     const promoParts = bookingPromoLineParts(
@@ -417,7 +438,6 @@ function buildBookingTotalsHtml(calc) {
 
   return `
     ${rows}
-    ${subtotalRow}
     ${bookingPromoRow}
     ${discountRows}
     <hr>
@@ -425,6 +445,49 @@ function buildBookingTotalsHtml(calc) {
     ${promoHint}
     ${splitNote}
   `;
+}
+
+function renderBookingPromoTeaser(pricing) {
+  const dict = t();
+  const callout = document.getElementById('booking-promo-callout');
+  const headEl = document.getElementById('booking-promo-callout-head');
+  const condEl = document.getElementById('booking-promo-callout-cond');
+  const heroBadge = document.getElementById('hero-promo-badge');
+  const apiActive = Boolean(apiPromo?.active && apiPromo.perNight > 0 && apiPromo.until);
+
+  if (apiActive) {
+    const head = formatBookingPromoHeroLine(apiPromo.perNight, apiPromo.until, state.lang);
+    const cond = formatBookingPromoConditions(apiPromo.minNights, apiPromo.minLeadDays, state.lang);
+    if (callout && headEl && condEl) {
+      callout.hidden = false;
+      headEl.textContent = head;
+      condEl.textContent = cond;
+    }
+    if (heroBadge) {
+      heroBadge.hidden = false;
+      heroBadge.textContent = head;
+      heroBadge.title = cond;
+    }
+    return;
+  }
+
+  if (callout) callout.hidden = true;
+  if (headEl) headEl.textContent = '';
+  if (condEl) condEl.textContent = '';
+
+  if (heroBadge) {
+    const showSeasonal = pricing
+      ? pricing.showSeasonalBadge
+      : showsSeasonalPromoBadge(state.checkin, state.checkout);
+    if (showSeasonal) {
+      heroBadge.hidden = false;
+      heroBadge.textContent = dict.heroPromoBadge;
+      heroBadge.removeAttribute('title');
+    } else {
+      heroBadge.hidden = true;
+      heroBadge.textContent = '';
+    }
+  }
 }
 
 function renderPromoPills(pricing) {
@@ -501,32 +564,25 @@ function updateDateDisplays() {
 }
 
 function initDateCellTriggers() {
+  dateRangePicker = createDateRangePicker({
+    getLang: () => state.lang,
+    getCheckin: () => state.checkin,
+    getCheckout: () => state.checkout,
+    onCheckinOnly: (iso) => {
+      syncDates('checkin', iso, { clearCheckout: true, skipCheckoutSuggest: true });
+    },
+    onCommit: (checkin, checkout) => {
+      syncDates('checkin', checkin, { skipCheckoutSuggest: true });
+      syncDates('checkout', checkout, { skipCheckoutSuggest: true });
+    },
+    onClose: () => {},
+  });
+
   document.querySelectorAll('[data-date-trigger]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const input = document.getElementById(btn.getAttribute('data-date-trigger'));
-      if (!input) return;
-      input.focus({ preventScroll: true });
-      if (typeof input.showPicker === 'function') {
-        try {
-          input.showPicker();
-        } catch (_) {
-          // showPicker unsupported or blocked
-        }
-      }
-    });
-  });
-  document.querySelectorAll('[data-sync-date]').forEach((input) => {
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        if (typeof input.showPicker === 'function') {
-          try {
-            input.showPicker();
-          } catch (_) {
-            input.focus();
-          }
-        }
-      }
+      const targetId = btn.getAttribute('data-date-trigger');
+      const mode = targetId === 'hero-checkout' ? 'checkout' : 'checkin';
+      dateRangePicker?.open(mode);
     });
   });
 }
@@ -581,16 +637,21 @@ function validateBookingDates() {
   return true;
 }
 
-function syncDates(field, value) {
+function syncDates(field, value, options = {}) {
   if (field === 'checkin') {
     state.checkin = value;
+    if (options.clearCheckout) state.checkout = '';
     const minOut = value ? addDaysIso(value, 1) : addDaysIso(getTodayIso(), 1);
     document.querySelectorAll('[data-sync-date="checkout"]').forEach((input) => {
       input.min = minOut;
     });
 
-    // If checkout is unset or <= checkin, suggest a 3-night stay for instant clarity
-    if (value && (!state.checkout || state.checkout <= value)) {
+    if (
+      value &&
+      !options.clearCheckout &&
+      (!state.checkout || state.checkout <= value) &&
+      !options.skipCheckoutSuggest
+    ) {
       state.checkout = addDaysIso(value, 3);
     }
     showHeroDateError('');
@@ -611,7 +672,24 @@ function syncDates(field, value) {
   });
 
   updateDateDisplays();
+  updateHeroNightCount();
   renderPricingUI();
+  dateRangePicker?.refreshNightCount();
+}
+
+function updateHeroNightCount() {
+  const el = document.getElementById('hero-date-nights');
+  if (!el) return;
+  if (bookingDatesAreValid()) {
+    const calc = calculateStayPrice(state.checkin, state.checkout);
+    if (calc?.nights) {
+      el.textContent = formatStayNightsLabel(calc.nights, state.lang);
+      el.hidden = false;
+      return;
+    }
+  }
+  el.hidden = true;
+  el.textContent = '';
 }
 
 function syncEnquiryHiddenFields() {
@@ -762,8 +840,6 @@ function buildSummaryBoxHtml(calc) {
     pctDiscountRow = `<div class="summary-box__row" style="color:var(--accent-label);"><span>${escapeHtml(dict.discountVista10Line)}</span><span class="tabular">−${escapeHtml(formatEur(pricing.vistaDiscountEur, state.lang))}</span></div>`;
   }
 
-  const subtotalRow = `<div class="summary-box__row"><span>${escapeHtml(dict.stayTotalLabel)}</span><span class="tabular">${escapeHtml(formatEur(pricing.subtotalEur, state.lang))}</span></div>`;
-
   let bookingPromoRow = '';
   if (pricing.bookingPromoApplied && pricing.bookingPromoDiscountEur > 0) {
     const promoParts = bookingPromoLineParts(
@@ -790,7 +866,6 @@ function buildSummaryBoxHtml(calc) {
 
   return `
     ${rowsHtml}
-    ${subtotalRow}
     ${bookingPromoRow}
     ${pctDiscountRow}
     <div class="summary-box__total-row">
@@ -816,29 +891,21 @@ function renderPricingUI() {
   if (totalsEl) totalsEl.innerHTML = buildBookingTotalsHtml(calc);
 
   renderPromoPills(pricing);
-
-  const promoBadge = document.getElementById('hero-promo-badge');
-  if (promoBadge) {
-    const showSeasonal = pricing
-      ? pricing.showSeasonalBadge
-      : showsSeasonalPromoBadge(state.checkin, state.checkout);
-    if (showSeasonal) {
-      promoBadge.hidden = false;
-      promoBadge.textContent = dict.heroPromoBadge;
-    } else {
-      promoBadge.hidden = true;
-    }
-  }
+  renderBookingPromoTeaser(pricing);
 
   const heroRow = document.getElementById('hero-offer-row');
   const heroTotal = document.getElementById('hero-offer-total');
   const heroCaption = document.getElementById('hero-offer-caption');
   if (heroTotal && heroCaption && heroRow) {
     if (pricing) {
-      const strike =
-        pricing.discountEur > 0
-          ? `<s class="num">${escapeHtml(formatEur(pricing.subtotalEur, state.lang))}</s>`
-          : '';
+      const strikeFrom = pricing.subtotalEur;
+      const showStrike =
+        pricing.grandTotalEur < strikeFrom - 0.005 ||
+        pricing.discountEur > 0 ||
+        pricing.bookingPromoApplied;
+      const strike = showStrike
+        ? `<s class="num">${escapeHtml(formatEur(strikeFrom, state.lang))}</s>`
+        : '';
       heroRow.innerHTML = `${strike}<b class="num" id="hero-offer-total">${escapeHtml(formatEur(pricing.grandTotalEur, state.lang))}</b><span id="hero-offer-caption">${escapeHtml(formatNightsLabel(pricing.nights, state.lang))} · ${escapeHtml(dict.totalLabel.toLowerCase())}</span>`;
     } else {
       heroRow.innerHTML = `<b class="num" id="hero-offer-total">${escapeHtml(formatEur(startRate, state.lang))}</b><span id="hero-offer-caption">${escapeHtml(dict.heroFromNight)}</span>`;
@@ -1724,6 +1791,7 @@ async function loadApiPromo() {
         until: typeof data.until === 'string' ? data.until : '',
         minNights: Number(data.minNights) > 0 ? Number(data.minNights) : 2,
         minLeadDays: Number(data.minLeadDays) >= 0 ? Number(data.minLeadDays) : 4,
+        stacksWithCode: data.stacksWithCode !== false,
       };
     }
   } catch (_) {

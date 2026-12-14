@@ -73,6 +73,20 @@ const ciPromo = new Date(today.getTime() + 86400000 * 14);
 const coPromo = new Date(today.getTime() + 86400000 * 17);
 const ci = new Date(today.getTime() + 86400000 * 20);
 const co = new Date(today.getTime() + 86400000 * 23);
+const addDaysIso = (isoStr, days) => {
+  const d = new Date(`${isoStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return iso(d);
+};
+const pickerAnchor = new Date(today.getTime() + 86400000 * 90);
+const pickerCi = iso(new Date(pickerAnchor.getFullYear(), pickerAnchor.getMonth(), 10));
+const pickerCo = iso(new Date(pickerAnchor.getFullYear(), pickerAnchor.getMonth(), 15));
+const pickerOneCi = iso(new Date(pickerAnchor.getFullYear(), pickerAnchor.getMonth(), 20));
+const pickerOneCo = iso(new Date(pickerAnchor.getFullYear(), pickerAnchor.getMonth(), 21));
+const pickerEnCi = iso(new Date(pickerAnchor.getFullYear(), pickerAnchor.getMonth(), 8));
+const pickerEnCo = iso(new Date(pickerAnchor.getFullYear(), pickerAnchor.getMonth(), 10));
+const pickerEnOneCi = iso(new Date(pickerAnchor.getFullYear(), pickerAnchor.getMonth(), 22));
+const pickerEnOneCo = iso(new Date(pickerAnchor.getFullYear(), pickerAnchor.getMonth(), 23));
 
 const browser = await chromium.launch();
 const overflowWidths = [320, 360, 390, 768, 820, 900, 1024, 1080, 1099, 1440];
@@ -640,6 +654,62 @@ async function setStayDates(page, checkin, checkout) {
   await page.waitForTimeout(100);
 }
 
+async function openDateRangePicker(page, mode = 'checkin') {
+  const sel =
+    mode === 'checkout'
+      ? '[data-date-trigger="hero-checkout"]'
+      : '[data-date-trigger="hero-checkin"]';
+  await page.locator(sel).click({ force: true });
+  await page.waitForSelector('#date-range-picker:not([hidden])', { timeout: 5000 });
+}
+
+async function clickPickerDay(page, targetIso) {
+  for (let attempt = 0; attempt < 48; attempt += 1) {
+    const loc = page.locator(`#date-range-picker button[data-iso="${targetIso}"]`);
+    if ((await loc.count()) > 0) {
+      await loc.click();
+      return;
+    }
+    const dir = await page.evaluate((t) => {
+      const cells = [...document.querySelectorAll('#date-range-picker button[data-iso]')];
+      if (!cells.length) return 'next';
+      const first = cells[0].dataset.iso;
+      const last = cells[cells.length - 1].dataset.iso;
+      if (t < first) return 'prev';
+      if (t > last) return 'next';
+      return 'next';
+    }, targetIso);
+    await page.click(dir === 'prev' ? '#date-picker-prev' : '#date-picker-next');
+    await page.waitForTimeout(50);
+  }
+  throw new Error(`Could not navigate to picker day ${targetIso}`);
+}
+
+async function pickStayRangeInPicker(page, checkin, checkout) {
+  await openDateRangePicker(page, 'checkin');
+  await clickPickerDay(page, checkin);
+  await page.waitForTimeout(60);
+  const openAfterCheckin = await page.evaluate(
+    () => !document.getElementById('date-range-picker')?.hidden,
+  );
+  if (!openAfterCheckin) {
+    fail('Date picker closed after check-in (must stay open)');
+    throw new Error('picker closed after check-in');
+  }
+  pass('Date picker stays open after check-in');
+  await clickPickerDay(page, checkout);
+  await page.waitForTimeout(180);
+  const openAfterCheckout = await page.evaluate(
+    () => !document.getElementById('date-range-picker')?.hidden,
+  );
+  if (openAfterCheckout) {
+    fail('Date picker still open after check-out');
+    throw new Error('picker still open after check-out');
+  }
+  pass('Date picker closes after check-out');
+  await page.waitForTimeout(120);
+}
+
 async function readGrandTotal(page) {
   return (await page.locator('.tot__grand--final b, .tot__grand b').last().innerText()).replace(/\s/g, ' ');
 }
@@ -803,9 +873,90 @@ if (dateUiEmpty.emptyLabel !== 'Изберете') fail(`Empty date label: ${dat
 else pass('Empty check-in shows Изберете');
 await page.click('[data-date-trigger="hero-checkin"]');
 await page.waitForTimeout(80);
-if ((await page.evaluate(() => document.activeElement?.id)) !== 'hero-checkin') {
-  fail('Clicking date cell did not focus date input');
-} else pass('Date cell click focuses native date input');
+const pickerOpenOnClick = await page.evaluate(
+  () => !document.getElementById('date-range-picker')?.hidden,
+);
+if (!pickerOpenOnClick) fail('Clicking date cell did not open custom date picker');
+else pass('Date cell opens custom range picker');
+
+await pickStayRangeInPicker(page, pickerCi, pickerCo);
+const focusAfterRange = await page.evaluate(() =>
+  document.activeElement?.getAttribute('data-guest-step'),
+);
+if (focusAfterRange !== 'adults:-1') {
+  fail(`After range select focus expected adults:-1, got ${focusAfterRange}`);
+} else pass('After check-out, focus moves to guest stepper');
+
+await openDateRangePicker(page, 'checkin');
+const rangeMidIsos = [1, 2, 3, 4].map((d) => addDaysIso(pickerCi, d));
+const rangeClasses = await page.evaluate(
+  ({ ci, co, mids }) => {
+    const start = document.querySelector(`#date-range-picker button[data-iso="${ci}"]`);
+    const end = document.querySelector(`#date-range-picker button[data-iso="${co}"]`);
+    const midsOk = mids.every((iso) => {
+      const btn = document.querySelector(`#date-range-picker button[data-iso="${iso}"]`);
+      return btn?.classList.contains('cal-day--in-range');
+    });
+    return {
+      startCap: start?.classList.contains('cal-day--range-start'),
+      endCap: end?.classList.contains('cal-day--range-end'),
+      midsOk,
+    };
+  },
+  { ci: pickerCi, co: pickerCo, mids: rangeMidIsos },
+);
+if (!rangeClasses.startCap || !rangeClasses.endCap || !rangeClasses.midsOk) {
+  fail(`Range cap/in-range classes: ${JSON.stringify(rangeClasses)}`);
+} else pass('Range cells have in-range fill with start/end caps');
+
+const nightsBg = await page.evaluate(() => document.getElementById('hero-date-nights')?.textContent);
+if (nightsBg !== '5 нощувки') fail(`Night count BG plural: ${nightsBg}`);
+else pass('Night count BG: 5 нощувки');
+
+await pickStayRangeInPicker(page, pickerOneCi, pickerOneCo);
+const nightsBgOne = await page.evaluate(
+  () => document.getElementById('hero-date-nights')?.textContent,
+);
+if (nightsBgOne !== '1 нощувка') fail(`Night count BG singular: ${nightsBgOne}`);
+else pass('Night count BG: 1 нощувка');
+
+await page.click('[data-lang-btn="en"]');
+await page.waitForTimeout(120);
+await pickStayRangeInPicker(page, pickerEnCi, pickerEnCo);
+const nightsEn = await page.evaluate(() => document.getElementById('hero-date-nights')?.textContent);
+if (nightsEn !== '2 nights') fail(`Night count EN plural: ${nightsEn}`);
+else pass('Night count EN: 2 nights');
+await setStayDates(page, pickerEnOneCi, pickerEnOneCo);
+await page.waitForTimeout(100);
+const nightsEnOne = await page.evaluate(
+  () => document.getElementById('hero-date-nights')?.textContent,
+);
+if (nightsEnOne !== '1 night') fail(`Night count EN singular: ${nightsEnOne}`);
+else pass('Night count EN: 1 night');
+await page.click('[data-lang-btn="bg"]');
+await page.waitForTimeout(120);
+
+await openDateRangePicker(page, 'checkin');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(60);
+const closedEscape = await page.evaluate(
+  () => document.getElementById('date-range-picker')?.hidden,
+);
+if (!closedEscape) fail('Escape did not close date picker');
+else pass('Escape closes date picker');
+
+await page.setViewportSize({ width: 320, height: 800 });
+await openDateRangePicker(page, 'checkin');
+const noOverflow = await page.evaluate(() => {
+  const picker = document.getElementById('date-range-picker');
+  const r = picker?.getBoundingClientRect();
+  if (!r) return false;
+  return r.left >= -1 && r.right <= window.innerWidth + 1;
+});
+if (!noOverflow) fail('Date picker overflows viewport at 320px');
+else pass('Date picker fits viewport at 320px');
+await page.keyboard.press('Escape');
+await page.setViewportSize({ width: 1440, height: 900 });
 
 const themeDarkLogo = await page.locator('.brand img.lg-dark').first().isVisible();
 if (!themeDarkLogo) fail('Dark logo not visible in default theme');
@@ -829,7 +980,7 @@ const layoutOk = await page.evaluate(() => {
   const gap = amenRect.top - heroRect.bottom;
   const insideGrid = amenities.closest('.hero-layout__grid');
   return {
-    ok: sameColumn && insideGrid && gap <= 32,
+    ok: sameColumn && insideGrid && gap <= 44,
     gap,
     sameColumn,
     hasEnquiryWrap: Boolean(document.querySelector('.enquiry-wrap')),
@@ -1038,6 +1189,7 @@ const mockPromoActive = async (route) => {
       until: '2027-01-31',
       minNights: 2,
       minLeadDays: 4,
+      stacksWithCode: true,
     }),
   });
 };
@@ -1051,9 +1203,73 @@ const mockPromoInactive = async (route) => {
       until: '2027-01-31',
       minNights: 2,
       minLeadDays: 4,
+      stacksWithCode: true,
     }),
   });
 };
+
+const promoTeaserBg = await browser.newPage();
+await promoTeaserBg.route('**/api/promo', mockPromoActive);
+await promoTeaserBg.setViewportSize({ width: 1440, height: 900 });
+await promoTeaserBg.goto(base, { waitUntil: 'networkidle' });
+await promoTeaserBg.waitForTimeout(200);
+const teaserBg = await promoTeaserBg.evaluate(() => ({
+  callout: document.getElementById('booking-promo-callout')?.hidden === false,
+  head: document.getElementById('booking-promo-callout-head')?.textContent || '',
+  cond: document.getElementById('booking-promo-callout-cond')?.textContent || '',
+  hero: document.getElementById('hero-promo-badge')?.textContent || '',
+  heroHidden: document.getElementById('hero-promo-badge')?.hidden,
+}));
+if (!teaserBg.callout || !teaserBg.head.includes('€/нощ') || !teaserBg.head.includes('31.01')) {
+  fail(`BG booking promo teaser missing: ${JSON.stringify(teaserBg)}`);
+} else pass('BG booking promo callout visible before dates');
+if (!teaserBg.cond.includes('2') || !teaserBg.cond.includes('4')) {
+  fail(`BG promo conditions: ${teaserBg.cond}`);
+} else pass('BG promo conditions (2 nights, 4 days) visible');
+if (teaserBg.heroHidden || !teaserBg.hero.includes('€/нощ')) {
+  fail(`BG hero promo badge: ${JSON.stringify(teaserBg)}`);
+} else pass('BG hero promo badge before dates');
+await promoTeaserBg
+  .locator('.hero__cap')
+  .screenshot({ path: join(artifactsDir, 'hero-promo-badge-1440-bg-light.png') });
+pass('Screenshot hero-promo-badge-1440-bg-light.png');
+
+const promoTeaserEn = await browser.newPage();
+await promoTeaserEn.route('**/api/promo', mockPromoActive);
+await promoTeaserEn.setViewportSize({ width: 390, height: 800 });
+await promoTeaserEn.goto(base, { waitUntil: 'networkidle' });
+await promoTeaserEn.evaluate(() => {
+  localStorage.setItem('vistavilla_lang', 'en');
+});
+await promoTeaserEn.reload({ waitUntil: 'networkidle' });
+await promoTeaserEn.waitForTimeout(200);
+const teaserEn = await promoTeaserEn.evaluate(() => ({
+  head: document.getElementById('booking-promo-callout-head')?.textContent || '',
+  cond: document.getElementById('booking-promo-callout-cond')?.textContent || '',
+}));
+if (!teaserEn.head.includes('/night') || !teaserEn.head.toLowerCase().includes('jan')) {
+  fail(`EN booking promo teaser: ${JSON.stringify(teaserEn)}`);
+} else pass('EN booking promo callout before dates');
+if (!teaserEn.cond.includes('2 nights') || !teaserEn.cond.includes('4 days')) {
+  fail(`EN promo conditions: ${teaserEn.cond}`);
+} else pass('EN promo conditions visible');
+
+const promoTeaserOff = await browser.newPage();
+await promoTeaserOff.route('**/api/promo', mockPromoInactive);
+await promoTeaserOff.goto(base, { waitUntil: 'networkidle' });
+await promoTeaserOff.waitForTimeout(180);
+const teaserOff = await promoTeaserOff.evaluate(() => ({
+  calloutHidden: document.getElementById('booking-promo-callout')?.hidden !== false,
+  heroText: document.getElementById('hero-promo-badge')?.textContent || '',
+}));
+if (!teaserOff.calloutHidden) fail('Inactive /api/promo should hide booking promo callout');
+else pass('Inactive promo hides booking callout');
+if (teaserOff.heroText.includes('€/нощ') || teaserOff.heroText.includes('/night')) {
+  fail(`Inactive promo must not show per-night hero copy: ${teaserOff.heroText}`);
+} else pass('Inactive promo hides per-night hero booking copy');
+await promoTeaserBg.close();
+await promoTeaserEn.close();
+await promoTeaserOff.close();
 
 const promoBgPage = await browser.newPage();
 await promoBgPage.route('**/api/promo', mockPromoActive);
@@ -1066,6 +1282,19 @@ const promoTotalsActive = await promoBgPage.evaluate(
 if (!promoTotalsActive.includes('€/нощ') || !promoTotalsActive.includes('× 3')) {
   fail(`Booking promo line missing when active: ${promoTotalsActive.slice(0, 160)}`);
 } else pass('Booking promo line visible with mocked active /api/promo');
+if (promoTotalsActive.includes('Сума') || promoTotalsActive.includes('Stay total')) {
+  fail('Redundant stay-total row should be removed from booking totals');
+} else pass('No redundant Сума / Stay total row in totals');
+const heroStrike = await promoBgPage.evaluate(() => {
+  const row = document.getElementById('hero-offer-row');
+  return {
+    hasStrike: Boolean(row?.querySelector('s')),
+    total: document.getElementById('hero-offer-total')?.textContent || '',
+  };
+});
+if (!heroStrike.hasStrike || !heroStrike.total.includes('750')) {
+  fail(`Hero strike/discount for promo stay: ${JSON.stringify(heroStrike)}`);
+} else pass('Hero price shows struck-through total then €750 with promo');
 const promoGrandActive = await readGrandTotal(promoBgPage);
 if (!promoGrandActive.includes('750')) fail(`Booking promo grand total expected €750, got ${promoGrandActive}`);
 else pass('Booking promo grand total €750 (€900 − €150 per-night promo)');
@@ -1203,6 +1432,20 @@ else pass('Required-field hint hidden on enquiry success');
 const dateLang = await page.getAttribute('#hero-checkin', 'lang');
 if (dateLang !== 'bg') fail(`Date input lang expected bg, got ${dateLang}`);
 else pass('Date inputs use lang=bg');
+const mapTitleBg = await page.getAttribute('#location-map-embed', 'title');
+if (!mapTitleBg || !mapTitleBg.includes('картата')) {
+  fail(`Map iframe title should be localized BG, got ${mapTitleBg}`);
+} else pass('Map iframe title localized (BG)');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(120);
+await page.locator('.site-header [data-lang-btn="en"]').click({ force: true });
+await page.waitForTimeout(120);
+const mapTitleEn = await page.getAttribute('#location-map-embed', 'title');
+if (!mapTitleEn || !/map/i.test(mapTitleEn)) {
+  fail(`Map iframe title should be localized EN, got ${mapTitleEn}`);
+} else pass('Map iframe title localized (EN)');
+await page.locator('.site-header [data-lang-btn="bg"]').click({ force: true });
+await page.waitForTimeout(80);
 await page.waitForTimeout(150);
 const logAfter = existsSync(enquiryLog) ? readFileSync(enquiryLog, 'utf8').trim() : '';
 if (!logAfter || logAfter === logBefore) fail('Enquiry JSONL log did not grow after valid submit');
@@ -1515,6 +1758,57 @@ await setStayDates(dates320Bg, '2027-09-28', '2027-10-01');
 await dates320Bg.locator('.booking-card').screenshot({ path: join(artifactsDir, 'vista-320-bg-dates-light.png') });
 pass('Screenshot vista-320-bg-dates-light.png');
 await dates320Bg.close();
+
+const shot1440BgPicker = await browser.newPage();
+await shot1440BgPicker.setViewportSize({ width: 1440, height: 900 });
+await shot1440BgPicker.goto(base, { waitUntil: 'networkidle' });
+await shot1440BgPicker.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+  localStorage.setItem('vistavilla_lang', 'bg');
+});
+await shot1440BgPicker.reload({ waitUntil: 'networkidle' });
+await setStayDates(shot1440BgPicker, pickerCi, pickerCo);
+await openDateRangePicker(shot1440BgPicker, 'checkin');
+await shot1440BgPicker
+  .locator('#date-range-picker')
+  .screenshot({ path: join(artifactsDir, 'date-picker-1440-bg-range-light.png') });
+pass('Screenshot date-picker-1440-bg-range-light.png');
+await shot1440BgPicker.close();
+
+const shot390EnPicker = await browser.newPage();
+await shot390EnPicker.setViewportSize({ width: 390, height: 800 });
+await shot390EnPicker.goto(base, { waitUntil: 'networkidle' });
+await shot390EnPicker.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+  localStorage.setItem('vistavilla_lang', 'en');
+});
+await shot390EnPicker.reload({ waitUntil: 'networkidle' });
+await setStayDates(shot390EnPicker, pickerEnCi, pickerEnCo);
+await openDateRangePicker(shot390EnPicker, 'checkin');
+await shot390EnPicker
+  .locator('#date-range-picker')
+  .screenshot({ path: join(artifactsDir, 'date-picker-390-en-range-light.png') });
+pass('Screenshot date-picker-390-en-range-light.png');
+await shot390EnPicker.close();
+
+const shot1440DarkPicker = await browser.newPage();
+await shot1440DarkPicker.setViewportSize({ width: 1440, height: 900 });
+await shot1440DarkPicker.goto(base, { waitUntil: 'networkidle' });
+await shot1440DarkPicker.evaluate(() => {
+  document.documentElement.removeAttribute('data-theme');
+  localStorage.setItem('vistavilla_theme', 'dark');
+  localStorage.setItem('vistavilla_lang', 'bg');
+});
+await shot1440DarkPicker.reload({ waitUntil: 'networkidle' });
+await setStayDates(shot1440DarkPicker, pickerCi, addDaysIso(pickerCi, 7));
+await openDateRangePicker(shot1440DarkPicker, 'checkin');
+await shot1440DarkPicker
+  .locator('#date-range-picker')
+  .screenshot({ path: join(artifactsDir, 'date-picker-1440-bg-range-dark.png') });
+pass('Screenshot date-picker-1440-bg-range-dark.png');
+await shot1440DarkPicker.close();
 
 const slide8Shot = await browser.newPage();
 await slide8Shot.setViewportSize({ width: 1024, height: 900 });

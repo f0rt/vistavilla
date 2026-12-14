@@ -66,11 +66,14 @@ export function sofiaTodayIso() {
  * @param {string} bookingIso
  * @param {string} arrivalIso
  */
+/** Calendar-day difference (YYYY-MM-DD), independent of DST. */
 export function promoLeadDays(bookingIso, arrivalIso) {
   const b = parseIsoDate(bookingIso);
   const a = parseIsoDate(arrivalIso);
   if (!b || !a) return null;
-  return Math.round((a.getTime() - b.getTime()) / 86400000);
+  const t1 = Date.UTC(b.getUTCFullYear(), b.getUTCMonth(), b.getUTCDate());
+  const t2 = Date.UTC(a.getUTCFullYear(), a.getUTCMonth(), a.getUTCDate());
+  return Math.round((t2 - t1) / 86400000);
 }
 
 /**

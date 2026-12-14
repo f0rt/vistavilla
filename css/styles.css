@@ -522,6 +522,31 @@ svg.i.l {
   font-size: 13.5px;
   color: var(--muted);
 }
+.booking-promo-callout {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--cta-bg) 35%, var(--line));
+  background: color-mix(in srgb, var(--cta-bg) 10%, var(--card));
+  color: var(--ink);
+  line-height: 1.35;
+}
+.booking-promo-callout__head {
+  font-size: 13.5px;
+  font-weight: 700;
+}
+.booking-promo-callout__cond {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+[data-theme='light'] .booking-promo-callout {
+  background: color-mix(in srgb, var(--cta-bg) 8%, #fff);
+  border-color: color-mix(in srgb, var(--cta-bg) 28%, var(--line));
+}
 .booking-card__body {
   padding: 14px 18px 20px;
   display: flex;
@@ -535,10 +560,143 @@ svg.i.l {
   border-radius: var(--radius-md);
   overflow: hidden;
 }
+.dates-wrap {
+  position: relative;
+  min-width: 0;
+}
 .dates {
   display: grid;
   grid-template-columns: 1fr 1fr;
   min-width: 0;
+}
+.date-night-count {
+  margin: 0;
+  padding: 2px 14px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.date-picker {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 40;
+  margin: 0 8px 8px;
+  padding: 12px 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--card);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.date-picker__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.date-picker__month {
+  font-weight: 650;
+  font-size: 15px;
+  text-transform: capitalize;
+}
+.date-picker__nav {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--inset);
+  color: var(--ink);
+  cursor: pointer;
+}
+.date-picker__nav-icon--prev {
+  transform: rotate(90deg);
+}
+.date-picker__nav-icon:not(.date-picker__nav-icon--prev) {
+  transform: rotate(-90deg);
+}
+.date-picker__nights {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.date-picker__weekdays {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  margin-bottom: 4px;
+  font-size: 11px;
+  font-weight: 650;
+  text-align: center;
+  color: var(--muted);
+}
+.date-picker__cells {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+}
+.cal-day {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 600 14px/1 var(--font);
+  border-radius: 0;
+  cursor: pointer;
+}
+.cal-day--pad {
+  pointer-events: none;
+}
+.cal-day--disabled {
+  color: var(--muted);
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.cal-day:not(.cal-day--disabled):hover,
+.cal-day--focused {
+  background: color-mix(in srgb, var(--cta-bg) 12%, transparent);
+}
+.cal-day--in-range,
+.cal-day--preview-in-range {
+  background: color-mix(in srgb, var(--cta-bg) 28%, var(--card));
+  color: var(--ink);
+}
+.cal-day--range-start,
+.cal-day--preview-end.cal-day--range-start {
+  background: var(--cta-bg);
+  color: #fff;
+  border-radius: 999px 0 0 999px;
+}
+.cal-day--range-end,
+.cal-day--preview-end {
+  background: var(--cta-bg);
+  color: #fff;
+  border-radius: 0 999px 999px 0;
+}
+.cal-day--range-start.cal-day--range-end {
+  border-radius: 999px;
+}
+[data-theme='light'] .cal-day--in-range,
+[data-theme='light'] .cal-day--preview-in-range {
+  background: color-mix(in srgb, var(--cta-bg) 22%, #fff);
+  color: #1a2330;
+}
+[data-theme='light'] .cal-day--range-start,
+[data-theme='light'] .cal-day--range-end,
+[data-theme='light'] .cal-day--preview-end {
+  background: #0d5c4a;
+  color: #fff;
 }
 .date-cell {
   display: flex;

@@ -74,11 +74,12 @@ func (cfg bookingPromoConfig) activeAt(bookingTime time.Time) bool {
 }
 
 type promoPublic struct {
-	Active      bool    `json:"active"`
-	PerNight    float64 `json:"perNight"`
-	Until       string  `json:"until"`
-	MinNights   int     `json:"minNights"`
-	MinLeadDays int     `json:"minLeadDays"`
+	Active         bool    `json:"active"`
+	PerNight       float64 `json:"perNight"`
+	Until          string  `json:"until"`
+	MinNights      int     `json:"minNights"`
+	MinLeadDays    int     `json:"minLeadDays"`
+	StacksWithCode bool    `json:"stacksWithCode"`
 }
 
 func (cfg bookingPromoConfig) publicAt(now time.Time) promoPublic {
@@ -93,8 +94,16 @@ func (cfg bookingPromoConfig) publicAt(now time.Time) promoPublic {
 		return out
 	}
 	out.PerNight = cfg.PerNightEur
+	out.StacksWithCode = cfg.StacksWithCode
 	out.Active = cfg.activeAt(now)
 	return out
+}
+
+// calendarDaysBetween counts whole calendar days from (y1,m1,d1) to (y2,m2,d2), date-only (no DST).
+func calendarDaysBetween(y1 int, m1 time.Month, d1, y2 int, m2 time.Month, d2 int) int {
+	from := time.Date(y1, m1, d1, 12, 0, 0, 0, time.UTC)
+	to := time.Date(y2, m2, d2, 12, 0, 0, 0, time.UTC)
+	return int(to.Sub(from).Hours() / 24)
 }
 
 func promoLeadDaysSofia(cfg bookingPromoConfig, bookingTime time.Time, checkin string) (int, bool) {
@@ -105,9 +114,7 @@ func promoLeadDaysSofia(cfg bookingPromoConfig, bookingTime time.Time, checkin s
 	bookLocal := bookingTime.In(cfg.sofia)
 	y1, m1, d1 := bookLocal.Date()
 	y2, m2, d2 := arrival.Date()
-	start := time.Date(y1, m1, d1, 0, 0, 0, 0, cfg.sofia)
-	end := time.Date(y2, m2, d2, 0, 0, 0, 0, cfg.sofia)
-	return int(end.Sub(start).Hours() / 24), true
+	return calendarDaysBetween(y1, m1, d1, y2, m2, d2), true
 }
 
 func reducedSubtotalWithPerNightPromo(checkin, checkout string, perNightOff float64) (float64, bool) {

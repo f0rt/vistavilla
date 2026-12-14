@@ -136,9 +136,14 @@
               <span data-i18n="perNightShort">/ нощ</span>
             </div>
             <p class="booking-card__subrate num" id="booking-future-rate" data-i18n="futureRateNote">от 01.02.2027: €350</p>
+            <div class="booking-promo-callout num" id="booking-promo-callout" hidden aria-live="polite">
+              <span class="booking-promo-callout__head" id="booking-promo-callout-head"></span>
+              <span class="booking-promo-callout__cond" id="booking-promo-callout-cond"></span>
+            </div>
           </div>
           <div class="booking-card__body">
             <div class="sel">
+              <div class="dates-wrap">
               <div class="dates">
                 <div class="date-cell">
                   <label class="date-cell__label" id="label-hero-checkin" for="hero-checkin" data-i18n="labelCheckin">Пристигане</label>
@@ -158,6 +163,17 @@
                   </button>
                   <input type="date" id="hero-checkout" class="date-cell__input" data-sync-date="checkout" tabindex="-1" aria-hidden="true">
                 </div>
+              </div>
+              <p class="date-night-count num" id="hero-date-nights" hidden aria-live="polite"></p>
+              <div id="date-range-picker" class="date-picker" hidden role="dialog" aria-modal="true" aria-labelledby="date-picker-month-label">
+                <div class="date-picker__head">
+                  <button type="button" class="date-picker__nav" id="date-picker-prev" aria-label="Previous month"><i data-i="chevd" class="s date-picker__nav-icon date-picker__nav-icon--prev" aria-hidden="true"></i></button>
+                  <span class="date-picker__month" id="date-picker-month-label"></span>
+                  <button type="button" class="date-picker__nav" id="date-picker-next" aria-label="Next month"><i data-i="chevd" class="s date-picker__nav-icon" aria-hidden="true"></i></button>
+                </div>
+                <p class="date-picker__nights num" id="date-picker-night-count" hidden aria-live="polite"></p>
+                <div id="date-picker-grid"></div>
+              </div>
               </div>
               <p class="field__error field__error--dates" id="hero-dates-error" role="alert"></p>
               <div class="stps">
@@ -312,7 +328,8 @@
         <div class="map-embed">
           <iframe
             id="location-map-embed"
-            title="Vista Villa on the map"
+            title="Vista Villa на картата"
+            data-i18n-title="mapEmbedTitle"
             loading="lazy"
             referrerpolicy="no-referrer-when-downgrade"
             src="https://maps.google.com/maps?q=41.8880796,23.4252059&amp;z=15&amp;output=embed"

@@ -169,4 +169,23 @@ func TestPromoPublicIncludesMinLeadDays(t *testing.T) {
 	require.Equal(t, 4, pub.MinLeadDays)
 	require.Equal(t, 2, pub.MinNights)
 	require.InDelta(t, 50, pub.PerNight, 0.01)
+	require.True(t, pub.StacksWithCode)
+}
+
+func TestPromoLeadDaysCalendarAroundDSTMarch2027(t *testing.T) {
+	cfg := promoCfgFromEnv(t)
+	when := sofiaInstant(t, "2027-03-28", 3, 30)
+	lead, ok := promoLeadDaysSofia(cfg, when, "2027-04-01")
+	require.True(t, ok)
+	require.Equal(t, 4, lead)
+
+	when = sofiaInstant(t, "2027-03-27", 23, 30)
+	lead, ok = promoLeadDaysSofia(cfg, when, "2027-03-31")
+	require.True(t, ok)
+	require.Equal(t, 4, lead)
+}
+
+func TestCalendarDaysBetweenDSTSafe(t *testing.T) {
+	require.Equal(t, 4, calendarDaysBetween(2027, time.March, 28, 2027, time.April, 1))
+	require.Equal(t, 4, calendarDaysBetween(2027, time.March, 27, 2027, time.March, 31))
 }
