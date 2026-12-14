@@ -2,6 +2,7 @@ package main
 
 import (
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 )
@@ -24,12 +25,12 @@ func TestValidateEnquiryFields(t *testing.T) {
 		Checkout: "2027-01-13",
 		Nights:   3,
 	}
-	errs, _, ok := validateEnquiry(in, "bg")
+	errs, _, ok := validateEnquiry(in, "bg", bookingPromoConfig{}, time.Now())
 	require.True(t, ok)
 	require.Empty(t, errs)
 
 	in.Contact = "bad"
-	errs, _, ok = validateEnquiry(in, "en")
+	errs, _, ok = validateEnquiry(in, "en", bookingPromoConfig{}, time.Now())
 	require.True(t, ok)
 	require.NotEmpty(t, errs["contact"])
 }

@@ -44,14 +44,18 @@ type enquiryRecord struct {
 	Children     int       `json:"children"`
 	Promo        string    `json:"promo,omitempty"`
 	Nights       int       `json:"nights,omitempty"`
-	TotalEur     float64   `json:"total_eur"`
-	Lang         string    `json:"lang"`
-	TotalMismatch bool     `json:"client_total_mismatch,omitempty"`
+	TotalEur            float64 `json:"total_eur"`
+	PrePromoTotalEur    float64 `json:"pre_promo_total_eur,omitempty"`
+	BookingPromoApplied bool    `json:"booking_promo_applied,omitempty"`
+	BookingPromoAmount  float64 `json:"booking_promo_amount,omitempty"`
+	Lang                string  `json:"lang"`
+	TotalMismatch       bool    `json:"client_total_mismatch,omitempty"`
 }
 
 type serverConfig struct {
 	StaticDir      string
 	EnquiryLogPath string
+	BookingPromo   bookingPromoConfig
 	SMTPHost       string
 	SMTPPort       string
 	SMTPUser       string
@@ -69,6 +73,7 @@ func loadConfig() serverConfig {
 	return serverConfig{
 		StaticDir:      envOr("STATIC_DIR", "."),
 		EnquiryLogPath: envOr("ENQUIRY_LOG_PATH", "/data/enquiries.jsonl"),
+		BookingPromo:   loadBookingPromoConfig(),
 		SMTPHost:       envOr("SMTP_HOST", "smtp-relay.brevo.com"),
 		SMTPPort:       envOr("SMTP_PORT", "2525"),
 		SMTPUser:       os.Getenv("SMTP_USER"),
@@ -157,7 +162,7 @@ func handleEnquiry(cfg serverConfig) echo.HandlerFunc {
 			}
 		}
 
-		errs, pricing, validated := validateEnquiry(in, lang)
+		errs, pricing, validated := validateEnquiry(in, lang, cfg.BookingPromo, time.Now())
 		if !validated {
 			return c.JSON(http.StatusOK, map[string]bool{"ok": true})
 		}
@@ -179,21 +184,29 @@ func handleEnquiry(cfg serverConfig) echo.HandlerFunc {
 		}
 
 		rec := enquiryRecord{
-			ReceivedAt: time.Now().UTC(),
-			IP:         c.RealIP(),
-			Name:       strings.TrimSpace(in.Name),
-			Contact:    strings.TrimSpace(in.Contact),
-			Note:       strings.TrimSpace(in.Note),
-			Optin:      in.Optin,
-			Checkin:    in.Checkin,
-			Checkout:   in.Checkout,
-			Adults:     in.Adults,
-			Children:   in.Children,
-			Promo:      strings.TrimSpace(in.Promo),
-			Nights:     nights,
-			TotalEur:   total,
-			Lang:       lang,
-			TotalMismatch: pricing != nil && pricing.ClientTotalMismatch,
+			ReceivedAt:          time.Now().UTC(),
+			IP:                  c.RealIP(),
+			Name:                strings.TrimSpace(in.Name),
+			Contact:             strings.TrimSpace(in.Contact),
+			Note:                strings.TrimSpace(in.Note),
+			Optin:               in.Optin,
+			Checkin:             in.Checkin,
+			Checkout:            in.Checkout,
+			Adults:              in.Adults,
+			Children:            in.Children,
+			Promo:               strings.TrimSpace(in.Promo),
+			Nights:              nights,
+			TotalEur:            total,
+			Lang:                lang,
+			TotalMismatch:       pricing != nil && pricing.ClientTotalMismatch,
+			BookingPromoApplied: pricing != nil && pricing.BookingPromoApplied,
+			BookingPromoAmount:  0,
+		}
+		if pricing != nil {
+			if pricing.BookingPromoApplied {
+				rec.BookingPromoAmount = pricing.BookingPromoAmount
+				rec.PrePromoTotalEur = pricing.PrePromoTotalEur
+			}
 		}
 
 		if err := appendEnquiryLog(cfg.EnquiryLogPath, rec); err != nil {
@@ -263,6 +276,10 @@ func formatEnquiryEmail(rec enquiryRecord) string {
 	fmt.Fprintf(&b, "Гости / Guests: %d adults, %d children\n", rec.Adults, rec.Children)
 	if rec.Promo != "" {
 		fmt.Fprintf(&b, "Промо / Promo: %s\n", rec.Promo)
+	}
+	if rec.BookingPromoApplied {
+		fmt.Fprintf(&b, "Промо резервация / Booking promo: −€%.2f (преди / before: €%.2f)\n",
+			rec.BookingPromoAmount, rec.PrePromoTotalEur)
 	}
 	fmt.Fprintf(&b, "Общо / Total: €%.2f\n", rec.TotalEur)
 	if rec.Note != "" {

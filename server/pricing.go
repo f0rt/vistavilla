@@ -21,12 +21,15 @@ type stayCalc struct {
 
 type pricingResult struct {
 	stayCalc
-	LongStayPercent   int
-	LongStayDiscount  float64
-	VistaActive       bool
-	VistaDiscount     float64
-	DiscountEur       float64
-	GrandTotalEur     float64
+	LongStayPercent     int
+	LongStayDiscount    float64
+	VistaActive         bool
+	VistaDiscount       float64
+	DiscountEur         float64
+	PrePromoTotalEur    float64
+	BookingPromoApplied bool
+	BookingPromoAmount  float64
+	GrandTotalEur       float64
 	ClientTotalMismatch bool
 }
 
@@ -112,16 +115,25 @@ func computeStayPricing(checkin, checkout, promoCode string, clientTotal *float6
 	}
 	grand := roundMoney(calc.SubtotalEur - disc)
 	res := &pricingResult{
-		stayCalc:          *calc,
-		LongStayPercent:   longPct,
-		LongStayDiscount:  longDisc,
-		VistaActive:       vistaActive,
-		VistaDiscount:     vistaDisc,
-		DiscountEur:       disc,
-		GrandTotalEur:     grand,
+		stayCalc:         *calc,
+		LongStayPercent:  longPct,
+		LongStayDiscount: longDisc,
+		VistaActive:      vistaActive,
+		VistaDiscount:    vistaDisc,
+		DiscountEur:      disc,
+		GrandTotalEur:    grand,
 	}
 	if clientTotal != nil && math.Abs(*clientTotal-res.GrandTotalEur) > 0.01 {
 		res.ClientTotalMismatch = true
 	}
 	return res, true
+}
+
+func quoteStayPricing(checkin, checkout, promoCode string, promoCfg bookingPromoConfig, bookingTime time.Time, clientTotal *float64) (*pricingResult, bool) {
+	res, ok := computeStayPricing(checkin, checkout, promoCode, nil)
+	if !ok {
+		return nil, false
+	}
+	res.ClientTotalMismatch = false
+	return finalizePricingWithPromo(res, promoCfg, bookingTime, checkin, clientTotal), true
 }

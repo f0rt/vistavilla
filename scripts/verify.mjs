@@ -641,7 +641,7 @@ async function setStayDates(page, checkin, checkout) {
 }
 
 async function readGrandTotal(page) {
-  return (await page.locator('.tot__grand b').innerText()).replace(/\s/g, ' ');
+  return (await page.locator('.tot__grand--final b, .tot__grand b').last().innerText()).replace(/\s/g, ' ');
 }
 
 async function pillsText(page) {
@@ -1027,6 +1027,106 @@ await setStayDates(page, '2027-02-01', '2027-03-03');
 const monthFeb = await readGrandTotal(page);
 if (!monthFeb.includes('7') || !monthFeb.includes('350')) fail(`30 Feb nights expected €7 350, got ${monthFeb}`);
 else pass('30 nights Feb: €7 350 monthly');
+
+const mockPromoActive = async (route) => {
+  await route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      active: true,
+      amount: 500,
+      until: '2027-01-31',
+      minNights: 2,
+      minLeadDays: 4,
+    }),
+  });
+};
+const mockPromoInactive = async (route) => {
+  await route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      active: false,
+      amount: 500,
+      until: '2027-01-31',
+      minNights: 2,
+      minLeadDays: 4,
+    }),
+  });
+};
+
+const promoBgPage = await browser.newPage();
+await promoBgPage.route('**/api/promo', mockPromoActive);
+await promoBgPage.goto(base, { waitUntil: 'networkidle' });
+await setStayDates(promoBgPage, '2027-01-14', '2027-01-17');
+await promoBgPage.waitForTimeout(180);
+const promoTotalsActive = await promoBgPage.evaluate(
+  () => document.getElementById('booking-totals')?.innerText || ''
+);
+if (!promoTotalsActive.includes('Промо до 31.1')) {
+  fail(`Booking promo line missing when active: ${promoTotalsActive.slice(0, 120)}`);
+} else pass('Booking promo line visible with mocked active /api/promo');
+const promoGrandActive = await readGrandTotal(promoBgPage);
+if (!promoGrandActive.includes('400')) fail(`Booking promo grand total expected €400, got ${promoGrandActive}`);
+else pass('Booking promo grand total €400 (€900 − €500)');
+await promoBgPage.setViewportSize({ width: 1440, height: 900 });
+await promoBgPage.locator('#booking-totals').screenshot({ path: join(artifactsDir, 'promo-quote-1440-bg.png') });
+pass('Screenshot promo-quote-1440-bg.png');
+await promoBgPage.close();
+
+const promoInactivePage = await browser.newPage();
+await promoInactivePage.route('**/api/promo', mockPromoInactive);
+await promoInactivePage.goto(base, { waitUntil: 'networkidle' });
+await setStayDates(promoInactivePage, '2027-01-14', '2027-01-17');
+await promoInactivePage.waitForTimeout(120);
+const promoHidden = await promoInactivePage.evaluate(
+  () => (document.getElementById('booking-totals')?.innerText || '').includes('Промо до 31.1:')
+);
+if (promoHidden) fail('Booking promo discount line visible when /api/promo inactive');
+else pass('Booking promo line hidden when /api/promo inactive');
+await promoInactivePage.close();
+
+const promoEnPage = await browser.newPage();
+await promoEnPage.route('**/api/promo', mockPromoActive);
+await promoEnPage.goto(base, { waitUntil: 'networkidle' });
+await promoEnPage.evaluate(() => {
+  localStorage.setItem('vistavilla_lang', 'en');
+  document.documentElement.lang = 'en';
+});
+await promoEnPage.reload({ waitUntil: 'networkidle' });
+await setStayDates(promoEnPage, '2027-01-14', '2027-01-17');
+await promoEnPage.waitForTimeout(180);
+const promoEnTotals = await promoEnPage.evaluate(
+  () => document.getElementById('booking-totals')?.innerText || ''
+);
+if (!promoEnTotals.includes('Promo until 31 Jan')) {
+  fail(`EN booking promo line missing: ${promoEnTotals.slice(0, 120)}`);
+} else pass('EN booking promo line visible');
+await promoEnPage.setViewportSize({ width: 390, height: 800 });
+await promoEnPage.locator('#booking-totals').screenshot({ path: join(artifactsDir, 'promo-quote-390-en.png') });
+pass('Screenshot promo-quote-390-en.png');
+await promoEnPage.close();
+
+const COORD_Q = '41.8880796,23.4252059';
+const locHtml = readFileSync(join(root, 'index.html'), 'utf8');
+if (!locHtml.includes(COORD_Q)) fail(`index.html missing villa coordinates ${COORD_Q}`);
+else pass(`index.html uses villa coordinates ${COORD_Q}`);
+const mapLinks = await page.evaluate((needle) => {
+  const iframe = document.getElementById('location-map-embed');
+  const directions = document.getElementById('location-map-directions');
+  return {
+    iframe: iframe?.src?.includes(needle) ?? false,
+    directions: directions?.href?.includes(needle) ?? false,
+  };
+}, COORD_Q);
+if (!mapLinks.iframe || !mapLinks.directions) {
+  fail(`Map embed or directions missing coordinates: ${JSON.stringify(mapLinks)}`);
+} else pass('Map iframe src and directions href contain villa coordinates');
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.evaluate(() => document.getElementById('location')?.scrollIntoView({ block: 'start' }));
+await page.waitForTimeout(200);
+await page.locator('#location').screenshot({ path: join(artifactsDir, 'location-map-1440.png') });
+pass('Screenshot location-map-1440.png');
 
 await setStayDates(page, '2027-01-10', '2027-01-13');
 await page.fill('#promo-code', 'VISTA10');
