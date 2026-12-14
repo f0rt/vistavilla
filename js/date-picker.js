@@ -146,7 +146,8 @@ export function createDateRangePicker(hooks) {
       if (n > 0) {
         const text = formatStayNightsLabel(n, lang());
         nightCountEl.textContent = text;
-        nightCountEl.hidden = false;
+        nightCountEl.classList.remove('date-picker__nights--empty');
+        nightCountEl.setAttribute('aria-hidden', 'false');
         if (nightsEl) {
           nightsEl.textContent = text;
           nightsEl.hidden = false;
@@ -154,8 +155,9 @@ export function createDateRangePicker(hooks) {
         return;
       }
     }
-    nightCountEl.hidden = true;
-    nightCountEl.textContent = '';
+    nightCountEl.textContent = '\u00a0';
+    nightCountEl.classList.add('date-picker__nights--empty');
+    nightCountEl.setAttribute('aria-hidden', 'true');
     if (nightsEl && !hooks.getCheckout()) {
       nightsEl.hidden = true;
       nightsEl.textContent = '';
@@ -166,6 +168,16 @@ export function createDateRangePicker(hooks) {
     const dt = new Date(Date.UTC(viewYear, viewMonth, 1));
     const locale = lang() === 'bg' ? 'bg-BG' : 'en-GB';
     return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(dt);
+  }
+
+  function ensureDayInScrollView(iso) {
+    const bodyEl = document.getElementById('date-picker-body');
+    const btn = grid.querySelector(`button[data-iso="${iso}"]`);
+    if (!bodyEl || !btn) return;
+    const bodyR = bodyEl.getBoundingClientRect();
+    const r = btn.getBoundingClientRect();
+    if (r.bottom > bodyR.bottom) bodyEl.scrollTop += r.bottom - bodyR.bottom + 4;
+    if (r.top < bodyR.top) bodyEl.scrollTop -= bodyR.top - r.top + 4;
   }
 
   function syncDayButtonState(btn, iso) {
@@ -218,11 +230,19 @@ export function createDateRangePicker(hooks) {
       btn.addEventListener('mouseenter', () => {
         if (phase === 'checkout' && pendingCheckin) {
           hoverIso = iso;
+          ensureDayInScrollView(iso);
           refreshDayClasses();
         }
       });
       cells.appendChild(btn);
     }
+    cells.addEventListener('mouseleave', (e) => {
+      if (e.relatedTarget && cells.contains(e.relatedTarget)) return;
+      if (phase === 'checkout' && hoverIso) {
+        hoverIso = '';
+        refreshDayClasses();
+      }
+    });
     grid.appendChild(cells);
     updateNightCount();
   }
@@ -253,9 +273,11 @@ export function createDateRangePicker(hooks) {
   }
 
   function focusablesInPicker() {
-    return [...root.querySelectorAll('button:not([disabled])')].filter(
-      (el) => el.offsetParent !== null || el === document.activeElement
-    );
+    return [...root.querySelectorAll('button')].filter((el) => {
+      if (el.disabled) return false;
+      if (el.getAttribute('tabindex') === '-1') return false;
+      return true;
+    });
   }
 
   function moveFocus(delta) {
@@ -296,20 +318,27 @@ export function createDateRangePicker(hooks) {
 
   function positionPortal() {
     if (!anchor || !root.classList.contains('date-picker--portal')) return;
+    const bodyEl = document.getElementById('date-picker-body');
+    const headEl = root.querySelector('.date-picker__head');
     const rect = anchor.getBoundingClientRect();
     const margin = 8;
+    const headerBottom =
+      document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? margin;
+    const minTop = Math.max(margin, headerBottom + 4);
     const width = Math.min(rect.width, window.innerWidth - margin * 2);
     let left = rect.left;
     if (left + width > window.innerWidth - margin) left = window.innerWidth - margin - width;
     if (left < margin) left = margin;
-    let top = rect.bottom + 4;
+    let top = Math.max(rect.bottom + 4, minTop);
     root.style.width = `${width}px`;
     root.style.left = `${left}px`;
     root.style.top = `${top}px`;
-    const pickerH = root.offsetHeight;
-    if (top + pickerH > window.innerHeight - margin) {
-      top = Math.max(margin, rect.top - 4 - pickerH);
-      root.style.top = `${top}px`;
+    const maxRootH = window.innerHeight - margin - top;
+    root.style.maxHeight = `${maxRootH}px`;
+    const headH = headEl?.offsetHeight ?? 0;
+    const pad = 24;
+    if (bodyEl) {
+      bodyEl.style.maxHeight = `${Math.max(100, maxRootH - headH - pad)}px`;
     }
   }
 
@@ -340,6 +369,7 @@ export function createDateRangePicker(hooks) {
     focusIso = pendingCheckin || ci || todayIso();
     setViewFromIso(focusIso);
     renderGrid();
+    updateNightCount();
     positionPortal();
     focusDayButton(focusIso);
   }
@@ -376,15 +406,21 @@ export function createDateRangePicker(hooks) {
     }
     if (e.key === 'Tab') {
       const items = focusablesInPicker();
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
+      if (items.length === 0 || !root.contains(document.activeElement)) return;
+      let idx = items.indexOf(document.activeElement);
+      if (idx < 0) {
         e.preventDefault();
-        last.focus({ preventScroll: true });
-      } else if (!e.shiftKey && document.activeElement === last) {
+        (e.shiftKey ? items[items.length - 1] : items[0]).focus({ preventScroll: true });
+        return;
+      }
+      if (e.shiftKey) {
+        if (idx === 0) {
+          e.preventDefault();
+          items[items.length - 1].focus({ preventScroll: true });
+        }
+      } else if (idx === items.length - 1) {
         e.preventDefault();
-        first.focus({ preventScroll: true });
+        items[0].focus({ preventScroll: true });
       }
       return;
     }

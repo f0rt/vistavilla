@@ -171,8 +171,10 @@
                   <span class="date-picker__month" id="date-picker-month-label"></span>
                   <button type="button" class="date-picker__nav" id="date-picker-next" aria-label="Next month"><i data-i="chevd" class="s date-picker__nav-icon" aria-hidden="true"></i></button>
                 </div>
-                <p class="date-picker__nights num" id="date-picker-night-count" hidden aria-live="polite"></p>
-                <div id="date-picker-grid"></div>
+                <div class="date-picker__body" id="date-picker-body">
+                  <p class="date-picker__nights num date-picker__nights--empty" id="date-picker-night-count" aria-live="polite"></p>
+                  <div id="date-picker-grid"></div>
+                </div>
               </div>
               </div>
               <p class="field__error field__error--dates" id="hero-dates-error" role="alert"></p>

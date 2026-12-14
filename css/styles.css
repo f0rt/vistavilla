@@ -631,11 +631,21 @@ body.date-picker-open .sel {
 .date-picker__nav-icon:not(.date-picker__nav-icon--prev) {
   transform: rotate(-90deg);
 }
+.date-picker__body {
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
 .date-picker__nights {
   margin: 0 0 8px;
+  min-height: 20px;
   font-size: 13px;
   font-weight: 600;
+  line-height: 20px;
   color: var(--ink);
+}
+.date-picker__nights--empty {
+  visibility: hidden;
 }
 .date-picker__weekdays {
   display: grid;
@@ -674,9 +684,20 @@ body.date-picker-open .sel {
   opacity: 0.45;
   cursor: not-allowed;
 }
-.cal-day:not(.cal-day--disabled):hover,
-.cal-day--focused {
+.cal-day:not(.cal-day--disabled):not(.cal-day--preview-end):not(.cal-day--range-start):not(
+    .cal-day--range-end
+  ):hover,
+.cal-day--focused:not(.cal-day--preview-end):not(.cal-day--range-start):not(.cal-day--range-end) {
   background: color-mix(in srgb, var(--cta-bg) 12%, transparent);
+}
+.cal-day.cal-day--preview-end:hover,
+.cal-day.cal-day--range-end:hover,
+.cal-day.cal-day--range-start:hover,
+.cal-day.cal-day--preview-end.cal-day--focused,
+.cal-day.cal-day--range-end.cal-day--focused,
+.cal-day.cal-day--range-start.cal-day--focused {
+  background: #0b4d3e;
+  color: #fff;
 }
 .cal-day--in-range,
 .cal-day--preview-in-range {
