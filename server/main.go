@@ -69,7 +69,7 @@ func main() {
 
 	e.GET("/*", func(c echo.Context) error {
 		if strings.HasPrefix(c.Request().URL.Path, "/api/") {
-			return echo.NotFoundHandler(c)
+			return serveNotFound(c)
 		}
 		return staticFile(staticRoot, c)
 	})
@@ -88,12 +88,12 @@ func staticFile(root string, c echo.Context) error {
 	}
 	clean := filepath.Clean(urlPath)
 	if strings.Contains(clean, "..") {
-		return echo.NotFoundHandler(c)
+		return serveNotFound(c)
 	}
 	full := filepath.Join(root, filepath.FromSlash(strings.TrimPrefix(clean, "/")))
 	info, err := os.Stat(full)
 	if err != nil || info.IsDir() {
-		return echo.NotFoundHandler(c)
+		return serveNotFound(c)
 	}
 
 	ext := strings.ToLower(filepath.Ext(full))

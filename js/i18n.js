@@ -433,8 +433,12 @@ export const TRANSLATIONS = {
     errNameRequired: 'Моля, въведете вашето име.',
     errContactRequired: 'Моля, въведете телефон или имейл.',
     errContactInvalid: 'Моля, въведете валиден телефонен номер или имейл адрес.',
-    errSubmitFailed: 'Възникна проблем при изпращането. Моля, опитайте отново.',
-    errNetwork: 'Проблем с мрежата. Проверете връзката и опитайте отново.',
+    errSubmitFailed:
+      'Получихме много заявки за кратко време. Изчакайте малко и опитайте отново, или натиснете «Покажи телефона», за да се обадите директно на Миряна.',
+    errServerFailed:
+      'Сървърът не успя да приеме запитването. Опитайте отново след минута, или натиснете «Покажи телефона», за да се обадите на Миряна.',
+    errNetwork:
+      'Няма връзка със сървъра. Проверете интернета и опитайте отново, или натиснете «Покажи телефона», за да се обадите на Миряна.',
     errRetryBtn: 'Опитайте отново',
 
     // Confirmation
@@ -763,8 +767,12 @@ export const TRANSLATIONS = {
     errNameRequired: 'Please enter your name.',
     errContactRequired: 'Please enter a phone number or email.',
     errContactInvalid: 'Please enter a valid phone number or email address.',
-    errSubmitFailed: 'Something went wrong while sending your request. Please try again.',
-    errNetwork: 'Network problem. Check your connection and try again.',
+    errSubmitFailed:
+      'We received too many requests in a short time. Please wait a moment and try again, or tap “Show phone” to call Miryana directly.',
+    errServerFailed:
+      'The server could not accept your enquiry. Try again in a minute, or tap “Show phone” to call Miryana.',
+    errNetwork:
+      'Could not reach the server. Check your internet and try again, or tap “Show phone” to call Miryana.',
     errRetryBtn: 'Try again',
 
     // Confirmation

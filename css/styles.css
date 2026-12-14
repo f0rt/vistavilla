@@ -198,8 +198,13 @@ svg.i.l {
   text-transform: uppercase;
 }
 .brand__name,
-.brand__loc,
 .rate-card b {
+  white-space: nowrap;
+}
+.brand__loc {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
   white-space: nowrap;
 }
 
@@ -632,6 +637,20 @@ svg.i.l {
     padding: 6px 8px;
   }
 }
+@media (max-width: 380px) {
+  .date-cell__display {
+    font-size: 13px;
+  }
+  .date-cell__trigger {
+    gap: 6px;
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 400px) {
+  .site-header .lang-switch__btn[aria-pressed='true'] {
+    display: none;
+  }
+}
 
 .stps {
   border-top: 1px solid var(--line);
@@ -834,7 +853,7 @@ svg.i.l {
 .tiles {
   display: grid;
   gap: 12px;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .tile {
   background: var(--card);
@@ -1175,6 +1194,18 @@ svg.i.l {
 .field__error.is-visible {
   display: flex;
 }
+[data-theme='light'] .field__error,
+[data-theme='light'] .form-global-error,
+[data-theme='light'] #promo-error,
+[data-theme='light'] #hero-dates-error {
+  color: #c62828;
+}
+.field__input::placeholder,
+.field__textarea::placeholder,
+.promo-row input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
 .enquiry-form__dates {
   display: grid;
   grid-template-columns: 1fr;
@@ -1215,7 +1246,8 @@ svg.i.l {
   text-decoration: underline;
   color: var(--accent-label);
   font-weight: 600;
-  padding: 0;
+  padding-block: 9px;
+  margin-block: -9px;
 }
 .form-global-error {
   display: none;
@@ -1464,8 +1496,14 @@ svg.i.l {
   line-height: 1;
 }
 .icon-btn__glyph {
-  display: block;
-  transform: translateY(-0.5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+.icon-btn__glyph .i {
+  width: 18px;
+  height: 18px;
 }
 .phone-cta__icon {
   display: grid;
@@ -1539,7 +1577,7 @@ svg.i.l {
   border: 0;
 }
 
-/* Desktop */
+/* Tablet / small desktop */
 @media (min-width: 768px) {
   body {
     padding-bottom: 0;
@@ -1550,59 +1588,18 @@ svg.i.l {
   .brand__loc {
     font-size: 10.5px;
   }
-  .themebtn__label {
-    display: inline;
-  }
-  .desktop-nav {
-    display: flex;
-  }
-  .call-link {
-    display: inline-flex;
-  }
-  .menu-btn,
-  .mobile-nav {
-    display: none !important;
-  }
   .mobile-bar {
     display: none;
   }
   .hero-layout {
     padding: 24px 0 0;
   }
-  .hero-layout__grid {
-    display: grid;
-    grid-template-columns: 1fr 420px;
-    grid-template-rows: auto auto;
-    gap: 32px;
-    align-items: start;
-  }
   .hero {
-    grid-column: 1;
-    grid-row: 1;
-  }
-  .booking-card {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    position: sticky;
-    top: calc(var(--header-h) + 16px);
-  }
-  .hero-layout__amenities {
-    grid-column: 1;
-    grid-row: 2;
-    margin-top: 0;
-  }
-  .hero {
-    min-height: 520px;
+    min-height: 420px;
     border-radius: 26px;
   }
-  .hero__title {
-    font-size: 40px;
-  }
-  .booking-card__rate b {
-    font-size: 40px;
-  }
   .tiles {
-    grid-template-columns: repeat(6, 1fr);
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .mosaic {
     grid-template-columns: repeat(4, 1fr);
@@ -1622,6 +1619,58 @@ svg.i.l {
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
+  }
+}
+
+@media (min-width: 1280px) {
+  .tiles {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+
+/* Desktop two-column layout */
+@media (min-width: 1100px) {
+  .themebtn__label {
+    display: inline;
+  }
+  .desktop-nav {
+    display: flex;
+  }
+  .call-link {
+    display: inline-flex;
+  }
+  .menu-btn,
+  .mobile-nav {
+    display: none !important;
+  }
+  .hero-layout__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 420px;
+    grid-template-rows: auto auto;
+    gap: 32px;
+    align-items: start;
+  }
+  .hero {
+    grid-column: 1;
+    grid-row: 1;
+    min-height: 520px;
+  }
+  .booking-card {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    position: sticky;
+    top: calc(var(--header-h) + 16px);
+  }
+  .hero-layout__amenities {
+    grid-column: 1;
+    grid-row: 2;
+    margin-top: 0;
+  }
+  .hero__title {
+    font-size: 40px;
+  }
+  .booking-card__rate b {
+    font-size: 40px;
   }
 }
 

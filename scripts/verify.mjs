@@ -73,7 +73,8 @@ const ci = new Date(today.getTime() + 86400000 * 20);
 const co = new Date(today.getTime() + 86400000 * 23);
 
 const browser = await chromium.launch();
-const widths = [1440, 390, 360, 320];
+const overflowWidths = [320, 360, 390, 768, 820, 900, 1024, 1080, 1440];
+const widths = overflowWidths;
 
 const ALIGN_EVAL = () => {
   const T = 0.5;
@@ -162,6 +163,7 @@ async function assertUiIconAlignment(page, w, theme) {
     window.scrollTo(0, 0);
   });
   let issues = await page.evaluate(ALIGN_EVAL);
+  await setStayDates(page, '2027-01-10', '2027-01-13');
   await page.click('#inline-booking-cta');
   await page.waitForSelector('#enquiry-backdrop:not([hidden])');
   issues = issues.concat(await page.evaluate(() => {
@@ -215,8 +217,7 @@ async function assertUiIconAlignment(page, w, theme) {
       if (Math.abs(r.width - r.height) > 0.5 || Math.abs(r.width - 44) > 0.5) {
         out.push(`privacy-close: not square 44 (${r.width.toFixed(1)}×${r.height.toFixed(1)})`);
       }
-      const text = btn.textContent?.trim();
-      if (text !== '×') out.push(`privacy-close: expected × got ${text}`);
+      if (!btn.querySelector('svg use[href="#i-close"]')) out.push('privacy-close: missing close svg');
       return out;
     })
   );
@@ -264,6 +265,132 @@ async function assertHeaderNoClip(page, w) {
   });
   if (!ok.ok) fail(`Header clip/overflow at ${w}px: ${JSON.stringify(ok)}`);
   else pass(`Header fits at ${w}px (menu right ${ok.right?.toFixed?.(1) ?? 'n/a'})`);
+}
+
+async function assertBrandLangNoOverlap(page, w) {
+  await page.setViewportSize({ width: w, height: 800 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const ok = await page.evaluate(() => {
+    const loc = document.querySelector('.brand__loc');
+    const lang = document.querySelector('.site-header .lang-switch');
+    if (!loc || !lang) return { ok: false, why: 'missing nodes' };
+    const lr = loc.getBoundingClientRect();
+    const gr = lang.getBoundingClientRect();
+    const overlap = !(lr.right <= gr.left + 1 || gr.right <= lr.left + 1);
+    return { ok: !overlap, overlap, locRight: lr.right, langLeft: gr.left };
+  });
+  if (!ok.ok) fail(`Brand overlaps lang switch at ${w}px: ${JSON.stringify(ok)}`);
+  else pass(`Brand clears lang switch at ${w}px`);
+}
+
+function luminance(rgb) {
+  const [r, g, b] = rgb.map((v) => {
+    const c = v / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastRatio(fg, bg) {
+  const l1 = luminance(fg);
+  const l2 = luminance(bg);
+  const lighter = Math.max(l1, l2);
+  const darker = Math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+async function assertLightErrorContrast(page) {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.evaluate(() => {
+    document.documentElement.setAttribute('data-theme', 'light');
+    localStorage.setItem('vistavilla_theme', 'light');
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.fill('#promo-code', 'NOTAREAL');
+  await page.click('#promo-apply-btn');
+  await page.waitForTimeout(120);
+  const ratio = await page.evaluate(() => {
+    const err = document.getElementById('promo-error');
+    if (!err?.classList.contains('is-visible')) return 0;
+    const fg = getComputedStyle(err).color;
+    const m = fg.match(/[\d.]+/g)?.map(Number) || [];
+    return m.length >= 3 ? { r: m[0], g: m[1], b: m[2] } : null;
+  });
+  if (!ratio) {
+    fail('Light theme promo error not visible for contrast check');
+    return;
+  }
+  const white = [255, 255, 255];
+  const c = contrastRatio([ratio.r, ratio.g, ratio.b], white);
+  if (c < 4.5) fail(`Light error contrast ${c.toFixed(2)}:1 (need ≥4.5:1)`);
+  else pass(`Light-theme error contrast ${c.toFixed(2)}:1`);
+}
+
+async function assertCtaWithoutDates(page) {
+  const fresh = await browser.newPage();
+  await fresh.setViewportSize({ width: 1440, height: 900 });
+  await fresh.goto(base, { waitUntil: 'networkidle' });
+  await fresh.evaluate(() => {
+    document.getElementById('hero-checkin').value = '';
+    document.getElementById('hero-checkout').value = '';
+  });
+  await fresh.click('#inline-booking-cta');
+  await fresh.waitForTimeout(150);
+  const state = await fresh.evaluate(() => ({
+    modalOpen: !document.getElementById('enquiry-backdrop').hidden,
+    active: document.activeElement?.getAttribute('data-date-trigger'),
+    err: document.getElementById('hero-dates-error')?.classList.contains('is-visible'),
+  }));
+  await fresh.close();
+  if (state.modalOpen) fail('CTA without dates opened enquiry modal');
+  else pass('CTA without dates keeps modal closed');
+  if (state.active !== 'hero-checkin') fail(`CTA without dates focus: ${state.active}`);
+  else pass('CTA without dates focuses hero check-in trigger');
+  if (!state.err) fail('CTA without dates missing hero date error');
+  else pass('CTA without dates shows hero date error');
+}
+
+async function assertEnquiryFocusTrap(page) {
+  await setStayDates(page, '2027-02-10', '2027-02-13');
+  await page.click('#inline-booking-cta');
+  await page.waitForSelector('#enquiry-backdrop:not([hidden])');
+  const dialog = page.locator('#enquiry-dialog');
+  for (let i = 0; i < 24; i += 1) {
+    await page.keyboard.press('Tab');
+    const inside = await page.evaluate(() =>
+      document.getElementById('enquiry-dialog')?.contains(document.activeElement)
+    );
+    if (!inside) {
+      fail(`Focus escaped enquiry modal after Tab cycle (step ${i})`);
+      await page.keyboard.press('Escape');
+      return;
+    }
+  }
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => document.getElementById('enquiry-backdrop')?.hidden === true);
+  pass('Enquiry modal focus trap holds Tab cycle');
+}
+
+async function assertMosaicWebpLazy(page) {
+  const ok = await page.evaluate(() => {
+    const imgs = [...document.querySelectorAll('.mosaic__tile img')];
+    if (imgs.length !== 4) return { ok: false, why: `expected 4 imgs, got ${imgs.length}` };
+    for (const img of imgs) {
+      if (!img.src.includes('.webp')) return { ok: false, why: img.src };
+      if (img.getAttribute('loading') !== 'lazy') return { ok: false, why: `loading=${img.getAttribute('loading')}` };
+    }
+    return { ok: true };
+  });
+  if (!ok.ok) fail(`Mosaic images: ${ok.why}`);
+  else pass('Mosaic tiles use WebP thumbs with loading=lazy');
+}
+
+async function assertTelLinkAfterReveal(page) {
+  await page.evaluate(() => document.getElementById('contact')?.scrollIntoView({ block: 'nearest' }));
+  await page.locator('.host-card [data-phone-cta]').click();
+  const hasTel = await page.evaluate(() => Boolean(document.querySelector('.host-card a[href^="tel:"]')));
+  if (!hasTel) fail('Phone reveal did not create tel: link');
+  else pass('Phone reveal replaces CTA with tel: link');
 }
 
 async function assertNoOverflow(page, w, theme) {
@@ -514,6 +641,7 @@ else pass(`Amenities under hero in left column (gap ${layoutOk.gap.toFixed(0)}px
 if (layoutOk.hasEnquiryWrap) fail('Visible .enquiry-wrap should not exist on page');
 else pass('No inline enquiry form on page');
 
+await setStayDates(page, '2027-01-10', '2027-01-13');
 await page.click('#inline-booking-cta');
 await page.waitForSelector('#enquiry-backdrop:not([hidden])');
 const modalChecks = await page.evaluate(() => {
@@ -793,9 +921,8 @@ const honeypot = await page.evaluate(async (origin) => {
 if (honeypot !== 200) fail(`Honeypot expected silent 200, got ${honeypot}`);
 else pass('Honeypot submission rejected silently (200 to client)');
 
-await page.evaluate(() => document.getElementById('contact')?.scrollIntoView({ block: 'nearest' }));
-await page.locator('.host-card [data-phone-cta]').click();
-const revealed = await page.locator('.host-card [data-phone-cta] .phone-cta__text').innerText();
+await assertTelLinkAfterReveal(page);
+const revealed = await page.locator('.host-card a[href^="tel:"] .phone-cta__text').innerText();
 if (!/896/.test(revealed)) fail(`Phone reveal failed: ${revealed}`);
 else pass('Phone reveal shows number after tap');
 
@@ -981,7 +1108,36 @@ for (const w of [390, 360]) {
   const hp = await browser.newPage();
   await hp.goto(base, { waitUntil: 'networkidle' });
   await assertHeaderNoClip(hp, w);
+  await assertBrandLangNoOverlap(hp, w);
   await hp.close();
+}
+
+await assertLightErrorContrast(page);
+await assertCtaWithoutDates(page);
+await assertEnquiryFocusTrap(page);
+await assertMosaicWebpLazy(page);
+
+const nf = await fetch(`${base}/nonexistent-verify-path-qa`);
+const nfType = nf.headers.get('content-type') || '';
+if (nf.status !== 404 || !nfType.includes('text/html')) {
+  fail(`GET /nonexistent expected 404 text/html, got ${nf.status} ${nfType}`);
+} else pass('GET /nonexistent returns 404 text/html');
+
+const lightShots = [1440, 1024, 768, 390, 360];
+for (const w of lightShots) {
+  const sp = await browser.newPage();
+  await sp.setViewportSize({ width: w, height: w >= 768 ? 900 : 800 });
+  await sp.goto(base, { waitUntil: 'networkidle' });
+  await sp.evaluate(() => {
+    document.documentElement.setAttribute('data-theme', 'light');
+    localStorage.setItem('vistavilla_theme', 'light');
+  });
+  await sp.reload({ waitUntil: 'networkidle' });
+  await sp.evaluate(() => window.scrollTo(0, 0));
+  const shotPath = join(artifactsDir, `vista-${w}-light.png`);
+  await sp.screenshot({ path: shotPath, fullPage: true });
+  pass(`Screenshot ${shotPath}`);
+  await sp.close();
 }
 
 for (const w of [1440, 390]) {
@@ -995,10 +1151,11 @@ for (const w of [1440, 390]) {
 
 const featuredPaths = [
   'img/living-room-fireplace-enhanced.jpg',
-  'img/balcony-enhanced.jpg',
-  'img/bedroom-2-enhanced.jpg',
-  'img/kitchen-enhanced.jpg',
-  'img/pirin-winter-morning-enhanced.jpg',
+  'img/living-room-fireplace.webp',
+  'img/thumbs/balcony.webp',
+  'img/thumbs/bedroom-2.webp',
+  'img/thumbs/kitchen.webp',
+  'img/thumbs/pirin-winter-morning.webp',
 ];
 for (const p of featuredPaths) {
   try {

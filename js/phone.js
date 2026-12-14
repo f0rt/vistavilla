@@ -24,15 +24,24 @@ export function initPhoneCTAs() {
     btn.dataset.phoneBound = '1';
     btn.addEventListener('click', (e) => {
       if (btn.classList.contains('is-revealed')) {
-        window.location.href = hostTelHref();
         return;
       }
       e.preventDefault();
+      const num = formatHostPhoneDisplay();
       btn.classList.add('is-revealed');
       const label = btn.querySelector('.phone-cta__text');
-      if (label) label.textContent = formatHostPhoneDisplay();
-      btn.setAttribute('aria-label', formatHostPhoneDisplay());
-      if (live) live.textContent = formatHostPhoneDisplay();
+      if (label) label.textContent = num;
+      btn.setAttribute('aria-label', num);
+      if (live) live.textContent = num;
+      const link = document.createElement('a');
+      link.className = btn.className;
+      link.href = hostTelHref();
+      link.setAttribute('data-phone-cta', '');
+      link.dataset.phoneBound = '1';
+      link.innerHTML = btn.innerHTML;
+      link.setAttribute('aria-label', num);
+      btn.replaceWith(link);
+      link.focus();
     });
   });
 }
