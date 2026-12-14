@@ -1,6 +1,6 @@
 # Deployment Notes — Vista Villa
 
-This site is a zero-build static site (`index.html`, `css/`, `js/`, `img/`) designed to be hosted directly from GitHub Pages (or any static host).
+Production runs the Go container in [`DEPLOY.md`](DEPLOY.md) (static assets + `POST /api/enquiry`). GitHub Pages can still mirror static files for previews, but the enquiry API requires the server.
 
 ## 1. Pre-Launch Owner Checklist (`js/config.js`)
 
@@ -11,7 +11,7 @@ Before switching the live domain, confirm and update any remaining owner details
 - **`host.email`** — Optionally add a direct email address to display in the footer.
 - **`operator.bg` / `operator.en`** — Fill in legal operator/company name, registered address, and ID/VAT for the footer.
 - **`property.areaSqm`** — Confirm `100` m² vs `90` m².
-- **`forms.enquiryEndpoint` / `forms.newsletterEndpoint`** — Confirm Formspree endpoints (`https://formspree.io/f/xwkgannp`) and optionally split newsletter signups into a dedicated endpoint.
+- **Server env vars** — See [`DEPLOY.md`](DEPLOY.md) for `ENQUIRY_LOG_PATH`, SMTP, and Telegram settings on the enquiry API.
 - **`reviews`** — Add verified guest reviews (with permission) to enable the Reviews section; leave `[]` to keep it hidden.
 
 ## 2. Deploy to GitHub Pages (`f0rt/vistavilla`)
@@ -46,6 +46,6 @@ When ready to replace the live site:
 - [ ] Load `https://vistavilla.estate/` over HTTPS and confirm zero console errors (ES modules load cleanly).
 - [ ] Test language toggle (`BG | EN`) and confirm default loads in Bulgarian (`lang="bg"`).
 - [ ] Test pricing calculation before `2027-02-01` (`€300/night`), on/after `2027-02-01` (`€350/night`), and spanning across the `2027-01-31` → `2027-02-01` boundary.
-- [ ] Submit a test enquiry through the desktop form and mobile bottom sheet; verify delivery in Formspree.
+- [ ] Submit a test enquiry; confirm a new line in `enquiries.jsonl` and optional email/Telegram delivery.
 - [ ] Check gallery lightbox (keyboard navigation + touch swipe) and lazy-loaded WebP images.
 - [ ] Confirm `https://vistavilla.estate/robots.txt`, `https://vistavilla.estate/sitemap.xml`, and `img/og-cover.jpg` social preview metadata are reachable.

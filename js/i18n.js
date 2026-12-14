@@ -189,6 +189,9 @@ export const TRANSLATIONS = {
     rateMonthLabel: 'Месец · 30 нощи (−30%)',
     rateMonthFuture: 'от 01.02: €7\u00A0350 · €210/нощ до 31.01',
     hostSectionTitle: 'Домакин',
+    houseRulesTitle: 'Правила',
+    datePickPlaceholder: 'Изберете',
+    phoneShowBtn: 'Покажи телефона',
     hostCardSub: 'Отговаря лично · BG, EN',
     hostRuleNoPets: 'Без любимци',
     hostRuleNoSmoke: 'Без пушене',
@@ -413,7 +416,7 @@ export const TRANSLATIONS = {
     formNameLabel: 'Име',
     formNamePlaceholder: 'Вашето име',
     formContactLabel: 'Телефон или имейл',
-    formContactPlaceholder: 'напр. 0896 840 077 или name@example.com',
+    formContactPlaceholder: 'напр. телефон или name@example.com',
     formContactHint: 'Достатъчен е един начин за връзка — телефон или имейл.',
     formMessageLabel: 'Съобщение (по желание)',
     formMessagePlaceholder: 'Напр. възраст на децата, желан час на пристигане или други въпроси...',
@@ -430,10 +433,13 @@ export const TRANSLATIONS = {
     errNameRequired: 'Моля, въведете вашето име.',
     errContactRequired: 'Моля, въведете телефон или имейл.',
     errContactInvalid: 'Моля, въведете валиден телефонен номер или имейл адрес.',
-    errSubmitFailed: `Възникна проблем при изпращането. Моля, опитайте отново или се обадете на ${SITE_CONFIG.host.phoneDisplay}.`,
+    errSubmitFailed: 'Възникна проблем при изпращането. Моля, опитайте отново.',
+    errNetwork: 'Проблем с мрежата. Проверете връзката и опитайте отново.',
+    errRetryBtn: 'Опитайте отново',
 
     // Confirmation
     confirmHeading: 'Получихме запитването ви',
+    confirmSuccessLead: 'Запитването е изпратено. Миряна ще ви отговори до 2 часа.',
     confirmBody: (range, nightsText, totalStr) =>
       `Запитването ви за ${range} (${nightsText}, ориентировъчно ${totalStr}) беше изпратено успешно. Ще потвърдим наличността и ще ви отговорим ${SITE_CONFIG.host.replyTimeBg}.`,
     confirmFallback: 'При спешен въпрос можете да се обадите директно:',
@@ -456,7 +462,7 @@ export const TRANSLATIONS = {
     privacyTitle: 'Поверителност и лични данни',
     privacyBody: [
       'Данните, които въвеждате във формата за запитване (име, телефон или имейл, дати и брой гости), се използват единствено за отговор на вашето запитване за престой във Vista Villa.',
-      'Формата се обработва чрез услугата Formspree за доставка на съобщението до домакина. Не споделяме вашите контакти с трети страни с рекламна цел.',
+      'Запитванията се записват сигурно на сървъра на сайта и се доставят директно до домакина по имейл или известие. Не споделяме вашите контакти с трети страни с рекламна цел.',
       'Абонаментът за съобщения за промоции и специални оферти е изцяло доброволен (неотметнат по подразбиране) и можете да се отпишете по всяко време с един клик.',
       'Забележка: Този текст е информационен шаблон и подлежи на финално потвърждение от юрист преди окончателното публикуване.',
     ],
@@ -513,6 +519,9 @@ export const TRANSLATIONS = {
     rateMonthLabel: 'Month · 30 nights (−30%)',
     rateMonthFuture: 'from Feb 1: €7,350 · €210/night until Jan 31',
     hostSectionTitle: 'Host',
+    houseRulesTitle: 'House rules',
+    datePickPlaceholder: 'Select',
+    phoneShowBtn: 'Show phone',
     hostCardSub: 'Personal replies · BG, EN',
     hostRuleNoPets: 'No pets',
     hostRuleNoSmoke: 'No smoking',
@@ -754,10 +763,13 @@ export const TRANSLATIONS = {
     errNameRequired: 'Please enter your name.',
     errContactRequired: 'Please enter a phone number or email.',
     errContactInvalid: 'Please enter a valid phone number or email address.',
-    errSubmitFailed: `Something went wrong while sending your request. Please try again or call ${SITE_CONFIG.host.phoneDisplay}.`,
+    errSubmitFailed: 'Something went wrong while sending your request. Please try again.',
+    errNetwork: 'Network problem. Check your connection and try again.',
+    errRetryBtn: 'Try again',
 
     // Confirmation
     confirmHeading: 'We received your request',
+    confirmSuccessLead: 'Your enquiry has been sent. Miryana will reply within 2 hours.',
     confirmBody: (range, nightsText, totalStr) =>
       `Your enquiry for ${range} (${nightsText}, estimated ${totalStr}) has been sent. We will confirm availability and reply ${SITE_CONFIG.host.replyTimeEn}.`,
     confirmFallback: 'Need a quick answer? Call directly:',
@@ -780,7 +792,7 @@ export const TRANSLATIONS = {
     privacyTitle: 'Privacy & personal data',
     privacyBody: [
       'Details submitted through the enquiry form (name, phone or email, requested dates and guests) are used solely to reply to your stay request at Vista Villa.',
-      'Form submissions are delivered via Formspree directly to the host. We never sell or share your contact details with third parties for advertising.',
+      'Enquiries are recorded securely on this site\'s server and delivered directly to the host by email or notification. We never sell or share your contact details with third parties for advertising.',
       'The promotions and special-offers email sign-up is strictly optional (unticked by default), with a one-click unsubscribe link in every message.',
       'Note: This notice is an informational draft pending final review by a Bulgarian lawyer.',
     ],

@@ -11,17 +11,16 @@ Static one-page direct-booking website for **Vista Villa** (Katarino, Razlog, ne
 - **Bilingual (`BG | EN`)** — Defaults to `<html lang="bg">` with instant client-side switching to English.
 - **Optimized real villa photography** — All 15 gallery photos, hero exterior, and host portrait converted to resized WebP (`img/` and `img/thumbs/`), lazy-loaded below the fold with descriptive `alt` text and room captions in a keyboard- and touch-accessible lightbox.
 
-## Local Preview
+## Local preview
 
-Because the scripts use ES modules (`type="module"`), serve the directory over a local static server:
+Run the Go server (static files + enquiry API):
 
 ```bash
-npx serve .
-# or
-python -m http.server 8080
+cd server && go run . 
+# env: STATIC_DIR=.. PORT=8080 ENQUIRY_LOG_PATH=/tmp/enquiries.jsonl
 ```
 
-Then open `http://localhost:8080`.
+Or use Docker — see [`DEPLOY.md`](DEPLOY.md).
 
 ## Owner Configuration (`js/config.js`)
 
@@ -31,9 +30,9 @@ All owner-pending details are centralized in [`js/config.js`](js/config.js):
 - `host.languagesBg` / `host.languagesEn` — Host languages.
 - `operator.bg` / `operator.en` — Legal company/operator name, registered address, and ID/VAT for the footer.
 - `property.areaSqm` — Confirm `100` vs `90` m².
-- `forms.enquiryEndpoint` / `forms.newsletterEndpoint` — Formspree endpoints.
+- Enquiry delivery — configure via server env vars in [`DEPLOY.md`](DEPLOY.md).
 - `reviews` — Add real verified guest reviews (with guest permission) to automatically enable the Reviews section; leave `[]` to keep it hidden.
 
 ## Deployment
 
-Zero build step required. Push `main` and enable **GitHub Pages** from the repository root (`/`), or point a `CNAME` to `vistavilla.estate` when ready to replace the live site.
+Production: `docker compose up --build` on the host (port **8090**). See [`DEPLOY.md`](DEPLOY.md).

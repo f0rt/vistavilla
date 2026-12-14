@@ -3,3 +3,6 @@ Thumbs.db
 node_modules/
 *.log
 .env
+data/
+server/vistavilla-verify-bin
+server/vistavilla-test-bin
