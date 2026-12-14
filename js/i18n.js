@@ -66,8 +66,8 @@ export const GALLERY_PHOTOS = [
   },
   {
     id: 'hero',
-    full: 'img/hero.webp',
-    thumb: 'img/thumbs/hero.webp',
+    full: 'img/villa-autumn.webp',
+    thumb: 'img/thumbs/villa-autumn.webp',
     roomBg: 'Екстериор',
     roomEn: 'Exterior',
     captionBg: 'Дървената фасада на Vista Villa, к-с Катарино',

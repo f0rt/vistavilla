@@ -63,6 +63,7 @@ await waitForHealthz();
 pass('Go server ready (healthz)');
 assertNoFormspreeInRepo();
 assertNoPhoneInStaticAssets();
+assertHeroWebpRemoved();
 
 const pad = (n) => String(n).padStart(2, '0');
 const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -73,7 +74,7 @@ const ci = new Date(today.getTime() + 86400000 * 20);
 const co = new Date(today.getTime() + 86400000 * 23);
 
 const browser = await chromium.launch();
-const overflowWidths = [320, 360, 390, 768, 820, 900, 1024, 1080, 1440];
+const overflowWidths = [320, 360, 390, 768, 820, 900, 1024, 1080, 1099, 1440];
 const widths = overflowWidths;
 
 const ALIGN_EVAL = () => {
@@ -281,6 +282,109 @@ async function assertBrandLangNoOverlap(page, w) {
   });
   if (!ok.ok) fail(`Brand overlaps lang switch at ${w}px: ${JSON.stringify(ok)}`);
   else pass(`Brand clears lang switch at ${w}px`);
+}
+
+function assertHeroWebpRemoved() {
+  const heroPath = join(root, 'img/hero.webp');
+  if (existsSync(heroPath)) fail('img/hero.webp should be deleted');
+  else pass('img/hero.webp absent on disk');
+  const hits = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir, { withFileTypes: true })) {
+      if (name.name === 'node_modules' || name.name === '.git') continue;
+      const p = join(dir, name.name);
+      if (name.isDirectory()) walk(p);
+      else if (/\.(html|js|css|md|mjs|json|go)$/i.test(p) && !p.endsWith(`${join('scripts', 'verify.mjs')}`)) {
+        const text = readFileSync(p, 'utf8');
+        if (text.includes('img/hero.webp')) hits.push(p.replace(root + '/', ''));
+      }
+    }
+  };
+  walk(root);
+  if (hits.length) fail(`img/hero.webp still referenced in: ${hits.join(', ')}`);
+  else pass('img/hero.webp unreferenced in repo');
+}
+
+async function assertMobileBarAtWidth(page, w, expectBar) {
+  await page.setViewportSize({ width: w, height: w >= 768 ? 900 : 800 });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const state = await page.evaluate(() => {
+    const bar = document.getElementById('mobile-bar');
+    if (!bar) return { ok: false, why: 'missing bar' };
+    const cs = getComputedStyle(bar);
+    const displayed = cs.display !== 'none';
+    const off = bar.classList.contains('off');
+    const shown = displayed && !off && cs.visibility !== 'hidden' && cs.opacity !== '0';
+    return { displayed, off, shown };
+  });
+  const wantShow = expectBar === 'show';
+  if (wantShow ? !state.shown : state.shown) {
+    fail(`Mobile bar at ${w}px expected ${expectBar}, got ${JSON.stringify(state)}`);
+  } else pass(`Mobile bar ${expectBar} at ${w}px`);
+}
+
+async function assertHeaderLangCompactA11y(page, w) {
+  await page.setViewportSize({ width: w, height: 800 });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const checks = await page.evaluate(() => {
+    const btn = [...document.querySelectorAll('.site-header .lang-switch__btn')].find(
+      (b) => getComputedStyle(b).display !== 'none'
+    );
+    if (!btn) return { ok: false, why: 'no visible header lang button' };
+    const rect = btn.getBoundingClientRect();
+    return {
+      ok: true,
+      ariaLabel: btn.getAttribute('aria-label') || '',
+      ariaPressed: btn.getAttribute('aria-pressed'),
+      width: rect.width,
+    };
+  });
+  if (!checks.ok) fail(`Header lang a11y at ${w}px: ${checks.why}`);
+  else if (!checks.ariaLabel) fail(`Header lang missing aria-label at ${w}px`);
+  else if (checks.ariaPressed !== null) fail(`Header lang has aria-pressed at ${w}px: ${checks.ariaPressed}`);
+  else if (checks.width < 44) fail(`Header lang width ${checks.width}px at ${w}px`);
+  else pass(`Header lang a11y OK at ${w}px (${checks.ariaLabel})`);
+}
+
+async function assertEnDateChevronGap(page) {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.click('[data-lang-btn="en"]');
+  await setStayDates(page, '2027-01-10', '2027-01-13');
+  await page.waitForTimeout(80);
+  const gap = await page.evaluate(() => {
+    const display = document.getElementById('hero-checkin-display');
+    const chev = document.querySelector('[data-date-trigger="hero-checkin"] .date-cell__chev');
+    if (!display || !chev) return -1;
+    const dr = display.getBoundingClientRect();
+    const cr = chev.getBoundingClientRect();
+    return cr.left - dr.right;
+  });
+  if (gap < 4) fail(`EN date/chevron gap at 360px: ${gap.toFixed(2)}px (need ≥4px)`);
+  else pass(`EN date/chevron gap at 360px: ${gap.toFixed(1)}px`);
+}
+
+async function assertHeaderPhoneVisible(page, w) {
+  await page.setViewportSize({ width: w, height: 900 });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const ok = await page.evaluate(() => {
+    const phone = document.querySelector('.site-header .header-actions > .phone-cta.call-link');
+    if (!phone) return { ok: false, why: 'missing' };
+    const cs = getComputedStyle(phone);
+    const rect = phone.getBoundingClientRect();
+    return {
+      ok: cs.display !== 'none' && rect.width > 0 && rect.height >= 44,
+      display: cs.display,
+      w: rect.width,
+      h: rect.height,
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+    };
+  });
+  if (!ok.ok || ok.overflow) fail(`Header phone at ${w}px: ${JSON.stringify(ok)}`);
+  else pass(`Header phone visible at ${w}px`);
 }
 
 function luminance(rgb) {
@@ -580,6 +684,13 @@ async function runViewport(page, w, theme, shotPath, fullPage = true) {
     const barHidden = await page.locator('#mobile-bar').evaluate((el) => el.classList.contains('off'));
     if (!barHidden) fail(`Sticky bar must be hidden at scroll y=0 for ${shotPath}`);
     else pass(`Sticky bar hidden at y=0 before ${shotPath}`);
+  } else if (w < 1100) {
+    const barShown = await page.locator('#mobile-bar').evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return cs.display !== 'none' && !el.classList.contains('off');
+    });
+    if (!barShown) fail(`Sticky bar must be visible at scroll y=0 for ${w}px`);
+    else pass(`Sticky bar visible at y=0 before ${shotPath}`);
   }
   await page.screenshot({ path: shotPath, fullPage });
   pass(`Screenshot ${shotPath}`);
@@ -1119,11 +1230,40 @@ await assertMosaicWebpLazy(page);
 
 const nf = await fetch(`${base}/nonexistent-verify-path-qa`);
 const nfType = nf.headers.get('content-type') || '';
+const nfBody = await nf.text();
 if (nf.status !== 404 || !nfType.includes('text/html')) {
   fail(`GET /nonexistent expected 404 text/html, got ${nf.status} ${nfType}`);
 } else pass('GET /nonexistent returns 404 text/html');
+if (!nfBody.includes('href="/"')) fail('404 page missing link to /');
+else pass('404 page links home');
+if (!nfBody.includes('не е намерена') || !nfBody.includes('does not exist')) {
+  fail('404 page missing bilingual BG/EN text');
+} else pass('404 page has BG and EN text');
 
-const lightShots = [1440, 1024, 768, 390, 360];
+for (const w of [768, 900, 1024, 1099]) {
+  const bp = await browser.newPage();
+  await assertMobileBarAtWidth(bp, w, 'show');
+  await bp.close();
+}
+const hideBarPage = await browser.newPage();
+await assertMobileBarAtWidth(hideBarPage, 1100, 'hide');
+await hideBarPage.close();
+
+for (const w of [360, 390]) {
+  const lp = await browser.newPage();
+  await assertHeaderLangCompactA11y(lp, w);
+  await lp.close();
+}
+
+await assertEnDateChevronGap(page);
+
+for (const w of [768, 1024]) {
+  const ph = await browser.newPage();
+  await assertHeaderPhoneVisible(ph, w);
+  await ph.close();
+}
+
+const lightShots = [1024, 768];
 for (const w of lightShots) {
   const sp = await browser.newPage();
   await sp.setViewportSize({ width: w, height: w >= 768 ? 900 : 800 });
@@ -1139,6 +1279,35 @@ for (const w of lightShots) {
   pass(`Screenshot ${shotPath}`);
   await sp.close();
 }
+
+const en360Shot = await browser.newPage();
+await en360Shot.setViewportSize({ width: 360, height: 800 });
+await en360Shot.goto(base, { waitUntil: 'networkidle' });
+await en360Shot.click('.site-header [data-lang-btn="en"]');
+await setStayDates(en360Shot, '2027-01-10', '2027-01-13');
+await en360Shot.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+  localStorage.setItem('vistavilla_lang', 'en');
+});
+await en360Shot.reload({ waitUntil: 'networkidle' });
+await setStayDates(en360Shot, '2027-01-10', '2027-01-13');
+await en360Shot.evaluate(() => window.scrollTo(0, 0));
+await en360Shot.screenshot({ path: join(artifactsDir, 'vista-360-en-light.png'), fullPage: true });
+pass('Screenshot vista-360-en-light.png');
+await en360Shot.close();
+
+const nfShot = await browser.newPage();
+await nfShot.setViewportSize({ width: 768, height: 900 });
+await nfShot.goto(`${base}/nonexistent-verify-screenshot`, { waitUntil: 'networkidle' });
+await nfShot.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+});
+await nfShot.reload({ waitUntil: 'networkidle' });
+await nfShot.screenshot({ path: join(artifactsDir, 'vista-404-light.png'), fullPage: true });
+pass('Screenshot vista-404-light.png');
+await nfShot.close();
 
 for (const w of [1440, 390]) {
   for (const theme of ['dark', 'light']) {
