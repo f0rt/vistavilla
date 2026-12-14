@@ -55,6 +55,12 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+@media (max-width: 1099px) {
+  html {
+    scroll-padding-bottom: 100px;
+  }
+}
+
 body {
   margin: 0;
   font-family: var(--font);
@@ -250,6 +256,7 @@ svg.i.l {
   border-radius: 999px;
   color: var(--muted);
 }
+.lang-switch__btn.is-current,
 .lang-switch__btn[aria-pressed='true'] {
   background: var(--cta-bg);
   color: var(--cta-fg);
@@ -647,8 +654,11 @@ svg.i.l {
   }
 }
 @media (max-width: 400px) {
-  .site-header .lang-switch__btn[aria-pressed='true'] {
+  .site-header .lang-switch__btn.is-current {
     display: none;
+  }
+  .site-header .lang-switch__btn {
+    min-width: 44px;
   }
 }
 
@@ -1578,18 +1588,50 @@ svg.i.l {
 }
 
 /* Tablet / small desktop */
-@media (min-width: 768px) {
-  body {
-    padding-bottom: 0;
+@media (min-width: 768px) and (max-width: 1099px) {
+  .site-header .header-actions > .phone-cta.call-link {
+    display: inline-flex;
+    position: relative;
+    min-width: 44px;
+    width: 44px;
+    padding: 0;
+    justify-content: center;
   }
+  .site-header .header-actions > .phone-cta.call-link:not(.is-revealed) .phone-cta__text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    border: 0;
+  }
+  .site-header .header-actions > .phone-cta.call-link.is-revealed {
+    width: auto;
+    max-width: min(100%, 12rem);
+    padding: 0 12px;
+    gap: 6px;
+  }
+  .site-header .header-actions > .phone-cta.call-link.is-revealed .phone-cta__text {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+    clip: auto;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+}
+
+@media (min-width: 768px) {
   .brand__name {
     font-size: 21px;
   }
   .brand__loc {
     font-size: 10.5px;
-  }
-  .mobile-bar {
-    display: none;
   }
   .hero-layout {
     padding: 24px 0 0;
@@ -1630,6 +1672,12 @@ svg.i.l {
 
 /* Desktop two-column layout */
 @media (min-width: 1100px) {
+  body {
+    padding-bottom: 0;
+  }
+  .mobile-bar {
+    display: none;
+  }
   .themebtn__label {
     display: inline;
   }

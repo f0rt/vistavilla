@@ -32,7 +32,11 @@ func TestNonexistentPage404HTML(t *testing.T) {
 	e.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusNotFound, rec.Code)
 	require.Contains(t, rec.Header().Get("Content-Type"), "text/html")
-	require.Contains(t, rec.Body.String(), "404")
+	body := rec.Body.String()
+	require.Contains(t, body, "404")
+	require.Contains(t, body, `href="/"`)
+	require.Contains(t, body, "не е намерена")
+	require.Contains(t, body, "does not exist")
 }
 
 func TestAPIGet404JSON(t *testing.T) {

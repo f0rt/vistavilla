@@ -77,10 +77,26 @@ function applyLanguage(lang) {
   const metaDesc = document.querySelector('meta[name="description"]');
   if (metaDesc) metaDesc.setAttribute('content', dict.metaDescription);
 
-  // Update language button pressed states
+  const compactHeaderLang = typeof window !== 'undefined' && window.matchMedia('(max-width: 400px)').matches;
   document.querySelectorAll('[data-lang-btn]').forEach((btn) => {
     const isActive = btn.getAttribute('data-lang-btn') === state.lang;
-    btn.setAttribute('aria-pressed', String(isActive));
+    const inHeader = Boolean(btn.closest('.site-header'));
+    btn.classList.toggle('is-current', isActive);
+    if (inHeader && compactHeaderLang) {
+      btn.removeAttribute('aria-pressed');
+      btn.removeAttribute('aria-current');
+      if (isActive) {
+        btn.removeAttribute('aria-label');
+      } else {
+        const target = btn.getAttribute('data-lang-btn');
+        const label = target === 'en' ? 'Switch to English' : 'Превключи на български';
+        btn.setAttribute('aria-label', label);
+      }
+    } else {
+      btn.removeAttribute('aria-label');
+      btn.removeAttribute('aria-current');
+      btn.setAttribute('aria-pressed', String(isActive));
+    }
   });
 
   // Update simple text elements
@@ -422,16 +438,10 @@ function formatDateCellDisplay(iso, lang) {
   if (!iso) return t().datePickPlaceholder;
   const dt = parseIsoDate(iso);
   if (!dt) return t().datePickPlaceholder;
-  if (lang === 'bg') {
-    const d = String(dt.getUTCDate()).padStart(2, '0');
-    const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
-    const y = dt.getUTCFullYear();
-    return `${d}.${m}.${y}`;
-  }
-  return new Intl.DateTimeFormat('en-GB', {
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
+  const locale = lang === 'bg' ? 'bg-BG' : 'en-GB';
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
     timeZone: 'UTC',
   }).format(dt);
 }
@@ -968,8 +978,10 @@ let keyboardLikelyOpen = false;
 function updateMobileBarScrollState() {
   const bar = document.getElementById('mobile-bar');
   const cta = document.getElementById('inline-booking-cta');
-  if (!bar || !cta || window.innerWidth >= 768) {
-    bar?.classList.remove('off');
+  if (!bar || !cta) return;
+  const w = window.innerWidth;
+  if (w >= 768) {
+    bar.classList.remove('off');
     return;
   }
   const rect = cta.getBoundingClientRect();
@@ -985,7 +997,10 @@ function initMobileBarScroll() {
     },
     { passive: true }
   );
-  window.addEventListener('resize', updateMobileBarScrollState);
+  window.addEventListener('resize', () => {
+    updateMobileBarScrollState();
+    applyLanguage(state.lang);
+  });
   updateMobileBarScrollState();
 }
 

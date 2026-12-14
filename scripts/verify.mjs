@@ -63,6 +63,8 @@ await waitForHealthz();
 pass('Go server ready (healthz)');
 assertNoFormspreeInRepo();
 assertNoPhoneInStaticAssets();
+assertHeroWebpRemoved();
+assertGalleryImagesUnique();
 
 const pad = (n) => String(n).padStart(2, '0');
 const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -73,7 +75,7 @@ const ci = new Date(today.getTime() + 86400000 * 20);
 const co = new Date(today.getTime() + 86400000 * 23);
 
 const browser = await chromium.launch();
-const overflowWidths = [320, 360, 390, 768, 820, 900, 1024, 1080, 1440];
+const overflowWidths = [320, 360, 390, 768, 820, 900, 1024, 1080, 1099, 1440];
 const widths = overflowWidths;
 
 const ALIGN_EVAL = () => {
@@ -281,6 +283,196 @@ async function assertBrandLangNoOverlap(page, w) {
   });
   if (!ok.ok) fail(`Brand overlaps lang switch at ${w}px: ${JSON.stringify(ok)}`);
   else pass(`Brand clears lang switch at ${w}px`);
+}
+
+function assertHeroWebpRemoved() {
+  const heroPath = join(root, 'img/hero.webp');
+  if (existsSync(heroPath)) fail('img/hero.webp should be deleted');
+  else pass('img/hero.webp absent on disk');
+  const hits = [];
+  const walk = (dir) => {
+    for (const name of readdirSync(dir, { withFileTypes: true })) {
+      if (name.name === 'node_modules' || name.name === '.git') continue;
+      const p = join(dir, name.name);
+      if (name.isDirectory()) walk(p);
+      else if (/\.(html|js|css|md|mjs|json|go)$/i.test(p) && !p.endsWith(`${join('scripts', 'verify.mjs')}`)) {
+        const text = readFileSync(p, 'utf8');
+        if (text.includes('img/hero.webp')) hits.push(p.replace(root + '/', ''));
+      }
+    }
+  };
+  walk(root);
+  if (hits.length) fail(`img/hero.webp still referenced in: ${hits.join(', ')}`);
+  else pass('img/hero.webp unreferenced in repo');
+  const thumbHero = join(root, 'img/thumbs/hero.webp');
+  if (existsSync(thumbHero)) fail('img/thumbs/hero.webp should be deleted');
+  else pass('img/thumbs/hero.webp absent on disk');
+}
+
+function assertGalleryImagesUnique() {
+  const text = readFileSync(join(root, 'js/i18n.js'), 'utf8');
+  const fulls = [...text.matchAll(/^\s+full:\s*'([^']+)'/gm)].map((m) => m[1]);
+  if (fulls.length < 2) {
+    fail('Could not parse gallery full paths from i18n.js');
+    return;
+  }
+  const uniq = new Set(fulls);
+  if (uniq.size !== fulls.length) {
+    const dupes = fulls.filter((f, i) => fulls.indexOf(f) !== i);
+    fail(`Duplicate gallery images: ${[...new Set(dupes)].join(', ')}`);
+  } else pass('Gallery image srcs are unique');
+}
+
+async function assertMobileBarAtWidth(page, w, expectBar) {
+  await page.setViewportSize({ width: w, height: w >= 768 ? 900 : 800 });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const state = await page.evaluate(() => {
+    const bar = document.getElementById('mobile-bar');
+    if (!bar) return { ok: false, why: 'missing bar' };
+    const cs = getComputedStyle(bar);
+    const displayed = cs.display !== 'none';
+    const off = bar.classList.contains('off');
+    const shown = displayed && !off && cs.visibility !== 'hidden' && cs.opacity !== '0';
+    return { displayed, off, shown };
+  });
+  const wantShow = expectBar === 'show';
+  if (wantShow ? !state.shown : state.shown) {
+    fail(`Mobile bar at ${w}px expected ${expectBar}, got ${JSON.stringify(state)}`);
+  } else pass(`Mobile bar ${expectBar} at ${w}px`);
+}
+
+async function assertCompactLangSwitch(page, w, currentLang) {
+  await page.setViewportSize({ width: w, height: 800 });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate((l) => {
+    localStorage.setItem('vistavilla_lang', l);
+  }, currentLang);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const checks = await page.evaluate((currentLang) => {
+    const buttons = [...document.querySelectorAll('.site-header .lang-switch__btn')];
+    const visible = buttons.filter((b) => getComputedStyle(b).display !== 'none');
+    const other = currentLang === 'bg' ? 'en' : 'bg';
+    const btn = visible[0];
+    const rect = btn?.getBoundingClientRect();
+    return {
+      count: visible.length,
+      lang: btn?.getAttribute('data-lang-btn'),
+      other,
+      ariaLabel: btn?.getAttribute('aria-label') || '',
+      ariaPressed: btn?.getAttribute('aria-pressed'),
+      width: rect?.width ?? 0,
+      currentVisible: buttons.some((b) => b.classList.contains('is-current') && getComputedStyle(b).display !== 'none'),
+    };
+  }, currentLang);
+  if (checks.count !== 1) fail(`Lang buttons visible at ${w}px (${currentLang}): ${checks.count}`);
+  else if (checks.lang !== checks.other) fail(`Lang button at ${w}px shows ${checks.lang}, expected ${checks.other}`);
+  else if (checks.currentVisible) fail(`Current-language button visible at ${w}px`);
+  else if (!checks.ariaLabel) fail(`Header lang missing aria-label at ${w}px`);
+  else if (checks.ariaPressed !== null) fail(`Header lang has aria-pressed at ${w}px`);
+  else if (checks.width < 44) fail(`Header lang width ${checks.width}px at ${w}px`);
+  else pass(`Compact lang switch OK at ${w}px ${currentLang} → ${checks.lang}`);
+}
+
+async function assertBrandLocFullAt360(page) {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate(() => {
+    localStorage.setItem('vistavilla_lang', 'bg');
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  const loc = await page.evaluate(() => {
+    const el = document.querySelector('.brand__loc');
+    if (!el) return { ok: false, why: 'missing' };
+    const text = el.textContent?.trim() || '';
+    const clipped = el.scrollWidth > el.clientWidth + 1;
+    return { ok: !clipped && text.includes('ПИРИН'), text, clipped, sw: el.scrollWidth, cw: el.clientWidth };
+  });
+  if (!loc.ok) fail(`Brand location truncated at 360 BG: ${JSON.stringify(loc)}`);
+  else pass(`Brand location full at 360 BG (${loc.text})`);
+}
+
+async function assertDateChevronGap(page, w, lang) {
+  await page.setViewportSize({ width: w, height: 800 });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate((l) => {
+    localStorage.setItem('vistavilla_lang', l);
+  }, lang);
+  await page.reload({ waitUntil: 'networkidle' });
+  if (lang === 'en') {
+    const enBtn = page.locator('.site-header [data-lang-btn="en"]');
+    if (await enBtn.isVisible()) await enBtn.click();
+  }
+  await setStayDates(page, '2027-09-28', '2027-10-01');
+  await page.waitForTimeout(80);
+  const gap = await page.evaluate(() => {
+    const display = document.getElementById('hero-checkin-display');
+    const chev = document.querySelector('[data-date-trigger="hero-checkin"] .date-cell__chev');
+    if (!display || !chev) return -1;
+    const dr = display.getBoundingClientRect();
+    const cr = chev.getBoundingClientRect();
+    return cr.left - dr.right;
+  });
+  if (gap < 4) fail(`${lang.toUpperCase()} date/chevron gap at ${w}px: ${gap.toFixed(2)}px`);
+  else pass(`${lang.toUpperCase()} date/chevron gap at ${w}px: ${gap.toFixed(1)}px`);
+}
+
+async function assertScrollPaddingBottom(page, w) {
+  await page.setViewportSize({ width: w, height: 900 });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  const px = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0);
+  if (px < 100) fail(`scroll-padding-bottom ${px}px at ${w}px (need ≥100px)`);
+  else pass(`scroll-padding-bottom ${px}px at ${w}px`);
+}
+
+async function assertTabletPhoneRevealedNoClip(page, w) {
+  await page.setViewportSize({ width: w, height: 900 });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.locator('.site-header .header-actions > .phone-cta.call-link').click();
+  await page.waitForTimeout(120);
+  const ok = await page.evaluate(() => {
+    const el = document.querySelector('.site-header .header-actions > a.phone-cta, .site-header .header-actions > .phone-cta.is-revealed');
+    const text = el?.querySelector('.phone-cta__text');
+    if (!el || !text) return { ok: false, why: 'missing revealed phone' };
+    const label = text.textContent?.trim() || '';
+    const pageOverflow = document.documentElement.scrollWidth > window.innerWidth;
+    const textClip = text.scrollWidth > text.clientWidth + 1;
+    const elClip = el.scrollWidth > el.clientWidth + 1;
+    return {
+      ok: label.includes('0896') && !textClip && !elClip && !pageOverflow,
+      label,
+      textClip,
+      elClip,
+      pageOverflow,
+      textSW: text.scrollWidth,
+      textCW: text.clientWidth,
+    };
+  });
+  if (!ok.ok) fail(`Tablet header phone reveal at ${w}px: ${JSON.stringify(ok)}`);
+  else pass(`Tablet header phone reveal unclipped at ${w}px`);
+}
+
+async function assertHeaderPhoneVisible(page, w) {
+  await page.setViewportSize({ width: w, height: 900 });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const ok = await page.evaluate(() => {
+    const phone = document.querySelector('.site-header .header-actions > .phone-cta.call-link');
+    if (!phone) return { ok: false, why: 'missing' };
+    const cs = getComputedStyle(phone);
+    const rect = phone.getBoundingClientRect();
+    return {
+      ok: cs.display !== 'none' && rect.width > 0 && rect.height >= 44,
+      display: cs.display,
+      w: rect.width,
+      h: rect.height,
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+    };
+  });
+  if (!ok.ok || ok.overflow) fail(`Header phone at ${w}px: ${JSON.stringify(ok)}`);
+  else pass(`Header phone visible at ${w}px`);
 }
 
 function luminance(rgb) {
@@ -580,6 +772,13 @@ async function runViewport(page, w, theme, shotPath, fullPage = true) {
     const barHidden = await page.locator('#mobile-bar').evaluate((el) => el.classList.contains('off'));
     if (!barHidden) fail(`Sticky bar must be hidden at scroll y=0 for ${shotPath}`);
     else pass(`Sticky bar hidden at y=0 before ${shotPath}`);
+  } else if (w < 1100) {
+    const barShown = await page.locator('#mobile-bar').evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return cs.display !== 'none' && !el.classList.contains('off');
+    });
+    if (!barShown) fail(`Sticky bar must be visible at scroll y=0 for ${w}px`);
+    else pass(`Sticky bar visible at y=0 before ${shotPath}`);
   }
   await page.screenshot({ path: shotPath, fullPage });
   pass(`Screenshot ${shotPath}`);
@@ -1119,26 +1318,116 @@ await assertMosaicWebpLazy(page);
 
 const nf = await fetch(`${base}/nonexistent-verify-path-qa`);
 const nfType = nf.headers.get('content-type') || '';
+const nfBody = await nf.text();
 if (nf.status !== 404 || !nfType.includes('text/html')) {
   fail(`GET /nonexistent expected 404 text/html, got ${nf.status} ${nfType}`);
 } else pass('GET /nonexistent returns 404 text/html');
+if (!nfBody.includes('href="/"')) fail('404 page missing link to /');
+else pass('404 page links home');
+if (!nfBody.includes('не е намерена') || !nfBody.includes('does not exist')) {
+  fail('404 page missing bilingual BG/EN text');
+} else pass('404 page has BG and EN text');
 
-const lightShots = [1440, 1024, 768, 390, 360];
-for (const w of lightShots) {
-  const sp = await browser.newPage();
-  await sp.setViewportSize({ width: w, height: w >= 768 ? 900 : 800 });
-  await sp.goto(base, { waitUntil: 'networkidle' });
-  await sp.evaluate(() => {
-    document.documentElement.setAttribute('data-theme', 'light');
-    localStorage.setItem('vistavilla_theme', 'light');
-  });
-  await sp.reload({ waitUntil: 'networkidle' });
-  await sp.evaluate(() => window.scrollTo(0, 0));
-  const shotPath = join(artifactsDir, `vista-${w}-light.png`);
-  await sp.screenshot({ path: shotPath, fullPage: true });
-  pass(`Screenshot ${shotPath}`);
-  await sp.close();
+for (const w of [768, 900, 1024, 1099]) {
+  const bp = await browser.newPage();
+  await assertMobileBarAtWidth(bp, w, 'show');
+  await bp.close();
 }
+const hideBarPage = await browser.newPage();
+await assertMobileBarAtWidth(hideBarPage, 1100, 'hide');
+await hideBarPage.close();
+
+for (const w of [320, 360, 390]) {
+  const lp = await browser.newPage();
+  await assertCompactLangSwitch(lp, w, 'bg');
+  await lp.close();
+}
+
+await assertBrandLocFullAt360(page);
+
+for (const w of [320, 360]) {
+  for (const lang of ['bg', 'en']) {
+    const dp = await browser.newPage();
+    await assertDateChevronGap(dp, w, lang);
+    await dp.close();
+  }
+}
+
+for (const w of [390, 1024]) {
+  const sb = await browser.newPage();
+  await assertScrollPaddingBottom(sb, w);
+  await sb.close();
+}
+
+for (const w of [768, 1024]) {
+  const ph = await browser.newPage();
+  await assertHeaderPhoneVisible(ph, w);
+  await assertTabletPhoneRevealedNoClip(ph, w);
+  await ph.close();
+}
+
+const header360Bg = await browser.newPage();
+await header360Bg.setViewportSize({ width: 360, height: 800 });
+await header360Bg.goto(base, { waitUntil: 'networkidle' });
+await header360Bg.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+  localStorage.setItem('vistavilla_lang', 'bg');
+});
+await header360Bg.reload({ waitUntil: 'networkidle' });
+await header360Bg.evaluate(() => window.scrollTo(0, 0));
+await header360Bg.locator('.site-header').screenshot({ path: join(artifactsDir, 'vista-360-bg-header-light.png') });
+pass('Screenshot vista-360-bg-header-light.png');
+await header360Bg.close();
+
+const header768Phone = await browser.newPage();
+await header768Phone.setViewportSize({ width: 768, height: 900 });
+await header768Phone.goto(base, { waitUntil: 'networkidle' });
+await header768Phone.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+});
+await header768Phone.reload({ waitUntil: 'networkidle' });
+await header768Phone.locator('.site-header .header-actions > .phone-cta.call-link').click();
+await header768Phone.waitForTimeout(120);
+await header768Phone.locator('.site-header').screenshot({ path: join(artifactsDir, 'vista-768-phone-reveal-light.png') });
+pass('Screenshot vista-768-phone-reveal-light.png');
+await header768Phone.close();
+
+const dates320Bg = await browser.newPage();
+await dates320Bg.setViewportSize({ width: 320, height: 800 });
+await dates320Bg.goto(base, { waitUntil: 'networkidle' });
+await dates320Bg.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+  localStorage.setItem('vistavilla_lang', 'bg');
+});
+await dates320Bg.reload({ waitUntil: 'networkidle' });
+await setStayDates(dates320Bg, '2027-09-28', '2027-10-01');
+await dates320Bg.locator('.booking-card').screenshot({ path: join(artifactsDir, 'vista-320-bg-dates-light.png') });
+pass('Screenshot vista-320-bg-dates-light.png');
+await dates320Bg.close();
+
+const slide8Shot = await browser.newPage();
+await slide8Shot.setViewportSize({ width: 1024, height: 900 });
+await slide8Shot.goto(base, { waitUntil: 'networkidle' });
+await slide8Shot.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+});
+await slide8Shot.reload({ waitUntil: 'networkidle' });
+await slide8Shot.click('[data-open-lightbox="0"]');
+await slide8Shot.waitForSelector('#lightbox-backdrop:not([hidden])');
+for (let i = 0; i < 7; i += 1) {
+  await slide8Shot.click('.lightbox__nav--next');
+  await slide8Shot.waitForTimeout(40);
+}
+const slide8Src = await slide8Shot.locator('#lightbox-img').getAttribute('src');
+if (!slide8Src?.includes('villa-facade')) fail(`Gallery slide 8 image: ${slide8Src}`);
+else pass('Gallery slide 8 uses villa-facade.webp');
+await slide8Shot.screenshot({ path: join(artifactsDir, 'vista-gallery-slide8-light.png'), fullPage: false });
+pass('Screenshot vista-gallery-slide8-light.png');
+await slide8Shot.close();
 
 for (const w of [1440, 390]) {
   for (const theme of ['dark', 'light']) {
