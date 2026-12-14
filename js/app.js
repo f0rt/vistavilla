@@ -147,8 +147,10 @@ function applyLanguage(lang) {
   }
 
   const heroCount = document.getElementById('hero-gallery-count');
-  if (heroCount) {
-    heroCount.textContent = `1 / ${GALLERY_PHOTOS.length}`;
+  const heroOpen = document.querySelector('.hero__open[data-open-lightbox]');
+  if (heroCount && heroOpen) {
+    const idx = Number(heroOpen.getAttribute('data-open-lightbox')) || 0;
+    heroCount.textContent = `${idx + 1} / ${GALLERY_PHOTOS.length}`;
   }
   if (!document.getElementById('lightbox-backdrop').hidden) {
     renderLightbox();
@@ -1014,6 +1016,15 @@ function updateMobileBarVisibility() {
   if (!shouldHide) updateMobileBarScrollState();
 }
 
+function setPageInert(on) {
+  for (const sel of ['main', '.site-header', '.site-footer', '.mobile-bar']) {
+    const el = document.querySelector(sel);
+    if (!el) continue;
+    if (on) el.setAttribute('inert', '');
+    else el.removeAttribute('inert');
+  }
+}
+
 function openEnquiryModal() {
   state.lastFocused = document.activeElement;
   state.enquiryOpen = true;
@@ -1037,6 +1048,7 @@ function openEnquiryModal() {
   }
   backdrop.hidden = false;
   document.body.classList.add('no-scroll');
+  setPageInert(true);
   updateMobileBarVisibility();
   dialog?.focus();
   document.getElementById('form-name')?.focus({ preventScroll: true });
@@ -1045,9 +1057,20 @@ function openEnquiryModal() {
 function closeEnquiryModal() {
   const backdrop = document.getElementById('enquiry-backdrop');
   if (!backdrop || backdrop.hidden) return;
+  const confirmation = document.getElementById('enquiry-confirmation');
+  const form = document.getElementById('enquiry-form');
+  const hadSuccess = confirmation && !confirmation.hidden;
   state.enquiryOpen = false;
   backdrop.hidden = true;
   document.body.classList.remove('no-scroll');
+  setPageInert(false);
+  if (hadSuccess && form) {
+    form.reset();
+    confirmation.hidden = true;
+    form.hidden = false;
+    const reqHint = document.getElementById('enquiry-required-hint');
+    if (reqHint) reqHint.hidden = false;
+  }
   updateMobileBarVisibility();
   if (state.lastFocused && typeof state.lastFocused.focus === 'function') {
     state.lastFocused.focus();
@@ -1083,8 +1106,10 @@ function closePrivacyModal() {
    ========================================================================== */
 function trapFocusIn(container, event) {
   if (event.key !== 'Tab') return;
-  const focusables = container.querySelectorAll(
-    'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  const sel =
+    'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  const focusables = [...container.querySelectorAll(sel)].filter(
+    (el) => !el.closest('[hidden]') && el.offsetParent !== null
   );
   if (focusables.length === 0) return;
   const first = focusables[0];
@@ -1157,7 +1182,7 @@ function validateEnquiryForm() {
 
   if (!state.checkin || !state.checkout) {
     setEnquiryDatesError(dict.selectDatesPrompt);
-    firstInvalid = firstInvalid || document.getElementById('inline-booking-cta');
+    firstInvalid = firstInvalid || document.getElementById('form-name');
   } else if (!bookingDatesAreValid()) {
     setEnquiryDatesError(dict.errCheckoutBefore);
     firstInvalid = firstInvalid || document.getElementById('hero-checkout');
@@ -1262,6 +1287,12 @@ async function handleEnquirySubmit(event) {
 
     if (res.status === 429) {
       globalErr.textContent = dict.errSubmitFailed;
+      globalErr.classList.add('is-visible');
+      return;
+    }
+
+    if (res.status >= 500) {
+      globalErr.textContent = dict.errServerFailed;
       globalErr.classList.add('is-visible');
       return;
     }
@@ -1450,6 +1481,14 @@ function initEvents() {
   // Unified "Провери дати" CTA behavior
   document.querySelectorAll('[data-action="check-dates"]').forEach((btn) => {
     btn.addEventListener('click', () => {
+      const dict = t();
+      if (!state.checkin || !state.checkout) {
+        showHeroDateError(dict.selectDatesPrompt);
+        const trigger = document.querySelector('[data-date-trigger="hero-checkin"]');
+        trigger?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        trigger?.focus();
+        return;
+      }
       openEnquiryModal();
     });
   });
