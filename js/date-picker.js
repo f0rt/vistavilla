@@ -320,7 +320,9 @@ export function createDateRangePicker(hooks) {
   const MIN_PICKER_VIEW_PX = 340;
   const PICKER_SCROLL_MARGIN_PX = 12;
 
+  const SCROLL_SETTLE_MAX_MS = 400;
   let pickerPointerReady = true;
+  let scrollSettleGen = 0;
 
   function headerBottomPx() {
     return document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 8;
@@ -340,24 +342,77 @@ export function createDateRangePicker(hooks) {
     const maxDown = Math.max(0, rect.top - minFieldTop);
     if (scrollDelta > maxDown) scrollDelta = maxDown;
     if (scrollDelta <= 1) return false;
-    window.scrollTo({ top: window.scrollY + scrollDelta, behavior: 'auto' });
+    window.scrollTo({ top: window.scrollY + scrollDelta, behavior: 'instant' });
     return true;
   }
 
-  function releasePickerPointerAfterSettle(didScroll) {
-    if (!didScroll) {
-      pickerPointerReady = true;
-      root.style.pointerEvents = '';
-      return;
-    }
+  function markPickerNotReady() {
     pickerPointerReady = false;
     root.style.pointerEvents = 'none';
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        positionPortal();
-        pickerPointerReady = true;
-        root.style.pointerEvents = '';
-      });
+    root.dataset.scrollSettled = '0';
+  }
+
+  function markPickerReady() {
+    positionPortal();
+    pickerPointerReady = true;
+    root.style.pointerEvents = '';
+    root.dataset.scrollSettled = '1';
+  }
+
+  /** Wait until window scroll finishes (scrollend, or scrollY stable 2 frames, max 400ms). */
+  function afterWindowScrollSettles(callback) {
+    const gen = (scrollSettleGen += 1);
+    const startedY = window.scrollY;
+    let done = false;
+    let stableFrames = 0;
+    let lastY = window.scrollY;
+    let rafId = 0;
+    let maxTimer = 0;
+
+    const finish = () => {
+      if (done || gen !== scrollSettleGen) return;
+      done = true;
+      window.removeEventListener('scrollend', onScrollEnd);
+      if (maxTimer) window.clearTimeout(maxTimer);
+      if (rafId) cancelAnimationFrame(rafId);
+      callback();
+    };
+
+    const onScrollEnd = () => finish();
+
+    const poll = () => {
+      if (done || gen !== scrollSettleGen) return;
+      const y = window.scrollY;
+      if (y === lastY) {
+        stableFrames += 1;
+        if (stableFrames >= 2) {
+          finish();
+          return;
+        }
+      } else {
+        stableFrames = 0;
+        lastY = y;
+      }
+      rafId = requestAnimationFrame(poll);
+    };
+
+    if (typeof window.onscrollend !== 'undefined') {
+      window.addEventListener('scrollend', onScrollEnd, { once: true });
+    }
+    maxTimer = window.setTimeout(finish, SCROLL_SETTLE_MAX_MS);
+    rafId = requestAnimationFrame(poll);
+  }
+
+  function beginOpenPositioning(didScroll, focusIsoAfter) {
+    markPickerNotReady();
+    if (!didScroll) {
+      markPickerReady();
+      focusDayButton(focusIsoAfter);
+      return;
+    }
+    afterWindowScrollSettles(() => {
+      markPickerReady();
+      focusDayButton(focusIsoAfter);
     });
   }
 
@@ -429,16 +484,17 @@ export function createDateRangePicker(hooks) {
     setViewFromIso(focusIso);
     renderGrid();
     updateNightCount();
+    const focusAfterOpen = focusIso;
     const didScroll = scrollWindowForPickerRoom();
-    positionPortal();
-    releasePickerPointerAfterSettle(didScroll);
-    focusDayButton(focusIso);
+    beginOpenPositioning(didScroll, focusAfterOpen);
   }
 
   function closePicker(didComplete) {
+    scrollSettleGen += 1;
     open = false;
     root.hidden = true;
     document.body.classList.remove('date-picker-open');
+    root.dataset.scrollSettled = '0';
     detachPortalListeners();
     hoverIso = '';
     phase = 'checkin';
@@ -531,11 +587,31 @@ export function createDateRangePicker(hooks) {
     (firstFocusableInPicker() || nextBtn)?.focus({ preventScroll: true });
   });
 
+  function shouldIgnoreOutsideDismiss(e) {
+    if (!open || !pickerPointerReady) return true;
+    if (root.contains(e.target)) return true;
+    if (e.target.closest('[data-date-trigger]')) return true;
+    return false;
+  }
+
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!open || pickerPointerReady) return;
+      if (root.contains(e.target)) {
+        e.preventDefault();
+        e.stopPropagation();
+        return;
+      }
+      if (e.target.closest('[data-date-trigger]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    true,
+  );
+
   document.addEventListener('click', (e) => {
-    if (!open) return;
-    if (!pickerPointerReady) return;
-    if (root.contains(e.target)) return;
-    if (e.target.closest('[data-date-trigger]')) return;
+    if (shouldIgnoreOutsideDismiss(e)) return;
     closePicker(false);
   });
 
