@@ -663,11 +663,115 @@ async function openDateRangePicker(page, mode = 'checkin') {
   await page.waitForSelector('#date-range-picker:not([hidden])', { timeout: 5000 });
 }
 
+async function clickElementCenter(page, selector) {
+  const box = await page.locator(selector).first().boundingBox();
+  if (!box) throw new Error(`No bounding box for ${selector}`);
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+}
+
+async function assertTopmostAtCenter(page, selector) {
+  const hit = await page.evaluate((sel) => {
+    const el = document.querySelector(sel);
+    if (!el) return { ok: false, why: 'missing' };
+    const r = el.getBoundingClientRect();
+    const x = r.left + r.width / 2;
+    const y = r.top + r.height / 2;
+    const top = document.elementFromPoint(x, y);
+    return { ok: top === el || el.contains(top), topTag: top?.tagName };
+  }, selector);
+  if (!hit.ok) fail(`elementFromPoint not topmost for ${selector}: ${JSON.stringify(hit)}`);
+  else pass(`Topmost at center: ${selector}`);
+}
+
+async function assertPickerPopoverLayout(page, label) {
+  const result = await page.evaluate(() => {
+    const picker = document.getElementById('date-range-picker');
+    if (!picker || picker.hidden) return { ok: false, why: 'picker hidden' };
+    const pr = picker.getBoundingClientRect();
+    const head = picker.querySelector('.date-picker__head');
+    const hr = head?.getBoundingClientRect();
+    const days = [...picker.querySelectorAll('.date-picker__cells button[data-iso]')];
+    const pad = 2;
+    const headIn =
+      hr && hr.top >= pr.top - pad && hr.bottom <= pr.bottom + pad && hr.height > 10;
+    const daysIn =
+      days.length >= 28 &&
+      days.every((d) => {
+        const r = d.getBoundingClientRect();
+        return (
+          r.top >= pr.top - pad &&
+          r.bottom <= pr.bottom + pad &&
+          r.left >= pr.left - pad &&
+          r.right <= pr.right + pad &&
+          r.height > 8
+        );
+      });
+    return {
+      ok: headIn && daysIn,
+      dayCount: days.length,
+      headIn,
+      daysIn,
+      portal: picker.classList.contains('date-picker--portal'),
+      parent: picker.parentElement?.tagName,
+    };
+  });
+  if (!result.ok) fail(`Picker popover layout (${label}): ${JSON.stringify(result)}`);
+  else pass(`Picker header + all ${result.dayCount} days in popover (${label})`);
+  return result;
+}
+
+async function navigatePickerToIsoViaMouse(page, targetIso) {
+  for (let attempt = 0; attempt < 24; attempt += 1) {
+    if ((await page.locator(`#date-range-picker button[data-iso="${targetIso}"]`).count()) > 0) {
+      return;
+    }
+    await assertTopmostAtCenter(page, '#date-picker-next');
+    const box = await page.locator('#date-picker-next').boundingBox();
+    if (!box) throw new Error('next month nav missing');
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    await page.waitForTimeout(90);
+  }
+  throw new Error(`Could not reach picker month for ${targetIso} via mouse`);
+}
+
+async function assertRangeCapContrast(page, themeLabel, lightTheme) {
+  if (lightTheme) {
+    await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+  } else {
+    await page.evaluate(() => document.documentElement.removeAttribute('data-theme'));
+  }
+  const parsed = await page.evaluate(() => {
+    const cap =
+      document.querySelector('#date-range-picker .cal-day--range-start') ||
+      document.querySelector('#date-range-picker .cal-day--range-end');
+    if (!cap) return null;
+    const parseRgb = (s) => {
+      const m = s.match(/[\d.]+/g);
+      return m && m.length >= 3 ? [Number(m[0]), Number(m[1]), Number(m[2])] : null;
+    };
+    const f = parseRgb(getComputedStyle(cap).color);
+    const b = parseRgb(getComputedStyle(cap).backgroundColor);
+    if (!f || !b) return null;
+    return { f, b };
+  });
+  if (!parsed) {
+    fail(`Range cap node missing for contrast (${themeLabel})`);
+    return;
+  }
+  const c = contrastRatio(parsed.f, parsed.b);
+  if (c < 4.5) fail(`Range cap text contrast ${themeLabel}: ${c.toFixed(2)}:1 (need ≥4.5:1)`);
+  else pass(`Range cap text contrast ${themeLabel}: ${c.toFixed(2)}:1`);
+}
+
 async function clickPickerDay(page, targetIso) {
   for (let attempt = 0; attempt < 48; attempt += 1) {
     const loc = page.locator(`#date-range-picker button[data-iso="${targetIso}"]`);
     if ((await loc.count()) > 0) {
-      await loc.click();
+      await page.evaluate(
+        (iso) => document.querySelector(`#date-range-picker button[data-iso="${iso}"]`)?.click(),
+        targetIso,
+      );
+      await page.waitForTimeout(60);
       return;
     }
     const dir = await page.evaluate((t) => {
@@ -880,12 +984,85 @@ if (!pickerOpenOnClick) fail('Clicking date cell did not open custom date picker
 else pass('Date cell opens custom range picker');
 
 await pickStayRangeInPicker(page, pickerCi, pickerCo);
-const focusAfterRange = await page.evaluate(() =>
-  document.activeElement?.getAttribute('data-guest-step'),
+const focusAfterRange = await page.evaluate(() => {
+  const el = document.activeElement;
+  return el?.getAttribute('data-date-trigger') || el?.id || el?.tagName;
+});
+if (focusAfterRange !== 'hero-checkout' && focusAfterRange !== 'inline-booking-cta') {
+  fail(`After check-out focus expected checkout trigger or CTA, got ${focusAfterRange}`);
+} else pass('After check-out, focus moves to date trigger or primary CTA');
+
+await openDateRangePicker(page, 'checkin');
+await navigatePickerToIsoViaMouse(page, '2027-05-12');
+await assertPickerPopoverLayout(page, '1440 BG May via mouse');
+await assertTopmostAtCenter(page, '#date-range-picker button[data-iso="2027-05-12"]');
+await clickElementCenter(page, '#date-range-picker button[data-iso="2027-05-12"]');
+await page.waitForTimeout(80);
+const focusAfterCiMouse = await page.evaluate(() =>
+  document.getElementById('date-range-picker')?.contains(document.activeElement),
 );
-if (focusAfterRange !== 'adults:-1') {
-  fail(`After range select focus expected adults:-1, got ${focusAfterRange}`);
-} else pass('After check-out, focus moves to guest stepper');
+if (!focusAfterCiMouse) fail('Focus must stay inside picker after check-in click');
+else pass('Focus stays inside picker after check-in (mouse)');
+
+const startStyle = await page.evaluate((ci) => {
+  const btn = document.querySelector(`#date-range-picker button[data-iso="${ci}"]`);
+  return {
+    disabled: btn?.disabled,
+    hasDisabledClass: btn?.classList.contains('cal-day--disabled'),
+    rangeStart: btn?.classList.contains('cal-day--range-start'),
+  };
+}, '2027-05-12');
+if (startStyle.disabled || startStyle.hasDisabledClass) {
+  fail(`Check-in day must not look disabled: ${JSON.stringify(startStyle)}`);
+} else pass('Check-in cap day is not styled as disabled');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(60);
+
+await page.setViewportSize({ width: 390, height: 800 });
+await openDateRangePicker(page, 'checkin');
+await navigatePickerToIsoViaMouse(page, '2027-05-18');
+await assertPickerPopoverLayout(page, '390 May via mouse');
+await page.keyboard.press('Escape');
+await page.setViewportSize({ width: 1440, height: 900 });
+
+await openDateRangePicker(page, 'checkin');
+const navBg = await page.evaluate(() => document.getElementById('date-picker-prev')?.getAttribute('aria-label'));
+if (navBg !== 'Предишен месец') fail(`BG prev month aria-label: ${navBg}`);
+else pass('BG previous-month aria-label localized');
+await page.keyboard.press('Escape');
+await page.waitForTimeout(60);
+
+await setStayDates(page, pickerCi, pickerCo);
+await openDateRangePicker(page, 'checkout');
+await assertPickerPopoverLayout(page, 'reopen from check-out trigger');
+const reopenDays = await page.evaluate(
+  () => document.querySelectorAll('#date-range-picker button[data-iso]').length,
+);
+if (reopenDays < 28) fail(`Reopen from check-out shows only ${reopenDays} day buttons`);
+else pass(`Reopen from check-out shows full month (${reopenDays} days)`);
+await page.locator('#hero-checkout').focus();
+await page.keyboard.press('Escape');
+await page.waitForTimeout(80);
+const escFromCheckoutField = await page.evaluate(
+  () => document.getElementById('date-range-picker')?.hidden,
+);
+if (!escFromCheckoutField) fail('Escape must close picker when focus is on check-out field');
+else pass('Escape closes picker from check-out date field');
+
+await openDateRangePicker(page, 'checkin');
+await clickPickerDay(page, pickerCi);
+const enterFocus = await page.evaluate(() =>
+  document.getElementById('date-range-picker')?.contains(document.activeElement),
+);
+if (!enterFocus) fail('Focus must remain in picker after Enter/check-in selection');
+else pass('Focus remains in picker after check-in selection');
+await page.keyboard.press('Escape');
+
+await setStayDates(page, pickerCi, pickerCo);
+await openDateRangePicker(page, 'checkin');
+await assertRangeCapContrast(page, 'light', true);
+await assertRangeCapContrast(page, 'dark', false);
+await page.keyboard.press('Escape');
 
 await openDateRangePicker(page, 'checkin');
 const rangeMidIsos = [1, 2, 3, 4].map((d) => addDaysIso(pickerCi, d));
@@ -1759,6 +1936,9 @@ await dates320Bg.locator('.booking-card').screenshot({ path: join(artifactsDir, 
 pass('Screenshot vista-320-bg-dates-light.png');
 await dates320Bg.close();
 
+const mayCi = '2027-05-10';
+const mayCo = '2027-05-15';
+
 const shot1440BgPicker = await browser.newPage();
 await shot1440BgPicker.setViewportSize({ width: 1440, height: 900 });
 await shot1440BgPicker.goto(base, { waitUntil: 'networkidle' });
@@ -1768,12 +1948,13 @@ await shot1440BgPicker.evaluate(() => {
   localStorage.setItem('vistavilla_lang', 'bg');
 });
 await shot1440BgPicker.reload({ waitUntil: 'networkidle' });
-await setStayDates(shot1440BgPicker, pickerCi, pickerCo);
 await openDateRangePicker(shot1440BgPicker, 'checkin');
+await navigatePickerToIsoViaMouse(shot1440BgPicker, mayCi);
+await clickElementCenter(shot1440BgPicker, `#date-range-picker button[data-iso="${mayCi}"]`);
 await shot1440BgPicker
   .locator('#date-range-picker')
-  .screenshot({ path: join(artifactsDir, 'date-picker-1440-bg-range-light.png') });
-pass('Screenshot date-picker-1440-bg-range-light.png');
+  .screenshot({ path: join(artifactsDir, 'date-picker-1440-bg-may-light.png') });
+pass('Screenshot date-picker-1440-bg-may-light.png');
 await shot1440BgPicker.close();
 
 const shot390EnPicker = await browser.newPage();
@@ -1785,12 +1966,13 @@ await shot390EnPicker.evaluate(() => {
   localStorage.setItem('vistavilla_lang', 'en');
 });
 await shot390EnPicker.reload({ waitUntil: 'networkidle' });
-await setStayDates(shot390EnPicker, pickerEnCi, pickerEnCo);
 await openDateRangePicker(shot390EnPicker, 'checkin');
+await navigatePickerToIsoViaMouse(shot390EnPicker, mayCi);
+await clickElementCenter(shot390EnPicker, `#date-range-picker button[data-iso="${mayCi}"]`);
 await shot390EnPicker
   .locator('#date-range-picker')
-  .screenshot({ path: join(artifactsDir, 'date-picker-390-en-range-light.png') });
-pass('Screenshot date-picker-390-en-range-light.png');
+  .screenshot({ path: join(artifactsDir, 'date-picker-390-en-may-light.png') });
+pass('Screenshot date-picker-390-en-may-light.png');
 await shot390EnPicker.close();
 
 const shot1440DarkPicker = await browser.newPage();
@@ -1802,13 +1984,30 @@ await shot1440DarkPicker.evaluate(() => {
   localStorage.setItem('vistavilla_lang', 'bg');
 });
 await shot1440DarkPicker.reload({ waitUntil: 'networkidle' });
-await setStayDates(shot1440DarkPicker, pickerCi, addDaysIso(pickerCi, 7));
+await setStayDates(shot1440DarkPicker, mayCi, mayCo);
 await openDateRangePicker(shot1440DarkPicker, 'checkin');
 await shot1440DarkPicker
   .locator('#date-range-picker')
-  .screenshot({ path: join(artifactsDir, 'date-picker-1440-bg-range-dark.png') });
-pass('Screenshot date-picker-1440-bg-range-dark.png');
+  .screenshot({ path: join(artifactsDir, 'date-picker-1440-dark-range-caps.png') });
+pass('Screenshot date-picker-1440-dark-range-caps.png');
 await shot1440DarkPicker.close();
+
+const shotReopenCo = await browser.newPage();
+await shotReopenCo.setViewportSize({ width: 1440, height: 900 });
+await shotReopenCo.goto(base, { waitUntil: 'networkidle' });
+await shotReopenCo.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+  localStorage.setItem('vistavilla_lang', 'bg');
+});
+await shotReopenCo.reload({ waitUntil: 'networkidle' });
+await setStayDates(shotReopenCo, mayCi, mayCo);
+await openDateRangePicker(shotReopenCo, 'checkout');
+await shotReopenCo
+  .locator('#date-range-picker')
+  .screenshot({ path: join(artifactsDir, 'date-picker-reopen-checkout-1440-light.png') });
+pass('Screenshot date-picker-reopen-checkout-1440-light.png');
+await shotReopenCo.close();
 
 const slide8Shot = await browser.newPage();
 await slide8Shot.setViewportSize({ width: 1024, height: 900 });

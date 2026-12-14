@@ -177,6 +177,7 @@ function applyLanguage(lang) {
   renderGuestsUI();
   updateDateDisplays();
   renderPricingUI();
+  dateRangePicker?.refreshA11y?.();
   initPhoneCTAs();
 
   const promoInput = document.getElementById('promo-code');

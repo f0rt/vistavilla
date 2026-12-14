@@ -560,6 +560,9 @@ svg.i.l {
   border-radius: var(--radius-md);
   overflow: hidden;
 }
+body.date-picker-open .sel {
+  overflow: visible;
+}
 .dates-wrap {
   position: relative;
   min-width: 0;
@@ -590,6 +593,14 @@ svg.i.l {
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.18);
   max-width: 100%;
   box-sizing: border-box;
+}
+.date-picker.date-picker--portal {
+  position: fixed;
+  left: 0;
+  top: 0;
+  right: auto;
+  margin: 0;
+  z-index: 260;
 }
 .date-picker__head {
   display: flex;
@@ -673,30 +684,31 @@ svg.i.l {
   color: var(--ink);
 }
 .cal-day--range-start,
-.cal-day--preview-end.cal-day--range-start {
-  background: var(--cta-bg);
+.cal-day--range-end,
+.cal-day--preview-end {
+  background: #0b4d3e;
   color: #fff;
+}
+.cal-day--range-start,
+.cal-day--preview-end.cal-day--range-start {
   border-radius: 999px 0 0 999px;
 }
 .cal-day--range-end,
 .cal-day--preview-end {
-  background: var(--cta-bg);
-  color: #fff;
   border-radius: 0 999px 999px 0;
 }
 .cal-day--range-start.cal-day--range-end {
   border-radius: 999px;
 }
+.cal-day--range-start.cal-day--disabled,
+.cal-day--range-end.cal-day--disabled {
+  opacity: 1;
+  color: #fff;
+}
 [data-theme='light'] .cal-day--in-range,
 [data-theme='light'] .cal-day--preview-in-range {
   background: color-mix(in srgb, var(--cta-bg) 22%, #fff);
   color: #1a2330;
-}
-[data-theme='light'] .cal-day--range-start,
-[data-theme='light'] .cal-day--range-end,
-[data-theme='light'] .cal-day--preview-end {
-  background: #0d5c4a;
-  color: #fff;
 }
 .date-cell {
   display: flex;

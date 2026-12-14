@@ -1,5 +1,5 @@
 import { addDaysIso, getTodayIso, parseIsoDate } from './pricing.js';
-import { formatStayNightsLabel } from './i18n.js';
+import { formatStayNightsLabel, TRANSLATIONS } from './i18n.js';
 
 const WEEKDAYS_BG = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
 const WEEKDAYS_EN = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
@@ -21,6 +21,7 @@ export function createDateRangePicker(hooks) {
   const nightCountEl = document.getElementById('date-picker-night-count');
   const prevBtn = document.getElementById('date-picker-prev');
   const nextBtn = document.getElementById('date-picker-next');
+  const anchor = document.getElementById('date-picker-anchor');
   if (!root || !grid || !monthLabel) {
     return { open: () => {}, close: () => {}, isOpen: () => false };
   }
@@ -38,6 +39,10 @@ export function createDateRangePicker(hooks) {
     return hooks.getLang() === 'en' ? 'en' : 'bg';
   }
 
+  function dict() {
+    return TRANSLATIONS[lang()];
+  }
+
   function todayIso() {
     return getTodayIso();
   }
@@ -53,15 +58,19 @@ export function createDateRangePicker(hooks) {
     viewMonth = dt.getUTCMonth();
   }
 
+  function checkoutMinIso() {
+    if (phase === 'checkout') return pendingCheckin || hooks.getCheckin();
+    return pendingCheckin;
+  }
+
   function isDisabled(iso) {
     if (!iso || !parseIsoDate(iso)) return true;
     if (iso < todayIso()) return true;
-    const ci = phase === 'checkout' ? pendingCheckin || hooks.getCheckin() : pendingCheckin;
-    if (phase === 'checkout' && ci && iso <= ci) return true;
+    const ci = checkoutMinIso();
+    if (phase === 'checkout' && ci && iso < ci) return true;
     return false;
   }
 
-  /** Range cannot include a day that would be unselectable (past, etc.). */
   function rangeWouldCrossDisabled(fromIso, toIso) {
     if (!fromIso || !toIso || toIso <= fromIso) return true;
     let cur = addDaysIso(fromIso, 1);
@@ -94,11 +103,12 @@ export function createDateRangePicker(hooks) {
 
   function dayClasses(iso) {
     const classes = ['cal-day'];
-    if (isDisabled(iso)) classes.push('cal-day--disabled');
     const start = rangeStartIso();
     const end = rangeEndIso();
+    const isStart = start && iso === start;
+    if (isDisabled(iso) && !isStart) classes.push('cal-day--disabled');
     if (start && end && iso > start && iso < end) classes.push('cal-day--in-range');
-    if (start && iso === start) {
+    if (isStart) {
       classes.push('cal-day--range-start');
       if (!end || end === start) classes.push('cal-day--range-end');
     }
@@ -111,10 +121,19 @@ export function createDateRangePicker(hooks) {
       !rangeWouldCrossDisabled(pendingCheckin, hoverIso)
     ) {
       if (iso > pendingCheckin && iso < hoverIso) classes.push('cal-day--preview-in-range');
-      if (iso === hoverIso) classes.push('cal-day--preview-end');
+      if (iso === hoverIso) {
+        classes.push('cal-day--preview-end');
+        classes.push('cal-day--range-end');
+      }
     }
     if (focusIso === iso) classes.push('cal-day--focused');
     return classes.join(' ');
+  }
+
+  function updateNavLabels() {
+    const t = dict();
+    if (prevBtn) prevBtn.setAttribute('aria-label', t.datePickerPrevMonth || 'Previous month');
+    if (nextBtn) nextBtn.setAttribute('aria-label', t.datePickerNextMonth || 'Next month');
   }
 
   function updateNightCount() {
@@ -149,8 +168,17 @@ export function createDateRangePicker(hooks) {
     return new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(dt);
   }
 
+  function syncDayButtonState(btn, iso) {
+    btn.className = dayClasses(iso);
+    btn.setAttribute('tabindex', focusIso === iso ? '0' : '-1');
+    const start = rangeStartIso();
+    const disable = isDisabled(iso) && !(start && iso === start);
+    btn.disabled = disable;
+  }
+
   function renderGrid() {
     monthLabel.textContent = monthTitle();
+    updateNavLabels();
     grid.innerHTML = '';
     const weekdays = lang() === 'bg' ? WEEKDAYS_BG : WEEKDAYS_EN;
     const head = document.createElement('div');
@@ -179,12 +207,10 @@ export function createDateRangePicker(hooks) {
       const iso = isoFromParts(viewYear, viewMonth, d);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = dayClasses(iso);
       btn.textContent = String(d);
       btn.dataset.iso = iso;
       btn.setAttribute('role', 'gridcell');
-      btn.setAttribute('tabindex', focusIso === iso ? '0' : '-1');
-      if (isDisabled(iso)) btn.disabled = true;
+      syncDayButtonState(btn, iso);
       btn.addEventListener('click', (e) => {
         e.stopPropagation();
         selectDay(iso);
@@ -205,16 +231,35 @@ export function createDateRangePicker(hooks) {
     grid.querySelectorAll('button[data-iso]').forEach((btn) => {
       const iso = btn.dataset.iso;
       if (!iso) return;
-      btn.className = dayClasses(iso);
-      btn.setAttribute('tabindex', focusIso === iso ? '0' : '-1');
+      syncDayButtonState(btn, iso);
     });
     updateNightCount();
   }
 
+  function focusDayButton(iso) {
+    if (iso) focusIso = iso;
+    requestAnimationFrame(() => {
+      let btn = focusIso ? grid.querySelector(`button[data-iso="${focusIso}"]`) : null;
+      if (!btn || btn.disabled) {
+        btn = grid.querySelector('.date-picker__cells button[data-iso]:not([disabled])');
+      }
+      btn?.focus({ preventScroll: true });
+    });
+  }
+
+  function firstFocusableInPicker() {
+    const days = grid.querySelector('.date-picker__cells button[data-iso]:not([disabled])');
+    return days || prevBtn || nextBtn;
+  }
+
+  function focusablesInPicker() {
+    return [...root.querySelectorAll('button:not([disabled])')].filter(
+      (el) => el.offsetParent !== null || el === document.activeElement
+    );
+  }
+
   function moveFocus(delta) {
     const iso = focusIso || pendingCheckin || hooks.getCheckin() || todayIso();
-    let dt = parseIsoDate(iso);
-    if (!dt) dt = parseIsoDate(todayIso());
     const next = addDaysIso(iso, delta);
     if (parseIsoDate(next).getUTCMonth() !== viewMonth || parseIsoDate(next).getUTCFullYear() !== viewYear) {
       viewYear = parseIsoDate(next).getUTCFullYear();
@@ -222,19 +267,24 @@ export function createDateRangePicker(hooks) {
     }
     focusIso = next;
     renderGrid();
-    const btn = grid.querySelector(`button[data-iso="${next}"]`);
-    btn?.focus();
+    focusDayButton(focusIso);
+  }
+
+  function preferFocusAfterCheckin(iso) {
+    const next = addDaysIso(iso, 1);
+    focusIso = !isDisabled(next) ? next : iso;
   }
 
   function selectDay(iso) {
-    if (isDisabled(iso)) return;
+    if (isDisabled(iso) && !(pendingCheckin && iso === pendingCheckin)) return;
     if (phase === 'checkin') {
       pendingCheckin = iso;
       phase = 'checkout';
-      focusIso = iso;
       hooks.onCheckinOnly(iso);
       hoverIso = '';
+      preferFocusAfterCheckin(iso);
       renderGrid();
+      focusDayButton(focusIso);
       return;
     }
     const ci = pendingCheckin || hooks.getCheckin();
@@ -244,11 +294,44 @@ export function createDateRangePicker(hooks) {
     focusAfterClose();
   }
 
+  function positionPortal() {
+    if (!anchor || !root.classList.contains('date-picker--portal')) return;
+    const rect = anchor.getBoundingClientRect();
+    const margin = 8;
+    const width = Math.min(rect.width, window.innerWidth - margin * 2);
+    let left = rect.left;
+    if (left + width > window.innerWidth - margin) left = window.innerWidth - margin - width;
+    if (left < margin) left = margin;
+    let top = rect.bottom + 4;
+    root.style.width = `${width}px`;
+    root.style.left = `${left}px`;
+    root.style.top = `${top}px`;
+    const pickerH = root.offsetHeight;
+    if (top + pickerH > window.innerHeight - margin) {
+      top = Math.max(margin, rect.top - 4 - pickerH);
+      root.style.top = `${top}px`;
+    }
+  }
+
+  function attachPortal() {
+    if (root.parentElement !== document.body) document.body.appendChild(root);
+    root.classList.add('date-picker--portal');
+    positionPortal();
+    window.addEventListener('scroll', positionPortal, true);
+    window.addEventListener('resize', positionPortal);
+  }
+
+  function detachPortalListeners() {
+    window.removeEventListener('scroll', positionPortal, true);
+    window.removeEventListener('resize', positionPortal);
+  }
+
   function openPicker(mode = 'checkin') {
     lastFocus = document.activeElement;
     open = true;
     root.hidden = false;
     document.body.classList.add('date-picker-open');
+    attachPortal();
     const ci = hooks.getCheckin();
     const co = hooks.getCheckout();
     pendingCheckin = mode === 'checkout' && ci ? ci : '';
@@ -257,15 +340,15 @@ export function createDateRangePicker(hooks) {
     focusIso = pendingCheckin || ci || todayIso();
     setViewFromIso(focusIso);
     renderGrid();
-    const btn = grid.querySelector(`button[data-iso="${focusIso}"]`);
-    if (btn && !btn.disabled) btn.focus();
-    else root.querySelector('.cal-day:not([disabled])')?.focus();
+    positionPortal();
+    focusDayButton(focusIso);
   }
 
   function closePicker(didComplete) {
     open = false;
     root.hidden = true;
     document.body.classList.remove('date-picker-open');
+    detachPortalListeners();
     hoverIso = '';
     phase = 'checkin';
     pendingCheckin = '';
@@ -273,36 +356,36 @@ export function createDateRangePicker(hooks) {
   }
 
   function focusAfterClose() {
-    const guest = document.querySelector('[data-guest-step="adults:-1"]');
-    if (guest) guest.focus();
-    else document.getElementById('inline-booking-cta')?.focus();
+    const checkoutTrig = document.querySelector('[data-date-trigger="hero-checkout"]');
+    const checkinTrig = document.querySelector('[data-date-trigger="hero-checkin"]');
+    const cta = document.getElementById('inline-booking-cta');
+    const target = checkoutTrig || checkinTrig || cta;
+    target?.focus({ preventScroll: true });
   }
 
-  prevBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    viewMonth -= 1;
-    if (viewMonth < 0) {
-      viewMonth = 11;
-      viewYear -= 1;
-    }
-    renderGrid();
-  });
-  nextBtn?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    viewMonth += 1;
-    if (viewMonth > 11) {
-      viewMonth = 0;
-      viewYear += 1;
-    }
-    renderGrid();
-  });
-
-  root.addEventListener('keydown', (e) => {
+  function handlePickerKeydown(e) {
     if (!open) return;
     if (e.key === 'Escape') {
       e.preventDefault();
+      e.stopPropagation();
       closePicker(false);
-      (lastFocus || document.querySelector('[data-date-trigger="hero-checkin"]'))?.focus();
+      (lastFocus || document.querySelector('[data-date-trigger="hero-checkin"]'))?.focus({
+        preventScroll: true,
+      });
+      return;
+    }
+    if (e.key === 'Tab') {
+      const items = focusablesInPicker();
+      if (items.length === 0) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus({ preventScroll: true });
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus({ preventScroll: true });
+      }
       return;
     }
     if (e.key === 'ArrowLeft') {
@@ -324,6 +407,31 @@ export function createDateRangePicker(hooks) {
         selectDay(t.dataset.iso);
       }
     }
+  }
+
+  document.addEventListener('keydown', handlePickerKeydown, true);
+
+  prevBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    viewMonth -= 1;
+    if (viewMonth < 0) {
+      viewMonth = 11;
+      viewYear -= 1;
+    }
+    renderGrid();
+    positionPortal();
+    (firstFocusableInPicker() || prevBtn)?.focus({ preventScroll: true });
+  });
+  nextBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    viewMonth += 1;
+    if (viewMonth > 11) {
+      viewMonth = 0;
+      viewYear += 1;
+    }
+    renderGrid();
+    positionPortal();
+    (firstFocusableInPicker() || nextBtn)?.focus({ preventScroll: true });
   });
 
   document.addEventListener('click', (e) => {
@@ -339,6 +447,7 @@ export function createDateRangePicker(hooks) {
     isOpen: () => open,
     focusAfterClose,
     refreshNightCount: updateNightCount,
+    refreshA11y: updateNavLabels,
     completeAndFocus() {
       focusAfterClose();
     },
