@@ -4,20 +4,27 @@ This replaces the previous `nginx:alpine` container that bind-mounted the repo. 
 
 ## Build and run (Docker Compose)
 
+1. Copy `.env.example` to `.env` and set SMTP credentials and enquiry addresses.
+2. On the server, restrict the secrets file: **`chmod 600 .env`** and ensure it is **owned by root** (or the user running Docker). **Never commit `.env`** — it is gitignored.
+
 ```bash
+mkdir -p data
+cp .env.example .env
+# edit .env with real values
+chmod 600 .env
 docker compose up --build -d
 ```
 
 Site: **http://localhost:8090**  
 Health: **http://localhost:8090/healthz**
 
-Enquiries append as JSON lines to `./data/enquiries.jsonl` on the host (mapped to `/data` in the container).
+Enquiries append as JSON lines to `./data/enquiries.jsonl` on the host (mapped to `/data` in the container). Email/Telegram delivery runs after a successful log write; delivery errors are logged server-side only and do not change the guest response.
 
 ## Build only
 
 ```bash
 docker build -t vistavilla:latest .
-docker run --rm -p 8090:8080 -v "$(pwd)/data:/data" vistavilla:latest
+docker run --rm -p 8090:8080 -v "$(pwd)/data:/data" --env-file .env vistavilla:latest
 ```
 
 ## Environment variables
@@ -28,24 +35,26 @@ docker run --rm -p 8090:8080 -v "$(pwd)/data:/data" vistavilla:latest
 | `STATIC_DIR` | `/static` in image | Root for `index.html`, `css/`, `js/`, `img/` |
 | `ENQUIRY_LOG_PATH` | `/data/enquiries.jsonl` | Append-only enquiry log |
 | `MIN_FILL_SECONDS` | `3` | Minimum time before form submit is accepted |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` | — | SMTP relay (optional) |
+| `ENQUIRY_RATE_LIMIT` | `5` | Max enquiries per client IP per 10 minutes (`0` = off) |
+| `SMTP_HOST` | `smtp-relay.brevo.com` | SMTP relay (Brevo on port 2525 works on DigitalOcean) |
+| `SMTP_PORT` | `2525` | SMTP port; uses **STARTTLS** when the server offers it |
+| `SMTP_USER`, `SMTP_PASS` | — | SMTP credentials (required for delivery) |
 | `ENQUIRY_TO`, `ENQUIRY_FROM` | — | Email recipient and From header (required with SMTP) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | — | Optional Telegram notification |
 
-Delivery failures (email/Telegram) do not fail the guest response as long as the JSONL write succeeds.
+**DigitalOcean droplets** block outbound SMTP on ports **25, 465, and 587**. Use a transactional relay on **2525** (default above) or another provider-approved port.
+
+Guest names and other user-derived values are stripped of control characters before they appear in email headers. When the guest leaves a valid email as contact, `Reply-To` is set to that address.
 
 ## Jeff — production on port 8090
 
 ```bash
 cd /path/to/vistavilla
 mkdir -p data
+cp .env.example .env
+# set SMTP_USER/SMTP_PASS (Brevo), ENQUIRY_TO, ENQUIRY_FROM
+chmod 600 .env
 docker compose up --build -d
 ```
 
-With email (example):
-
-```bash
-export SMTP_HOST=smtp.example.com SMTP_PORT=587 SMTP_USER=... SMTP_PASS=...
-export ENQUIRY_TO=... ENQUIRY_FROM=noreply@vistavilla.estate
-docker compose up --build -d
-```
+Compose maps **8090:8080**, mounts **`./data:/data`**, loads **`.env`**, and restarts the container **`unless-stopped`**.

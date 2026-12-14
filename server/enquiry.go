@@ -61,14 +61,16 @@ type serverConfig struct {
 	TelegramToken  string
 	TelegramChatID string
 	MinFillSeconds float64
+	SMTPDialTimeout  time.Duration
+	SMTPTotalTimeout time.Duration
 }
 
 func loadConfig() serverConfig {
 	return serverConfig{
 		StaticDir:      envOr("STATIC_DIR", "."),
 		EnquiryLogPath: envOr("ENQUIRY_LOG_PATH", "/data/enquiries.jsonl"),
-		SMTPHost:       os.Getenv("SMTP_HOST"),
-		SMTPPort:       envOr("SMTP_PORT", "587"),
+		SMTPHost:       envOr("SMTP_HOST", "smtp-relay.brevo.com"),
+		SMTPPort:       envOr("SMTP_PORT", "2525"),
 		SMTPUser:       os.Getenv("SMTP_USER"),
 		SMTPPass:       os.Getenv("SMTP_PASS"),
 		EnquiryTo:      os.Getenv("ENQUIRY_TO"),
@@ -237,12 +239,10 @@ func filepathDir(path string) string {
 
 func deliverEnquiry(cfg serverConfig, rec enquiryRecord) {
 	body := formatEnquiryEmail(rec)
-	subject := fmt.Sprintf("Vista Villa — запитване от %s, %s–%s", rec.Name, rec.Checkin, rec.Checkout)
-	if rec.Lang == "en" {
-		subject = fmt.Sprintf("Vista Villa — enquiry from %s, %s–%s", rec.Name, rec.Checkin, rec.Checkout)
-	}
+	subject := enquirySubject(rec)
+	replyTo := guestReplyTo(rec.Contact)
 	if cfg.SMTPHost != "" && cfg.EnquiryTo != "" && cfg.EnquiryFrom != "" {
-		if err := sendSMTP(cfg, cfg.EnquiryTo, subject, body); err != nil {
+		if err := sendSMTP(cfg, cfg.EnquiryTo, subject, body, replyTo); err != nil {
 			log.Printf("smtp delivery failed: %v", err)
 		}
 	}

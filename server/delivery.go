@@ -1,19 +1,113 @@
 package main
 
 import (
+	"context"
+	"crypto/tls"
 	"fmt"
 	"net"
 	"net/http"
 	"net/smtp"
 	"net/url"
+	"time"
 )
 
-func sendSMTP(cfg serverConfig, to, subject, body string) error {
+const (
+	defaultSMTPDialTimeout  = 10 * time.Second
+	defaultSMTPTotalTimeout = 20 * time.Second
+)
+
+func (cfg serverConfig) smtpDialTimeout() time.Duration {
+	if cfg.SMTPDialTimeout > 0 {
+		return cfg.SMTPDialTimeout
+	}
+	return defaultSMTPDialTimeout
+}
+
+func (cfg serverConfig) smtpTotalTimeout() time.Duration {
+	if cfg.SMTPTotalTimeout > 0 {
+		return cfg.SMTPTotalTimeout
+	}
+	return defaultSMTPTotalTimeout
+}
+
+func sendSMTP(cfg serverConfig, to, subject, body, replyTo string) error {
+	msg := buildPlainEmail(cfg.EnquiryFrom, to, subject, replyTo, body)
+	ctx, cancel := context.WithTimeout(context.Background(), cfg.smtpTotalTimeout())
+	defer cancel()
+	return sendSMTPMessage(ctx, cfg, to, msg)
+}
+
+func sendSMTPMessage(ctx context.Context, cfg serverConfig, to string, msg []byte) error {
 	addr := net.JoinHostPort(cfg.SMTPHost, cfg.SMTPPort)
-	auth := smtp.PlainAuth("", cfg.SMTPUser, cfg.SMTPPass, cfg.SMTPHost)
-	msg := []byte(fmt.Sprintf("To: %s\r\nFrom: %s\r\nSubject: %s\r\nContent-Type: text/plain; charset=UTF-8\r\n\r\n%s",
-		to, cfg.EnquiryFrom, subject, body))
-	return smtp.SendMail(addr, auth, cfg.EnquiryFrom, []string{to}, msg)
+	dialer := &net.Dialer{Timeout: cfg.smtpDialTimeout()}
+
+	var conn net.Conn
+	errCh := make(chan error, 1)
+	go func() {
+		c, err := dialer.DialContext(ctx, "tcp", addr)
+		if err != nil {
+			errCh <- err
+			return
+		}
+		conn = c
+		errCh <- nil
+	}()
+
+	select {
+	case <-ctx.Done():
+		return fmt.Errorf("smtp dial timed out: %w", ctx.Err())
+	case err := <-errCh:
+		if err != nil {
+			return fmt.Errorf("smtp dial: %w", err)
+		}
+	}
+	defer conn.Close()
+
+	if deadline, ok := ctx.Deadline(); ok {
+		_ = conn.SetDeadline(deadline)
+	}
+
+	host, _, _ := net.SplitHostPort(addr)
+	client, err := smtp.NewClient(conn, host)
+	if err != nil {
+		return fmt.Errorf("smtp client: %w", err)
+	}
+	defer client.Close()
+
+	if ok, _ := client.Extension("STARTTLS"); ok {
+		tlsCfg := &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
+		if err := client.StartTLS(tlsCfg); err != nil {
+			return fmt.Errorf("smtp STARTTLS failed: %w", err)
+		}
+	}
+
+	if cfg.SMTPUser != "" || cfg.SMTPPass != "" {
+		auth := smtp.PlainAuth("", cfg.SMTPUser, cfg.SMTPPass, host)
+		if err := client.Auth(auth); err != nil {
+			return fmt.Errorf("smtp auth: %w", err)
+		}
+	}
+
+	from := sanitizeMailHeader(cfg.EnquiryFrom, maxHeaderValueLen)
+	to = sanitizeMailHeader(to, maxHeaderValueLen)
+	if err := client.Mail(from); err != nil {
+		return fmt.Errorf("smtp MAIL FROM: %w", err)
+	}
+	if err := client.Rcpt(to); err != nil {
+		return fmt.Errorf("smtp RCPT TO: %w", err)
+	}
+	w, err := client.Data()
+	if err != nil {
+		return fmt.Errorf("smtp DATA: %w", err)
+	}
+	if _, err := w.Write(msg); err != nil {
+		_ = w.Close()
+		return fmt.Errorf("smtp write: %w", err)
+	}
+	if err := w.Close(); err != nil {
+		return fmt.Errorf("smtp close data: %w", err)
+	}
+	return client.Quit()
 }
 
 func sendTelegram(token, chatID, text string) error {

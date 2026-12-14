@@ -1,20 +1,9 @@
 services:
   vistavilla:
     build: .
+    restart: unless-stopped
+    env_file: .env
     ports:
       - "8090:8080"
     volumes:
       - ./data:/data
-    environment:
-      # ENQUIRY_LOG_PATH: /data/enquiries.jsonl
-      # Optional email delivery (all required when SMTP_HOST is set):
-      # SMTP_HOST: smtp.example.com
-      # SMTP_PORT: "587"
-      # SMTP_USER: user
-      # SMTP_PASS: secret
-      # ENQUIRY_TO: miryana@example.com
-      # ENQUIRY_FROM: noreply@vistavilla.estate
-      # Optional Telegram:
-      # TELEGRAM_BOT_TOKEN: ""
-      # TELEGRAM_CHAT_ID: ""
-      MIN_FILL_SECONDS: "3"
