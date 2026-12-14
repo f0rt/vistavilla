@@ -26,7 +26,7 @@ func main() {
 	cfg := loadConfig()
 	e := echo.New()
 	e.HideBanner = true
-	e.IPExtractor = echo.ExtractIPDirect()
+	e.IPExtractor = proxyAwareIPExtractor()
 	e.Pre(middleware.RemoveTrailingSlash())
 	e.Use(middleware.Secure())
 	e.Use(middleware.Gzip())

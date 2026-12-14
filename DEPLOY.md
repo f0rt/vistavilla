@@ -39,7 +39,7 @@ docker run --rm -p 8090:8080 -v "$(pwd)/data:/data" --env-file .env vistavilla:l
 | `SMTP_HOST` | `smtp-relay.brevo.com` | SMTP relay (Brevo on port 2525 works on DigitalOcean) |
 | `SMTP_PORT` | `2525` | SMTP port; uses **STARTTLS** when the server offers it |
 | `SMTP_USER`, `SMTP_PASS` | — | SMTP credentials (required for delivery) |
-| `ENQUIRY_TO`, `ENQUIRY_FROM` | — | Email recipient and From header (required with SMTP) |
+| `ENQUIRY_TO`, `ENQUIRY_FROM` | — | Enquiry recipients (`ENQUIRY_TO`: one address or comma-separated list; spaces trimmed) and From header (required with SMTP) |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | — | Optional Telegram notification |
 
 **DigitalOcean droplets** block outbound SMTP on ports **25, 465, and 587**. Use a transactional relay on **2525** (default above) or another provider-approved port.

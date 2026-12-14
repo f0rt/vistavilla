@@ -38,7 +38,7 @@ func TestSMTPTimeoutOnUnresponsiveServer(t *testing.T) {
 	start := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), cfg.smtpTotalTimeout())
 	defer cancel()
-	err = sendSMTPMessage(ctx, cfg, "to@example.com", msg)
+	err = sendSMTPMessage(ctx, cfg, []string{"to@example.com"}, msg)
 	elapsed := time.Since(start)
 
 	require.Error(t, err)
@@ -70,6 +70,6 @@ func TestSMTPSTARTTLSRequiredWhenOffered(t *testing.T) {
 	msg := buildPlainEmail(cfg.EnquiryFrom, "to@example.com", "sub", "", "body")
 	ctx, cancel := context.WithTimeout(context.Background(), cfg.smtpTotalTimeout())
 	defer cancel()
-	err = sendSMTPMessage(ctx, cfg, "to@example.com", msg)
+	err = sendSMTPMessage(ctx, cfg, []string{"to@example.com"}, msg)
 	require.Error(t, err)
 }

@@ -241,9 +241,14 @@ func deliverEnquiry(cfg serverConfig, rec enquiryRecord) {
 	body := formatEnquiryEmail(rec)
 	subject := enquirySubject(rec)
 	replyTo := guestReplyTo(rec.Contact)
-	if cfg.SMTPHost != "" && cfg.EnquiryTo != "" && cfg.EnquiryFrom != "" {
-		if err := sendSMTP(cfg, cfg.EnquiryTo, subject, body, replyTo); err != nil {
-			log.Printf("smtp delivery failed: %v", err)
+	if cfg.SMTPHost != "" && cfg.EnquiryFrom != "" {
+		recipients, err := parseEnquiryRecipients(cfg.EnquiryTo)
+		if err != nil {
+			log.Printf("smtp delivery skipped: %v", err)
+		} else if len(recipients) > 0 {
+			if err := sendSMTP(cfg, recipients, subject, body, replyTo); err != nil {
+				log.Printf("smtp delivery failed: %v", err)
+			}
 		}
 	}
 	if cfg.TelegramToken != "" && cfg.TelegramChatID != "" {
