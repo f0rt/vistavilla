@@ -316,38 +316,72 @@ export function createDateRangePicker(hooks) {
     focusAfterClose();
   }
 
+  const MIN_PICKER_VIEW_PX = 340;
+
+  function headerBottomPx() {
+    return document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 8;
+  }
+
+  /** Scroll the window (never .sel) so the anchor can show a full picker below the header. */
+  function scrollWindowForPickerRoom() {
+    if (!anchor) return;
+    const margin = 8;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const targetFieldTop = headerBottomPx() + 6;
+    const rect = anchor.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom - margin;
+    if (spaceBelow >= MIN_PICKER_VIEW_PX) return;
+    const scrollDelta = rect.top - targetFieldTop;
+    if (scrollDelta <= 1) return;
+    const targetY = Math.max(0, window.scrollY + scrollDelta);
+    window.scrollTo({ top: targetY, behavior: reduce ? 'auto' : 'smooth' });
+  }
+
   function positionPortal() {
     if (!anchor || !root.classList.contains('date-picker--portal')) return;
     const bodyEl = document.getElementById('date-picker-body');
     const headEl = root.querySelector('.date-picker__head');
-    const rect = anchor.getBoundingClientRect();
     const margin = 8;
-    const headerBottom =
-      document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? margin;
-    const minTop = Math.max(margin, headerBottom + 4);
+    const minTop = Math.max(margin, headerBottomPx() + 4);
+    const rect = anchor.getBoundingClientRect();
     const width = Math.min(rect.width, window.innerWidth - margin * 2);
     let left = rect.left;
     if (left + width > window.innerWidth - margin) left = window.innerWidth - margin - width;
     if (left < margin) left = margin;
-    let top = Math.max(rect.bottom + 4, minTop);
     root.style.width = `${width}px`;
     root.style.left = `${left}px`;
+
+    const topBelow = Math.max(rect.bottom + 4, minTop);
+    root.style.top = `${topBelow}px`;
+    const pickerH = root.offsetHeight || MIN_PICKER_VIEW_PX;
+    const needH = Math.min(pickerH, MIN_PICKER_VIEW_PX);
+    const spaceBelow = window.innerHeight - margin - topBelow;
+    const spaceAbove = rect.top - minTop - 4;
+
+    let top = topBelow;
+    if (spaceBelow < needH && spaceAbove > spaceBelow && spaceAbove >= needH) {
+      top = Math.max(minTop, rect.top - 4 - pickerH);
+    }
     root.style.top = `${top}px`;
     const maxRootH = window.innerHeight - margin - top;
     root.style.maxHeight = `${maxRootH}px`;
     const headH = headEl?.offsetHeight ?? 0;
     const pad = 24;
     if (bodyEl) {
-      bodyEl.style.maxHeight = `${Math.max(100, maxRootH - headH - pad)}px`;
+      bodyEl.style.maxHeight = `${Math.max(120, maxRootH - headH - pad)}px`;
     }
   }
+
+  let portalListenersAttached = false;
 
   function attachPortal() {
     if (root.parentElement !== document.body) document.body.appendChild(root);
     root.classList.add('date-picker--portal');
-    positionPortal();
-    window.addEventListener('scroll', positionPortal, true);
-    window.addEventListener('resize', positionPortal);
+    if (!portalListenersAttached) {
+      window.addEventListener('scroll', positionPortal, true);
+      window.addEventListener('resize', positionPortal);
+      portalListenersAttached = true;
+    }
   }
 
   function detachPortalListeners() {
@@ -370,7 +404,11 @@ export function createDateRangePicker(hooks) {
     setViewFromIso(focusIso);
     renderGrid();
     updateNightCount();
+    scrollWindowForPickerRoom();
     positionPortal();
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      requestAnimationFrame(() => positionPortal());
+    }
     focusDayButton(focusIso);
   }
 

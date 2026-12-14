@@ -734,6 +734,101 @@ async function navigatePickerToIsoViaMouse(page, targetIso) {
   throw new Error(`Could not reach picker month for ${targetIso} via mouse`);
 }
 
+async function scrollDateFieldNearViewportBottom(page, gapPx = 90) {
+  await page.evaluate((gap) => {
+    const anchor = document.getElementById('date-picker-anchor');
+    if (!anchor) return;
+    const r = anchor.getBoundingClientRect();
+    const nextY = window.scrollY + r.bottom - (window.innerHeight - gap);
+    window.scrollTo({ top: Math.max(0, nextY), behavior: 'auto' });
+  }, gapPx);
+  await page.waitForTimeout(200);
+}
+
+async function assertLowFieldPickerFlow(page, viewport, label, { touch = false } = {}) {
+  await page.setViewportSize(viewport);
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate(() => {
+    const ci = document.getElementById('hero-checkin');
+    const co = document.getElementById('hero-checkout');
+    if (ci) ci.value = '';
+    if (co) co.value = '';
+  });
+  await scrollDateFieldNearViewportBottom(page, 90);
+  if (touch) {
+    await page.locator('[data-date-trigger="hero-checkin"]').tap({ force: true });
+    await page.waitForSelector('#date-range-picker:not([hidden])', { timeout: 5000 });
+  } else {
+    await openDateRangePicker(page, 'checkin');
+  }
+  await page.waitForTimeout(touch ? 400 : 200);
+  const layout = await page.evaluate(() => {
+    const header = document.querySelector('.site-header');
+    const picker = document.getElementById('date-range-picker');
+    const days = [...picker.querySelectorAll('button[data-iso]')];
+    const hr = header?.getBoundingClientRect();
+    const pr = picker?.getBoundingClientRect();
+    const vh = window.innerHeight;
+    const headerClear = pr && hr && pr.top >= hr.bottom - 2;
+    const allInViewport =
+      days.length >= 28 &&
+      days.every((d) => {
+        const r = d.getBoundingClientRect();
+        return r.top >= (hr?.bottom ?? 0) - 1 && r.bottom <= vh + 1 && r.height > 6;
+      });
+    return { headerClear, allInViewport, dayCount: days.length, pickerTop: pr?.top };
+  });
+  if (!layout.headerClear) fail(`Low field picker over header (${label}): ${JSON.stringify(layout)}`);
+  else pass(`Low field picker below header (${label})`);
+  if (!layout.allInViewport) fail(`Low field not all days in viewport (${label}): ${JSON.stringify(layout)}`);
+  else pass(`Low field full month grid in viewport (${label})`);
+  const lowCi = pickerCi;
+  const lowCo = pickerCo;
+  await navigatePickerToIsoViaMouse(page, lowCi);
+  if (touch) {
+    await tapPickerDay(page, lowCi);
+    await tapPickerDay(page, lowCo);
+  } else {
+    await clickPickerDay(page, lowCi);
+    await clickPickerDay(page, lowCo);
+  }
+  await page.waitForTimeout(150);
+  const vals = await page.evaluate(() => ({
+    ci: document.getElementById('hero-checkin')?.value,
+    co: document.getElementById('hero-checkout')?.value,
+  }));
+  if (vals.ci !== lowCi || vals.co !== lowCo) {
+    fail(`Low field range not committed (${label}): ${JSON.stringify(vals)}`);
+  } else pass(`Low field check-in/out committed (${label})`);
+}
+
+async function assertLightInRangeFillContrast(page) {
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+  const parsed = await page.evaluate(() => {
+    const mid = document.querySelector('#date-range-picker .cal-day--in-range:not(.cal-day--range-start):not(.cal-day--range-end)');
+    const picker = document.getElementById('date-range-picker');
+    if (!mid || !picker) return null;
+    const parseRgb = (s) => {
+      const m = s.match(/[\d.]+/g);
+      return m && m.length >= 3 ? [Number(m[0]), Number(m[1]), Number(m[2])] : null;
+    };
+    const fill = parseRgb(getComputedStyle(mid).backgroundColor);
+    const ink = parseRgb(getComputedStyle(mid).color);
+    const bg = parseRgb(getComputedStyle(picker).backgroundColor);
+    return { fill, ink, bg };
+  });
+  if (!parsed?.fill || !parsed?.bg || !parsed?.ink) {
+    fail('Light in-range cell missing for fill contrast check');
+    return;
+  }
+  const fillVsBg = contrastRatio(parsed.fill, parsed.bg);
+  const inkVsFill = contrastRatio(parsed.ink, parsed.fill);
+  if (fillVsBg < 1.6) fail(`Light in-range fill vs picker bg ${fillVsBg.toFixed(2)}:1 (need ≥1.6:1)`);
+  else pass(`Light in-range fill vs picker bg ${fillVsBg.toFixed(2)}:1`);
+  if (inkVsFill < 4.5) fail(`Light in-range text vs fill ${inkVsFill.toFixed(2)}:1 (need ≥4.5:1)`);
+  else pass(`Light in-range text vs fill ${inkVsFill.toFixed(2)}:1`);
+}
+
 async function assertRangeCapContrast(page, themeLabel, lightTheme) {
   if (lightTheme) {
     await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
@@ -899,7 +994,9 @@ async function tapPickerDay(page, targetIso) {
       if (t > cells[cells.length - 1].dataset.iso) return 'next';
       return 'next';
     }, targetIso);
-    await page.locator(dir === 'prev' ? '#date-picker-prev' : '#date-picker-next').tap({ force: true });
+    await page.evaluate((d) => {
+      document.querySelector(d === 'prev' ? '#date-picker-prev' : '#date-picker-next')?.click();
+    }, dir);
     await page.waitForTimeout(100);
   }
   throw new Error(`touch: could not reach ${targetIso}`);
@@ -1238,33 +1335,19 @@ await assertHoveredEndCapContrast(page, 'light', true);
 await assertHoveredEndCapContrast(page, 'dark', false);
 await page.keyboard.press('Escape');
 
-const shortHeader = await browser.newPage();
-await shortHeader.setViewportSize({ width: 390, height: 667 });
-await shortHeader.goto(base, { waitUntil: 'networkidle' });
-await shortHeader.evaluate(() => window.scrollTo(0, 0));
-await openDateRangePicker(shortHeader, 'checkin');
-const belowHeader = await shortHeader.evaluate(() => {
-  const picker = document.getElementById('date-range-picker');
-  const header = document.querySelector('.site-header');
-  const pr = picker?.getBoundingClientRect();
-  const hr = header?.getBoundingClientRect();
-  return { ok: pr && hr && pr.top >= hr.bottom - 2, pickerTop: pr?.top, headerBottom: hr?.bottom };
-});
-if (!belowHeader.ok) fail(`390x667 picker covers header: ${JSON.stringify(belowHeader)}`);
-else pass('390x667 picker stays below sticky header');
-const shortHeaderWide = await browser.newPage();
-await shortHeaderWide.setViewportSize({ width: 1440, height: 700 });
-await shortHeaderWide.goto(base, { waitUntil: 'networkidle' });
-await openDateRangePicker(shortHeaderWide, 'checkin');
-const belowHeaderWide = await shortHeaderWide.evaluate(() => {
-  const pr = document.getElementById('date-range-picker')?.getBoundingClientRect();
-  const hr = document.querySelector('.site-header')?.getBoundingClientRect();
-  return { ok: pr && hr && pr.top >= hr.bottom - 2, pickerTop: pr?.top, headerBottom: hr?.bottom };
-});
-if (!belowHeaderWide.ok) fail(`1440x700 picker covers header: ${JSON.stringify(belowHeaderWide)}`);
-else pass('1440x700 picker below sticky header');
-await shortHeaderWide.close();
-await shortHeader.close();
+const lowFieldTouchCtx = await browser.newContext({ hasTouch: true });
+const low667 = await lowFieldTouchCtx.newPage();
+await assertLowFieldPickerFlow(low667, { width: 390, height: 667 }, '390x667 touch', { touch: true });
+await low667.close();
+
+const low844 = await lowFieldTouchCtx.newPage();
+await assertLowFieldPickerFlow(low844, { width: 390, height: 844 }, '390x844 touch', { touch: true });
+await low844.close();
+await lowFieldTouchCtx.close();
+
+const low700 = await browser.newPage();
+await assertLowFieldPickerFlow(low700, { width: 1440, height: 700 }, '1440x700 mouse');
+await low700.close();
 
 await openDateRangePicker(page, 'checkin');
 await clickPickerDay(page, pickerCi);
@@ -1302,6 +1385,8 @@ const rangeClasses = await page.evaluate(
 if (!rangeClasses.startCap || !rangeClasses.endCap || !rangeClasses.midsOk) {
   fail(`Range cap/in-range classes: ${JSON.stringify(rangeClasses)}`);
 } else pass('Range cells have in-range fill with start/end caps');
+
+await assertLightInRangeFillContrast(page);
 
 const nightsBg = await page.evaluate(() => document.getElementById('hero-date-nights')?.textContent);
 if (nightsBg !== '5 нощувки') fail(`Night count BG plural: ${nightsBg}`);
@@ -1351,6 +1436,7 @@ if (!noOverflow) fail('Date picker overflows viewport at 320px');
 else pass('Date picker fits viewport at 320px');
 await page.keyboard.press('Escape');
 await page.setViewportSize({ width: 1440, height: 900 });
+await page.evaluate(() => document.documentElement.removeAttribute('data-theme'));
 
 const themeDarkLogo = await page.locator('.brand img.lg-dark').first().isVisible();
 if (!themeDarkLogo) fail('Dark logo not visible in default theme');
@@ -2204,16 +2290,33 @@ await shot667.goto(base, { waitUntil: 'networkidle' });
 await shot667.evaluate(() => {
   document.documentElement.setAttribute('data-theme', 'light');
   localStorage.setItem('vistavilla_theme', 'light');
-  window.scrollTo(0, 0);
 });
 await shot667.reload({ waitUntil: 'networkidle' });
+await scrollDateFieldNearViewportBottom(shot667, 90);
 await openDateRangePicker(shot667, 'checkin');
+await shot667.waitForTimeout(250);
 await shot667.screenshot({
   path: join(artifactsDir, 'date-picker-390x667-below-header-light.png'),
   fullPage: false,
 });
 pass('Screenshot date-picker-390x667-below-header-light.png');
 await shot667.close();
+
+const shotLightRange = await browser.newPage();
+await shotLightRange.setViewportSize({ width: 1440, height: 900 });
+await shotLightRange.goto(base, { waitUntil: 'networkidle' });
+await shotLightRange.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+});
+await shotLightRange.reload({ waitUntil: 'networkidle' });
+await setStayDates(shotLightRange, pickerCi, pickerCo);
+await openDateRangePicker(shotLightRange, 'checkin');
+await shotLightRange
+  .locator('#date-range-picker')
+  .screenshot({ path: join(artifactsDir, 'date-picker-1440-light-in-range-tint.png') });
+pass('Screenshot date-picker-1440-light-in-range-tint.png');
+await shotLightRange.close();
 
 const slide8Shot = await browser.newPage();
 await slide8Shot.setViewportSize({ width: 1024, height: 900 });

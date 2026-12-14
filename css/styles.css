@@ -728,8 +728,8 @@ body.date-picker-open .sel {
 }
 [data-theme='light'] .cal-day--in-range,
 [data-theme='light'] .cal-day--preview-in-range {
-  background: color-mix(in srgb, var(--cta-bg) 22%, #fff);
-  color: #1a2330;
+  background: #9ecfb5;
+  color: #14212c;
 }
 .date-cell {
   display: flex;
