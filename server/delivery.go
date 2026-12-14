@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/smtp"
 	"net/url"
+	"strings"
 	"time"
 )
 
@@ -30,14 +31,18 @@ func (cfg serverConfig) smtpTotalTimeout() time.Duration {
 	return defaultSMTPTotalTimeout
 }
 
-func sendSMTP(cfg serverConfig, to, subject, body, replyTo string) error {
-	msg := buildPlainEmail(cfg.EnquiryFrom, to, subject, replyTo, body)
+func sendSMTP(cfg serverConfig, recipients []string, subject, body, replyTo string) error {
+	if len(recipients) == 0 {
+		return fmt.Errorf("no recipients")
+	}
+	toHeader := strings.Join(recipients, ", ")
+	msg := buildPlainEmail(cfg.EnquiryFrom, toHeader, subject, replyTo, body)
 	ctx, cancel := context.WithTimeout(context.Background(), cfg.smtpTotalTimeout())
 	defer cancel()
-	return sendSMTPMessage(ctx, cfg, to, msg)
+	return sendSMTPMessage(ctx, cfg, recipients, msg)
 }
 
-func sendSMTPMessage(ctx context.Context, cfg serverConfig, to string, msg []byte) error {
+func sendSMTPMessage(ctx context.Context, cfg serverConfig, recipients []string, msg []byte) error {
 	addr := net.JoinHostPort(cfg.SMTPHost, cfg.SMTPPort)
 	dialer := &net.Dialer{Timeout: cfg.smtpDialTimeout()}
 
@@ -89,12 +94,14 @@ func sendSMTPMessage(ctx context.Context, cfg serverConfig, to string, msg []byt
 	}
 
 	from := sanitizeMailHeader(cfg.EnquiryFrom, maxHeaderValueLen)
-	to = sanitizeMailHeader(to, maxHeaderValueLen)
 	if err := client.Mail(from); err != nil {
 		return fmt.Errorf("smtp MAIL FROM: %w", err)
 	}
-	if err := client.Rcpt(to); err != nil {
-		return fmt.Errorf("smtp RCPT TO: %w", err)
+	for _, to := range recipients {
+		rcpt := sanitizeMailHeader(to, maxHeaderValueLen)
+		if err := client.Rcpt(rcpt); err != nil {
+			return fmt.Errorf("smtp RCPT TO %s: %w", rcpt, err)
+		}
 	}
 	w, err := client.Data()
 	if err != nil {

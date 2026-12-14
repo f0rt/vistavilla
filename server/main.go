@@ -23,10 +23,26 @@ func envInt(key string, def int) int {
 }
 
 func main() {
+	trustedProxies, err := parseTrustedProxies(os.Getenv("TRUSTED_PROXIES"))
+	if err != nil {
+		log.Fatal(err)
+	}
+	if list := formatTrustedProxies(trustedProxies); len(list) == 0 {
+		log.Print("TRUSTED_PROXIES: (empty) rate limit uses direct peer IP; X-Forwarded-For ignored")
+	} else {
+		log.Printf("TRUSTED_PROXIES: %s", strings.Join(list, ", "))
+	}
+
 	cfg := loadConfig()
+	recipients, err := resolveEnquiryRecipients(cfg)
+	if err != nil {
+		log.Fatal(err)
+	}
+	cfg.EnquiryRecipients = recipients
+
 	e := echo.New()
 	e.HideBanner = true
-	e.IPExtractor = echo.ExtractIPDirect()
+	e.IPExtractor = ipExtractorForTrustedProxies(trustedProxies)
 	e.Pre(middleware.RemoveTrailingSlash())
 	e.Use(middleware.Secure())
 	e.Use(middleware.Gzip())
