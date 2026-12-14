@@ -1034,7 +1034,7 @@ const mockPromoActive = async (route) => {
     contentType: 'application/json',
     body: JSON.stringify({
       active: true,
-      amount: 500,
+      perNight: 50,
       until: '2027-01-31',
       minNights: 2,
       minLeadDays: 4,
@@ -1047,7 +1047,7 @@ const mockPromoInactive = async (route) => {
     contentType: 'application/json',
     body: JSON.stringify({
       active: false,
-      amount: 500,
+      perNight: 50,
       until: '2027-01-31',
       minNights: 2,
       minLeadDays: 4,
@@ -1063,15 +1063,23 @@ await promoBgPage.waitForTimeout(180);
 const promoTotalsActive = await promoBgPage.evaluate(
   () => document.getElementById('booking-totals')?.innerText || ''
 );
-if (!promoTotalsActive.includes('Промо до 31.1')) {
-  fail(`Booking promo line missing when active: ${promoTotalsActive.slice(0, 120)}`);
+if (!promoTotalsActive.includes('€/нощ') || !promoTotalsActive.includes('× 3')) {
+  fail(`Booking promo line missing when active: ${promoTotalsActive.slice(0, 160)}`);
 } else pass('Booking promo line visible with mocked active /api/promo');
 const promoGrandActive = await readGrandTotal(promoBgPage);
-if (!promoGrandActive.includes('400')) fail(`Booking promo grand total expected €400, got ${promoGrandActive}`);
-else pass('Booking promo grand total €400 (€900 − €500)');
+if (!promoGrandActive.includes('750')) fail(`Booking promo grand total expected €750, got ${promoGrandActive}`);
+else pass('Booking promo grand total €750 (€900 − €150 per-night promo)');
 await promoBgPage.setViewportSize({ width: 1440, height: 900 });
-await promoBgPage.locator('#booking-totals').screenshot({ path: join(artifactsDir, 'promo-quote-1440-bg.png') });
-pass('Screenshot promo-quote-1440-bg.png');
+await promoBgPage.locator('#booking-totals').screenshot({
+  path: join(artifactsDir, 'promo-per-night-quote-1440-bg.png'),
+});
+pass('Screenshot promo-per-night-quote-1440-bg.png');
+await setStayDates(promoBgPage, '2027-01-10', '2027-01-17');
+await promoBgPage.waitForTimeout(120);
+const weekPromoGrand = await readGrandTotal(promoBgPage);
+if (!weekPromoGrand.includes('487') && !weekPromoGrand.includes('1 487')) {
+  fail(`7-night promo + weekly expected €1 487,50, got ${weekPromoGrand}`);
+} else pass('7 nights Jan: per-night promo before −15% → €1 487,50');
 await promoBgPage.close();
 
 const promoInactivePage = await browser.newPage();
@@ -1080,7 +1088,7 @@ await promoInactivePage.goto(base, { waitUntil: 'networkidle' });
 await setStayDates(promoInactivePage, '2027-01-14', '2027-01-17');
 await promoInactivePage.waitForTimeout(120);
 const promoHidden = await promoInactivePage.evaluate(
-  () => (document.getElementById('booking-totals')?.innerText || '').includes('Промо до 31.1:')
+  () => (document.getElementById('booking-totals')?.innerText || '').includes('€/нощ ×')
 );
 if (promoHidden) fail('Booking promo discount line visible when /api/promo inactive');
 else pass('Booking promo line hidden when /api/promo inactive');
@@ -1099,7 +1107,7 @@ await promoEnPage.waitForTimeout(180);
 const promoEnTotals = await promoEnPage.evaluate(
   () => document.getElementById('booking-totals')?.innerText || ''
 );
-if (!promoEnTotals.includes('Promo until 31 Jan')) {
+if (!promoEnTotals.includes('/night ×')) {
   fail(`EN booking promo line missing: ${promoEnTotals.slice(0, 120)}`);
 } else pass('EN booking promo line visible');
 await promoEnPage.setViewportSize({ width: 390, height: 800 });

@@ -1,7 +1,7 @@
 import { SITE_CONFIG } from './config.js';
 import {
   addDaysIso,
-  bookingPromoDiscountLabel,
+  bookingPromoLineParts,
   calculateStayPrice,
   computeStayPricing,
   formatBgnFromEur,
@@ -40,8 +40,8 @@ const state = {
 
 const THEME_STORAGE_KEY = 'vistavilla_theme';
 
-/** @type {{active: boolean, amount: number, until: string, minNights: number, minLeadDays: number}} */
-let apiPromo = { active: false, amount: 0, until: '', minNights: 2, minLeadDays: 4 };
+/** @type {{active: boolean, perNight: number, until: string, minNights: number, minLeadDays: number}} */
+let apiPromo = { active: false, perNight: 0, until: '', minNights: 2, minLeadDays: 4 };
 
 const SVG_CHECK = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>`;
 const SVG_INFO = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>`;
@@ -402,21 +402,23 @@ function buildBookingTotalsHtml(calc) {
 
   const promoHint = buildBookingPromoIneligibleHtml(pricing.bookingPromoIneligibleNotes);
 
-  if (pricing.bookingPromoApplied && pricing.bookingPromoAmountEur > 0) {
-    const promoLabel = bookingPromoDiscountLabel(apiPromo.until, state.lang);
-    return `
-      ${rows}
-      ${discountRows}
-      <hr>
-      <div class="tot__row tot__row--pre"><span>${escapeHtml(dict.stayTotalLabel)}</span><span class="num">${escapeHtml(formatEur(pricing.prePromoTotalEur, state.lang))}</span></div>
-      ${buildDiscountRow(promoLabel, pricing.bookingPromoAmountEur)}
-      <div class="tot__grand tot__grand--final"><span>${escapeHtml(dict.totalLabel)}</span><b class="num">${escapeHtml(formatEur(pricing.grandTotalEur, state.lang))}</b></div>
-      ${splitNote}
-    `;
+  const subtotalRow = `<div class="tot__row tot__row--pre"><span>${escapeHtml(dict.stayTotalLabel)}</span><span class="num">${escapeHtml(formatEur(pricing.subtotalEur, state.lang))}</span></div>`;
+
+  let bookingPromoRow = '';
+  if (pricing.bookingPromoApplied && pricing.bookingPromoDiscountEur > 0) {
+    const promoParts = bookingPromoLineParts(
+      pricing.bookingPromoPerNightEur,
+      pricing.nights,
+      pricing.bookingPromoDiscountEur,
+      state.lang
+    );
+    bookingPromoRow = `<div class="tot__row tot__row--disc"><span>${escapeHtml(promoParts.left)}</span><span class="num">${escapeHtml(promoParts.right)}</span></div>`;
   }
 
   return `
     ${rows}
+    ${subtotalRow}
+    ${bookingPromoRow}
     ${discountRows}
     <hr>
     <div class="tot__grand tot__grand--final"><span>${escapeHtml(dict.totalLabel)}</span><b class="num">${escapeHtml(formatEur(pricing.grandTotalEur, state.lang))}</b></div>
@@ -751,24 +753,28 @@ function buildSummaryBoxHtml(calc) {
     )
     .join('');
 
-  let promoRow = '';
+  let pctDiscountRow = '';
   if (pricing.longStayDiscountEur > 0) {
     const label =
       pricing.longStayKind === 'monthly' ? dict.discountMonthlyLine : dict.discountWeeklyLine;
-    promoRow = `<div class="summary-box__row" style="color:var(--accent-label);"><span>${escapeHtml(label)}</span><span class="tabular">−${escapeHtml(formatEur(pricing.longStayDiscountEur, state.lang))}</span></div>`;
+    pctDiscountRow = `<div class="summary-box__row" style="color:var(--accent-label);"><span>${escapeHtml(label)}</span><span class="tabular">−${escapeHtml(formatEur(pricing.longStayDiscountEur, state.lang))}</span></div>`;
   } else if (pricing.vistaActive) {
-    promoRow = `<div class="summary-box__row" style="color:var(--accent-label);"><span>${escapeHtml(dict.discountVista10Line)}</span><span class="tabular">−${escapeHtml(formatEur(pricing.vistaDiscountEur, state.lang))}</span></div>`;
+    pctDiscountRow = `<div class="summary-box__row" style="color:var(--accent-label);"><span>${escapeHtml(dict.discountVista10Line)}</span><span class="tabular">−${escapeHtml(formatEur(pricing.vistaDiscountEur, state.lang))}</span></div>`;
   }
 
+  const subtotalRow = `<div class="summary-box__row"><span>${escapeHtml(dict.stayTotalLabel)}</span><span class="tabular">${escapeHtml(formatEur(pricing.subtotalEur, state.lang))}</span></div>`;
+
   let bookingPromoRow = '';
-  let totalEur = pricing.grandTotalEur;
-  let prePromoRow = '';
-  if (pricing.bookingPromoApplied && pricing.bookingPromoAmountEur > 0) {
-    const promoLabel = bookingPromoDiscountLabel(apiPromo.until, state.lang);
-    prePromoRow = `<div class="summary-box__row"><span>${escapeHtml(dict.stayTotalLabel)}</span><span class="tabular">${escapeHtml(formatEur(pricing.prePromoTotalEur, state.lang))}</span></div>`;
-    bookingPromoRow = `<div class="summary-box__row" style="color:var(--accent-label);"><span>${escapeHtml(promoLabel)}</span><span class="tabular">−${escapeHtml(formatEur(pricing.bookingPromoAmountEur, state.lang))}</span></div>`;
-    totalEur = pricing.grandTotalEur;
+  if (pricing.bookingPromoApplied && pricing.bookingPromoDiscountEur > 0) {
+    const promoParts = bookingPromoLineParts(
+      pricing.bookingPromoPerNightEur,
+      pricing.nights,
+      pricing.bookingPromoDiscountEur,
+      state.lang
+    );
+    bookingPromoRow = `<div class="summary-box__row" style="color:var(--accent-label);"><span>${escapeHtml(promoParts.left)}</span><span class="tabular">${escapeHtml(promoParts.right)}</span></div>`;
   }
+  const totalEur = pricing.grandTotalEur;
 
   const bgnLine = SITE_CONFIG.pricing.showBgnEquivalent
     ? `<span class="summary-box__bgn">${escapeHtml(formatBgnFromEur(totalEur, state.lang))}</span>`
@@ -784,9 +790,9 @@ function buildSummaryBoxHtml(calc) {
 
   return `
     ${rowsHtml}
-    ${promoRow}
-    ${prePromoRow}
+    ${subtotalRow}
     ${bookingPromoRow}
+    ${pctDiscountRow}
     <div class="summary-box__total-row">
       <span class="summary-box__total">${escapeHtml(dict.totalLabel)} ${escapeHtml(formatEur(totalEur, state.lang))}</span>
       ${bgnLine}
@@ -1714,7 +1720,7 @@ async function loadApiPromo() {
       const data = await res.json();
       apiPromo = {
         active: Boolean(data.active),
-        amount: Number(data.amount) || 0,
+        perNight: Number(data.perNight) || 0,
         until: typeof data.until === 'string' ? data.until : '',
         minNights: Number(data.minNights) > 0 ? Number(data.minNights) : 2,
         minLeadDays: Number(data.minLeadDays) >= 0 ? Number(data.minLeadDays) : 4,

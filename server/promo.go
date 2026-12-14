@@ -1,7 +1,6 @@
 package main
 
 import (
-	"math"
 	"os"
 	"strconv"
 	"strings"
@@ -9,7 +8,7 @@ import (
 )
 
 type bookingPromoConfig struct {
-	AmountEur      float64
+	PerNightEur    float64
 	EndExclusive   time.Time
 	EndDateISO     string
 	MinNights      int
@@ -35,9 +34,9 @@ func loadBookingPromoConfig() bookingPromoConfig {
 		lower := strings.ToLower(strings.TrimSpace(v))
 		cfg.StacksWithCode = lower != "false" && lower != "0" && lower != "no"
 	}
-	if v := strings.TrimSpace(os.Getenv("PROMO_AMOUNT_EUR")); v != "" {
+	if v := strings.TrimSpace(os.Getenv("PROMO_PER_NIGHT_EUR")); v != "" {
 		if f, err := strconv.ParseFloat(v, 64); err == nil {
-			cfg.AmountEur = f
+			cfg.PerNightEur = f
 		}
 	}
 	if v := strings.TrimSpace(os.Getenv("PROMO_MIN_NIGHTS")); v != "" {
@@ -68,7 +67,7 @@ func loadBookingPromoConfig() bookingPromoConfig {
 }
 
 func (cfg bookingPromoConfig) activeAt(bookingTime time.Time) bool {
-	if cfg.AmountEur <= 0 || cfg.EndExclusive.IsZero() {
+	if cfg.PerNightEur <= 0 || cfg.EndExclusive.IsZero() {
 		return false
 	}
 	return bookingTime.In(cfg.sofia).Before(cfg.EndExclusive)
@@ -76,7 +75,7 @@ func (cfg bookingPromoConfig) activeAt(bookingTime time.Time) bool {
 
 type promoPublic struct {
 	Active      bool    `json:"active"`
-	Amount      float64 `json:"amount"`
+	PerNight    float64 `json:"perNight"`
 	Until       string  `json:"until"`
 	MinNights   int     `json:"minNights"`
 	MinLeadDays int     `json:"minLeadDays"`
@@ -85,15 +84,15 @@ type promoPublic struct {
 func (cfg bookingPromoConfig) publicAt(now time.Time) promoPublic {
 	out := promoPublic{
 		Active:      false,
-		Amount:      0,
+		PerNight:    0,
 		Until:       cfg.EndDateISO,
 		MinNights:   cfg.MinNights,
 		MinLeadDays: cfg.MinLeadDays,
 	}
-	if cfg.AmountEur <= 0 || cfg.EndDateISO == "" {
+	if cfg.PerNightEur <= 0 || cfg.EndDateISO == "" {
 		return out
 	}
-	out.Amount = cfg.AmountEur
+	out.PerNight = cfg.PerNightEur
 	out.Active = cfg.activeAt(now)
 	return out
 }
@@ -111,43 +110,50 @@ func promoLeadDaysSofia(cfg bookingPromoConfig, bookingTime time.Time, checkin s
 	return int(end.Sub(start).Hours() / 24), true
 }
 
-func applyBookingPromo(cfg bookingPromoConfig, bookingTime time.Time, checkin string, prePromoTotal float64, nights int, vistaActive bool) (applied bool, amount float64) {
-	if !cfg.activeAt(bookingTime) {
-		return false, 0
+func reducedSubtotalWithPerNightPromo(checkin, checkout string, perNightOff float64) (float64, bool) {
+	start, ok := parseIsoDate(checkin)
+	if !ok {
+		return 0, false
 	}
-	if nights < cfg.MinNights || prePromoTotal+1e-9 < cfg.MinTotalEur {
-		return false, 0
+	end, ok := parseIsoDate(checkout)
+	if !ok {
+		return 0, false
 	}
-	if lead, ok := promoLeadDaysSofia(cfg, bookingTime, checkin); !ok || lead < cfg.MinLeadDays {
-		return false, 0
+	nights := int(end.Sub(start).Hours() / 24)
+	if nights <= 0 {
+		return 0, false
 	}
-	if vistaActive && !cfg.StacksWithCode {
-		return false, 0
+	change, _ := parseIsoDate(rateChangeDateISO)
+	var sum float64
+	for i := 0; i < nights; i++ {
+		day := start.AddDate(0, 0, i)
+		rate := currentNightlyEur
+		if !day.Before(change) {
+			rate = nextNightlyEur
+		}
+		effective := rate - perNightOff
+		if effective < 0 {
+			effective = 0
+		}
+		sum += effective
 	}
-	amount = cfg.AmountEur
-	if amount > prePromoTotal {
-		amount = prePromoTotal
-	}
-	return true, roundMoney(amount)
+	return roundMoney(sum), true
 }
 
-func finalizePricingWithPromo(base *pricingResult, cfg bookingPromoConfig, bookingTime time.Time, checkin string, clientTotal *float64) *pricingResult {
-	if base == nil {
-		return nil
+func bookingPromoEligible(cfg bookingPromoConfig, bookingTime time.Time, checkin, checkout string, nights int, vistaEntered bool) bool {
+	if !cfg.activeAt(bookingTime) || nights < cfg.MinNights {
+		return false
 	}
-	prePromo := base.GrandTotalEur
-	applied, amt := applyBookingPromo(cfg, bookingTime, checkin, prePromo, base.Nights, base.VistaActive)
-	if applied {
-		base.PrePromoTotalEur = prePromo
-		base.BookingPromoApplied = true
-		base.BookingPromoAmount = amt
-		base.GrandTotalEur = roundMoney(prePromo - amt)
-		if base.GrandTotalEur < 0 {
-			base.GrandTotalEur = 0
-		}
+	if lead, ok := promoLeadDaysSofia(cfg, bookingTime, checkin); !ok || lead < cfg.MinLeadDays {
+		return false
 	}
-	if clientTotal != nil && math.Abs(*clientTotal-base.GrandTotalEur) > 0.01 {
-		base.ClientTotalMismatch = true
+	vistaActive := vistaEntered && nights < 7
+	if vistaActive && !cfg.StacksWithCode {
+		return false
 	}
-	return base
+	reduced, ok := reducedSubtotalWithPerNightPromo(checkin, checkout, cfg.PerNightEur)
+	if !ok || reduced+1e-9 < cfg.MinTotalEur {
+		return false
+	}
+	return true
 }

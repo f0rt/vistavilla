@@ -46,8 +46,9 @@ type enquiryRecord struct {
 	Nights       int       `json:"nights,omitempty"`
 	TotalEur            float64 `json:"total_eur"`
 	PrePromoTotalEur    float64 `json:"pre_promo_total_eur,omitempty"`
-	BookingPromoApplied bool    `json:"booking_promo_applied,omitempty"`
-	BookingPromoAmount  float64 `json:"booking_promo_amount,omitempty"`
+	BookingPromoApplied     bool    `json:"booking_promo_applied,omitempty"`
+	BookingPromoPerNightEur float64 `json:"booking_promo_per_night_eur,omitempty"`
+	BookingPromoDiscountEur float64 `json:"booking_promo_discount_eur,omitempty"`
 	Lang                string  `json:"lang"`
 	TotalMismatch       bool    `json:"client_total_mismatch,omitempty"`
 }
@@ -200,11 +201,11 @@ func handleEnquiry(cfg serverConfig) echo.HandlerFunc {
 			Lang:                lang,
 			TotalMismatch:       pricing != nil && pricing.ClientTotalMismatch,
 			BookingPromoApplied: pricing != nil && pricing.BookingPromoApplied,
-			BookingPromoAmount:  0,
 		}
 		if pricing != nil {
 			if pricing.BookingPromoApplied {
-				rec.BookingPromoAmount = pricing.BookingPromoAmount
+				rec.BookingPromoPerNightEur = pricing.BookingPromoPerNightEur
+				rec.BookingPromoDiscountEur = pricing.BookingPromoDiscountEur
 				rec.PrePromoTotalEur = pricing.PrePromoTotalEur
 			}
 		}
@@ -278,8 +279,8 @@ func formatEnquiryEmail(rec enquiryRecord) string {
 		fmt.Fprintf(&b, "Промо / Promo: %s\n", rec.Promo)
 	}
 	if rec.BookingPromoApplied {
-		fmt.Fprintf(&b, "Промо резервация / Booking promo: −€%.2f (преди / before: €%.2f)\n",
-			rec.BookingPromoAmount, rec.PrePromoTotalEur)
+		fmt.Fprintf(&b, "Промо резервация / Booking promo: €%.2f/night × %d nights = −€%.2f (сума / subtotal: €%.2f)\n",
+			rec.BookingPromoPerNightEur, rec.Nights, rec.BookingPromoDiscountEur, rec.PrePromoTotalEur)
 	}
 	fmt.Fprintf(&b, "Общо / Total: €%.2f\n", rec.TotalEur)
 	if rec.Note != "" {

@@ -241,31 +241,45 @@ export function getLongStayTier(nights) {
 /**
  * @param {{active?: boolean, amount?: number, until?: string, minNights?: number}|null} apiPromo
  */
-export function bookingPromoDiscountLabel(untilIso, lang = 'bg') {
-  const dt = parseIsoDate(untilIso);
-  if (!dt) return '';
-  if (lang === 'bg') {
-    return `Промо до ${dt.getUTCDate()}.${dt.getUTCMonth() + 1}:`;
+/**
+ * @returns {{ left: string, right: string }}
+ */
+export function reducedSubtotalWithPerNightPromo(checkinIso, checkoutIso, perNightOff) {
+  const start = parseIsoDate(checkinIso);
+  const end = parseIsoDate(checkoutIso);
+  if (!start || !end) return null;
+  const nights = Math.round((end.getTime() - start.getTime()) / 86400000);
+  if (nights <= 0) return null;
+  const { rateChangeDate, currentTier, nextTier } = SITE_CONFIG.pricing;
+  const changeDt = parseIsoDate(rateChangeDate);
+  let sum = 0;
+  for (let i = 0; i < nights; i += 1) {
+    const cursor = new Date(start.getTime() + i * 86400000);
+    const rate = cursor.getTime() < changeDt.getTime() ? currentTier.nightlyEur : nextTier.nightlyEur;
+    sum += Math.max(0, rate - perNightOff);
   }
-  const datePart = new Intl.DateTimeFormat('en-GB', {
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  }).format(dt);
-  return `Promo until ${datePart}:`;
+  return roundMoney(sum);
+}
+
+/** @returns {{ left: string, right: string }} */
+export function bookingPromoLineParts(perNightEur, nights, discountEur, lang = 'bg') {
+  const totalStr = formatEur(discountEur, lang);
+  const right = `−${totalStr}`;
+  if (lang === 'bg') {
+    const perWhole = Number.isInteger(perNightEur) ? String(perNightEur) : String(perNightEur).replace('.', ',');
+    return { left: `−${perWhole} €/нощ × ${nights} =`, right };
+  }
+  const perStr = formatEur(perNightEur, lang);
+  return { left: `−${perStr}/night × ${nights} =`, right };
 }
 
 /**
  * @param {{active?: boolean, amount?: number, until?: string, minNights?: number, minLeadDays?: number}|null} apiPromo
  * @param {string} checkinIso
  */
-export function applyBookingPromo(apiPromo, checkinIso, prePromoTotalEur, nights) {
-  const empty = {
-    applied: false,
-    grandTotalEur: prePromoTotalEur,
-    bookingPromoIneligibleNotes: [],
-  };
-  if (!apiPromo?.active || !(apiPromo.amount > 0) || !checkinIso) {
+export function evaluateBookingPromo(apiPromo, checkinIso, checkoutIso, nights, vistaEntered) {
+  const empty = { applied: false, bookingPromoIneligibleNotes: [] };
+  if (!apiPromo?.active || !(apiPromo.perNight > 0) || !checkinIso || !checkoutIso) {
     return empty;
   }
   const minNights = apiPromo.minNights > 0 ? apiPromo.minNights : 2;
@@ -274,6 +288,10 @@ export function applyBookingPromo(apiPromo, checkinIso, prePromoTotalEur, nights
   const lead = promoLeadDays(bookingIso, checkinIso);
   const nightsFail = nights < minNights;
   const leadFail = lead === null || lead < minLead;
+  const vistaActive = vistaEntered && nights < 7;
+  if (vistaActive && apiPromo.stacksWithCode === false) {
+    return empty;
+  }
 
   if (nightsFail || leadFail) {
     const notes = [];
@@ -285,12 +303,12 @@ export function applyBookingPromo(apiPromo, checkinIso, prePromoTotalEur, nights
     return { ...empty, bookingPromoIneligibleNotes: notes };
   }
 
-  const amount = Math.min(apiPromo.amount, prePromoTotalEur);
+  const reduced = reducedSubtotalWithPerNightPromo(checkinIso, checkoutIso, apiPromo.perNight);
+  if (reduced === null) return empty;
   return {
     applied: true,
-    bookingPromoAmountEur: amount,
-    prePromoTotalEur,
-    grandTotalEur: roundMoney(Math.max(0, prePromoTotalEur - amount)),
+    reducedSubtotalEur: reduced,
+    bookingPromoPerNightEur: apiPromo.perNight,
     bookingPromoIneligibleNotes: [],
   };
 }
@@ -308,23 +326,35 @@ export function computeStayPricing(checkinIso, checkoutIso, promoCode = '', apiP
   const vistaKnown = Boolean(SITE_CONFIG.pricing.promoCodes?.VISTA10);
   const vistaEntered = code === 'VISTA10' && vistaKnown;
 
+  const booking = evaluateBookingPromo(apiPromo, checkinIso, checkoutIso, calc.nights, vistaEntered);
+  let subForPct = subtotalEur;
+  let bookingPromoDiscountEur = 0;
+  let bookingPromoPerNightEur = 0;
+  let reducedSubtotalEur = subtotalEur;
+  if (booking.applied) {
+    bookingPromoPerNightEur = booking.bookingPromoPerNightEur;
+    reducedSubtotalEur = booking.reducedSubtotalEur;
+    bookingPromoDiscountEur = roundMoney(subtotalEur - reducedSubtotalEur);
+    subForPct = reducedSubtotalEur;
+  }
+
   let longStayPercent = 0;
   if (longStayKind === 'weekly') longStayPercent = 15;
   if (longStayKind === 'monthly') longStayPercent = 30;
 
   const longStayDiscountEur =
-    longStayPercent > 0 ? roundMoney((subtotalEur * longStayPercent) / 100) : 0;
+    longStayPercent > 0 ? roundMoney((subForPct * longStayPercent) / 100) : 0;
 
   const vistaActive = vistaEntered && calc.nights < 7;
-  const vistaDiscountEur = vistaActive ? roundMoney(subtotalEur * 0.1) : 0;
+  const vistaDiscountEur = vistaActive ? roundMoney(subForPct * 0.1) : 0;
 
   const discountEur = longStayDiscountEur > 0 ? longStayDiscountEur : vistaDiscountEur;
-  const prePromoTotalEur = roundMoney(subtotalEur - discountEur);
-  const bookingPromo = applyBookingPromo(apiPromo, checkinIso, prePromoTotalEur, calc.nights);
+  const grandTotalEur = roundMoney(Math.max(0, subForPct - discountEur));
 
   return {
     ...calc,
     subtotalEur,
+    reducedSubtotalEur,
     longStayKind,
     longStayPercent,
     longStayDiscountEur,
@@ -332,11 +362,12 @@ export function computeStayPricing(checkinIso, checkoutIso, promoCode = '', apiP
     vistaActive,
     vistaDiscountEur,
     discountEur,
-    prePromoTotalEur,
-    bookingPromoApplied: bookingPromo.applied,
-    bookingPromoAmountEur: bookingPromo.bookingPromoAmountEur || 0,
-    bookingPromoIneligibleNotes: bookingPromo.bookingPromoIneligibleNotes || [],
-    grandTotalEur: bookingPromo.grandTotalEur,
+    prePromoTotalEur: subtotalEur,
+    bookingPromoApplied: booking.applied,
+    bookingPromoPerNightEur,
+    bookingPromoDiscountEur,
+    bookingPromoIneligibleNotes: booking.bookingPromoIneligibleNotes || [],
+    grandTotalEur,
     showSeasonalBadge: showsSeasonalPromoBadge(checkinIso, checkoutIso),
     showNonStackNotice: vistaEntered && calc.nights >= 7 && longStayPercent > 0,
   };
