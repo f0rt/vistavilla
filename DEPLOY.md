@@ -35,11 +35,12 @@ docker run --rm -p 8090:8080 -v "$(pwd)/data:/data" --env-file .env vistavilla:l
 | `STATIC_DIR` | `/static` in image | Root for `index.html`, `css/`, `js/`, `img/` |
 | `ENQUIRY_LOG_PATH` | `/data/enquiries.jsonl` | Append-only enquiry log |
 | `MIN_FILL_SECONDS` | `3` | Minimum time before form submit is accepted |
+| `TRUSTED_PROXIES` | *(empty)* | Comma-separated IPs/CIDRs of reverse proxies allowed to set `X-Forwarded-For` for rate limiting. Empty = trust none (use direct peer IP only). **Required behind Caddy:** set to Caddy’s container IP or the subnet of the shared Docker network — not the default `bridge` gateway (`172.17.0.1`), which Docker uses for published ports and must not be trusted. Find Caddy’s address: `docker network inspect <network>`. Prefer a compose network with a fixed subnet and only expose the app to Caddy on that network; avoid publishing `8090` on `0.0.0.0`, or bind `127.0.0.1:8090:8080` if you need host-side debugging. |
 | `ENQUIRY_RATE_LIMIT` | `5` | Max enquiries per client IP per 10 minutes (`0` = off) |
 | `SMTP_HOST` | `smtp-relay.brevo.com` | SMTP relay (Brevo on port 2525 works on DigitalOcean) |
 | `SMTP_PORT` | `2525` | SMTP port; uses **STARTTLS** when the server offers it |
 | `SMTP_USER`, `SMTP_PASS` | — | SMTP credentials (required for delivery) |
-| `ENQUIRY_TO`, `ENQUIRY_FROM` | — | Enquiry recipients (`ENQUIRY_TO`: one address or comma-separated list; spaces trimmed) and From header (required with SMTP) |
+| `ENQUIRY_TO`, `ENQUIRY_FROM` | — | Enquiry recipients (`ENQUIRY_TO`: bare addresses only, comma-separated) and From header. When `ENQUIRY_FROM` is set, `ENQUIRY_TO` is validated at startup and the process exits on error. |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | — | Optional Telegram notification |
 
 **DigitalOcean droplets** block outbound SMTP on ports **25, 465, and 587**. Use a transactional relay on **2525** (default above) or another provider-approved port.

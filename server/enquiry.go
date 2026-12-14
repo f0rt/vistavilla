@@ -56,8 +56,9 @@ type serverConfig struct {
 	SMTPPort       string
 	SMTPUser       string
 	SMTPPass       string
-	EnquiryTo      string
-	EnquiryFrom    string
+	EnquiryTo           string
+	EnquiryFrom         string
+	EnquiryRecipients   []string
 	TelegramToken  string
 	TelegramChatID string
 	MinFillSeconds float64
@@ -241,14 +242,9 @@ func deliverEnquiry(cfg serverConfig, rec enquiryRecord) {
 	body := formatEnquiryEmail(rec)
 	subject := enquirySubject(rec)
 	replyTo := guestReplyTo(rec.Contact)
-	if cfg.SMTPHost != "" && cfg.EnquiryFrom != "" {
-		recipients, err := parseEnquiryRecipients(cfg.EnquiryTo)
-		if err != nil {
-			log.Printf("smtp delivery skipped: %v", err)
-		} else if len(recipients) > 0 {
-			if err := sendSMTP(cfg, recipients, subject, body, replyTo); err != nil {
-				log.Printf("smtp delivery failed: %v", err)
-			}
+	if cfg.SMTPHost != "" && cfg.EnquiryFrom != "" && len(cfg.EnquiryRecipients) > 0 {
+		if err := sendSMTP(cfg, cfg.EnquiryRecipients, subject, body, replyTo); err != nil {
+			log.Printf("smtp delivery failed: %v", err)
 		}
 	}
 	if cfg.TelegramToken != "" && cfg.TelegramChatID != "" {

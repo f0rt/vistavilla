@@ -16,6 +16,9 @@ func parseEnquiryRecipients(raw string) ([]string, error) {
 		if addr == "" {
 			continue
 		}
+		if strings.ContainsAny(addr, "<>") || strings.Contains(addr, " ") {
+			return nil, fmt.Errorf("invalid enquiry recipient %q: bare email address required", addr)
+		}
 		if !isValidEmail(addr) {
 			return nil, fmt.Errorf("invalid enquiry recipient %q", addr)
 		}

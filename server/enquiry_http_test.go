@@ -17,7 +17,7 @@ import (
 
 func newTestEcho(cfg serverConfig) *echo.Echo {
 	e := echo.New()
-	e.IPExtractor = proxyAwareIPExtractor()
+	e.IPExtractor = ipExtractorForTrustedProxies(nil)
 	e.Use(middleware.BodyLimit("16K"))
 	lim := middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
 		Store: newIPRateStore(5, 10*time.Minute),
@@ -126,7 +126,10 @@ func TestRateLimit(t *testing.T) {
 	require.Equal(t, http.StatusTooManyRequests, post())
 }
 
-func TestRateLimitBehindProxyUsesXFF(t *testing.T) {
+func TestRateLimitTrustedProxyUsesXFF(t *testing.T) {
+	trusted, err := parseTrustedProxies("172.30.0.0/24")
+	require.NoError(t, err)
+
 	logPath := filepath.Join(t.TempDir(), "enquiries.jsonl")
 	cfg := serverConfig{EnquiryLogPath: logPath, MinFillSeconds: 0}
 	store := newIPRateStore(2, time.Minute)
@@ -140,7 +143,51 @@ func TestRateLimitBehindProxyUsesXFF(t *testing.T) {
 		},
 	})
 	e := echo.New()
-	e.IPExtractor = proxyAwareIPExtractor()
+	e.IPExtractor = ipExtractorForTrustedProxies(trusted)
+	e.POST("/api/enquiry", handleEnquiry(cfg), lim)
+
+	started := time.Now().Add(-10 * time.Second).UnixMilli()
+	post := func(peer, xff string) int {
+		body := map[string]any{
+			"name": "Ana", "contact": "ana@example.com", "adults": 2,
+			"checkin": "2027-01-10", "checkout": "2027-01-13", "nights": 3,
+			"form_started_at": started,
+		}
+		b, _ := json.Marshal(body)
+		req := httptest.NewRequest(http.MethodPost, "/api/enquiry", bytes.NewReader(b))
+		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+		req.RemoteAddr = peer + ":8080"
+		req.Header.Set("X-Forwarded-For", xff)
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	require.Equal(t, http.StatusOK, post("172.17.0.1", "203.0.113.99"))
+	require.Equal(t, http.StatusOK, post("172.17.0.1", "198.51.100.99"))
+	require.Equal(t, http.StatusTooManyRequests, post("172.17.0.1", "203.0.113.99"))
+
+	require.Equal(t, http.StatusOK, post("172.30.0.5", "203.0.113.5"))
+	require.Equal(t, http.StatusOK, post("172.30.0.5", "203.0.113.5"))
+	require.Equal(t, http.StatusTooManyRequests, post("172.30.0.5", "203.0.113.5"))
+	require.Equal(t, http.StatusOK, post("172.30.0.5", "203.0.113.6"))
+	require.Equal(t, http.StatusOK, post("172.30.0.5", "203.0.113.6"))
+}
+
+func TestRateLimitEmptyTrustedProxiesIgnoresXFF(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "enquiries.jsonl")
+	cfg := serverConfig{EnquiryLogPath: logPath, MinFillSeconds: 0}
+	store := newIPRateStore(2, time.Minute)
+	lim := middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
+		Store: store,
+		IdentifierExtractor: func(c echo.Context) (string, error) {
+			return c.RealIP(), nil
+		},
+		DenyHandler: func(c echo.Context, identifier string, err error) error {
+			return c.JSON(http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
+		},
+	})
+	e := echo.New()
+	e.IPExtractor = ipExtractorForTrustedProxies(nil)
 	e.POST("/api/enquiry", handleEnquiry(cfg), lim)
 
 	started := time.Now().Add(-10 * time.Second).UnixMilli()
@@ -153,17 +200,17 @@ func TestRateLimitBehindProxyUsesXFF(t *testing.T) {
 		b, _ := json.Marshal(body)
 		req := httptest.NewRequest(http.MethodPost, "/api/enquiry", bytes.NewReader(b))
 		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		req.RemoteAddr = "172.19.0.3:8080"
-		req.Header.Set("X-Forwarded-For", xff)
+		req.RemoteAddr = "172.17.0.1:8080"
+		if xff != "" {
+			req.Header.Set("X-Forwarded-For", xff)
+		}
 		rec := httptest.NewRecorder()
 		e.ServeHTTP(rec, req)
 		return rec.Code
 	}
-	require.Equal(t, http.StatusOK, post("203.0.113.5"))
-	require.Equal(t, http.StatusOK, post("203.0.113.5"))
-	require.Equal(t, http.StatusTooManyRequests, post("203.0.113.5"))
-	require.Equal(t, http.StatusOK, post("203.0.113.6"))
-	require.Equal(t, http.StatusOK, post("203.0.113.6"))
+	require.Equal(t, http.StatusOK, post("1.2.3.4"))
+	require.Equal(t, http.StatusOK, post("5.6.7.8"))
+	require.Equal(t, http.StatusTooManyRequests, post("9.9.9.9"))
 }
 
 func TestRateLimitIgnoresSpoofedXForwardedFor(t *testing.T) {
@@ -180,7 +227,7 @@ func TestRateLimitIgnoresSpoofedXForwardedFor(t *testing.T) {
 		},
 	})
 	e := echo.New()
-	e.IPExtractor = proxyAwareIPExtractor()
+	e.IPExtractor = ipExtractorForTrustedProxies(nil)
 	e.POST("/api/enquiry", handleEnquiry(cfg), lim)
 
 	started := time.Now().Add(-10 * time.Second).UnixMilli()
@@ -213,8 +260,9 @@ func TestEnquiryLogsDespiteSMTPFailure(t *testing.T) {
 		MinFillSeconds:   0,
 		SMTPHost:         "127.0.0.1",
 		SMTPPort:         "1",
-		EnquiryTo:        "host@example.com",
-		EnquiryFrom:      "noreply@example.com",
+		EnquiryTo:          "host@example.com",
+		EnquiryFrom:        "noreply@example.com",
+		EnquiryRecipients:  []string{"host@example.com"},
 		SMTPDialTimeout:  50 * time.Millisecond,
 		SMTPTotalTimeout: 100 * time.Millisecond,
 	}

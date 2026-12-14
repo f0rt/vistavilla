@@ -22,3 +22,9 @@ func TestParseEnquiryRecipientsRejectsInvalid(t *testing.T) {
 	_, err := parseEnquiryRecipients("good@example.com,not-an-email")
 	require.Error(t, err)
 }
+
+func TestParseEnquiryRecipientsRejectsDisplayName(t *testing.T) {
+	_, err := parseEnquiryRecipients(`Owner <owner@example.com>`)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "bare email address required")
+}
