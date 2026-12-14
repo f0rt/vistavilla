@@ -118,6 +118,7 @@ button {
 
 /* Icons (sprite.js) */
 svg.i {
+  display: block;
   width: 20px;
   height: 20px;
   stroke: currentColor;
@@ -265,6 +266,12 @@ svg.i.l {
   font-weight: 600;
   font-size: 14px;
   white-space: nowrap;
+}
+.themebtn .ic-sun,
+.themebtn .ic-moon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .themebtn .ic-moon {
   display: none;
@@ -545,6 +552,7 @@ svg.i.l {
 .date-cell__trigger {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: 8px;
   width: 100%;
   min-height: 44px;
@@ -577,6 +585,13 @@ svg.i.l {
 .date-cell__display--empty {
   color: var(--muted);
   font-weight: 550;
+}
+.date-cell__icon-wrap {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
 .date-cell__icon,
 .date-cell__chev {
@@ -644,6 +659,9 @@ svg.i.l {
 .stp__btn {
   width: 44px;
   height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -829,20 +847,21 @@ svg.i.l {
   min-height: 112px;
   box-shadow: var(--shadow);
 }
-.tile__icon {
+.tile .tile__icon {
   width: 42px;
   height: 42px;
   border-radius: var(--radius-sm);
   background: var(--inset);
   display: grid;
   place-items: center;
+  margin-top: 0;
   color: var(--accent-label);
 }
 .tile b {
   font-size: 15px;
   font-weight: 650;
 }
-.tile span {
+.tile div > span {
   display: block;
   margin-top: 3px;
   font-size: 13px;
@@ -1358,12 +1377,19 @@ svg.i.l {
   padding: 12px 16px;
 }
 .lightbox__close {
+  flex: none;
   width: 44px;
   height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
   border-radius: 50%;
-  font-size: 28px;
+  font-size: 24px;
   line-height: 1;
   background: var(--inset);
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
 }
 .lightbox__stage {
   position: relative;
@@ -1417,14 +1443,36 @@ svg.i.l {
   gap: 12px;
   margin-bottom: 12px;
 }
+.dialog-card__head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
 .icon-btn {
+  flex: none;
   width: 44px;
   height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
   border-radius: 50%;
   display: grid;
   place-items: center;
   background: var(--inset);
   border: 1px solid var(--line);
+  font-size: 24px;
+  line-height: 1;
+}
+.icon-btn__glyph {
+  display: block;
+  transform: translateY(-0.5px);
+}
+.phone-cta__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
 
 .sheet-backdrop {
@@ -1582,6 +1630,29 @@ svg.i.l {
     display: flex;
     flex-direction: column;
     gap: 32px;
+  }
+}
+
+@media (max-width: 400px) {
+  .site-header__inner {
+    gap: 6px;
+  }
+  .header-actions {
+    gap: 4px;
+  }
+  .site-header .header-actions > .phone-cta.call-link {
+    display: none !important;
+  }
+  .brand {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .brand__text {
+    min-width: 0;
+  }
+  .themebtn {
+    padding: 0 10px;
+    gap: 4px;
   }
 }
 

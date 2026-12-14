@@ -4,5 +4,6 @@ node_modules/
 *.log
 .env
 data/
+.verify-enquiries.jsonl
 server/vistavilla-verify-bin
 server/vistavilla-test-bin

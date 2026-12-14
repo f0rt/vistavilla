@@ -5,12 +5,22 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/labstack/echo/v4"
 	"github.com/labstack/echo/v4/middleware"
 )
+
+func envInt(key string, def int) int {
+	if v := os.Getenv(key); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			return n
+		}
+	}
+	return def
+}
 
 func main() {
 	cfg := loadConfig()
@@ -21,8 +31,14 @@ func main() {
 	e.Use(middleware.Gzip())
 	e.Use(middleware.BodyLimit("16K"))
 
+	rateMax := 5
+	if v := os.Getenv("ENQUIRY_RATE_LIMIT"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			rateMax = n
+		}
+	}
 	enquiryLimiter := middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
-		Store: newIPRateStore(5, 10*time.Minute),
+		Store: newIPRateStore(rateMax, 10*time.Minute),
 		IdentifierExtractor: func(c echo.Context) (string, error) {
 			return c.RealIP(), nil
 		},
@@ -32,7 +48,6 @@ func main() {
 			})
 		},
 	})
-
 	staticRoot, err := filepath.Abs(cfg.StaticDir)
 	if err != nil {
 		log.Fatal(err)
@@ -43,8 +58,13 @@ func main() {
 	})
 
 	api := e.Group("/api")
-	api.POST("/enquiry", handleEnquiry(cfg), enquiryLimiter)
-	api.POST("/newsletter", handleNewsletter(cfg), enquiryLimiter)
+	if rateMax > 0 {
+		api.POST("/enquiry", handleEnquiry(cfg), enquiryLimiter)
+		api.POST("/newsletter", handleNewsletter(cfg), enquiryLimiter)
+	} else {
+		api.POST("/enquiry", handleEnquiry(cfg))
+		api.POST("/newsletter", handleNewsletter(cfg))
+	}
 
 	e.GET("/*", func(c echo.Context) error {
 		if strings.HasPrefix(c.Request().URL.Path, "/api/") {

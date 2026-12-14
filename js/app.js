@@ -62,6 +62,10 @@ function escapeHtml(str) {
 function applyLanguage(lang) {
   state.lang = lang === 'en' ? 'en' : 'bg';
   document.documentElement.lang = state.lang;
+  const dateLang = state.lang === 'bg' ? 'bg' : 'en-GB';
+  document.querySelectorAll('[data-sync-date]').forEach((input) => {
+    input.setAttribute('lang', dateLang);
+  });
   try {
     localStorage.setItem('vistavilla_lang', state.lang);
   } catch (_) {
@@ -1019,6 +1023,8 @@ function openEnquiryModal() {
   const confirmation = document.getElementById('enquiry-confirmation');
   if (form) form.hidden = false;
   if (confirmation) confirmation.hidden = true;
+  const reqHint = document.getElementById('enquiry-required-hint');
+  if (reqHint) reqHint.hidden = false;
   updateEnquiryModalSummary();
   const startedEl = document.getElementById('form-started-at');
   if (startedEl) startedEl.value = String(Date.now());
@@ -1277,6 +1283,8 @@ async function handleEnquirySubmit(event) {
 
     form.hidden = true;
     confirmation.hidden = false;
+    const reqHint = document.getElementById('enquiry-required-hint');
+    if (reqHint) reqHint.hidden = true;
     confirmation.focus();
     initPhoneCTAs();
   } catch (_) {
@@ -1581,6 +1589,8 @@ function initEvents() {
   document.getElementById('confirm-reset-btn')?.addEventListener('click', () => {
     document.getElementById('enquiry-confirmation').hidden = true;
     form.hidden = false;
+    const reqHint = document.getElementById('enquiry-required-hint');
+    if (reqHint) reqHint.hidden = false;
     document.getElementById('form-message').value = '';
     document.getElementById('form-name')?.focus();
   });
