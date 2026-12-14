@@ -19,6 +19,7 @@ import {
   GALLERY_PHOTOS,
   TRANSLATIONS,
 } from './i18n.js';
+import { initPhoneCTAs } from './phone.js';
 
 const state = {
   lang: 'bg',
@@ -61,6 +62,10 @@ function escapeHtml(str) {
 function applyLanguage(lang) {
   state.lang = lang === 'en' ? 'en' : 'bg';
   document.documentElement.lang = state.lang;
+  const dateLang = state.lang === 'bg' ? 'bg' : 'en-GB';
+  document.querySelectorAll('[data-sync-date]').forEach((input) => {
+    input.setAttribute('lang', dateLang);
+  });
   try {
     localStorage.setItem('vistavilla_lang', state.lang);
   } catch (_) {
@@ -127,7 +132,9 @@ function applyLanguage(lang) {
   renderPrivacyBody();
   renderMobileGallery();
   renderGuestsUI();
+  updateDateDisplays();
   renderPricingUI();
+  initPhoneCTAs();
 
   const promoInput = document.getElementById('promo-code');
   if (promoInput) {
@@ -194,7 +201,7 @@ function renderDistanceChips() {
 
 function renderHostRules() {
   const dict = t();
-  const hostRules = document.getElementById('host-rules');
+  const hostRules = document.getElementById('house-rules');
   if (!hostRules) return;
   const items = [
     { icon: 'nopets', text: dict.hostRuleNoPets },
@@ -208,6 +215,7 @@ function renderHostRules() {
     )
     .join('');
   hydrateIcons(hostRules);
+  initPhoneCTAs();
 }
 
 function hydrateIcons(root = document) {
@@ -408,6 +416,70 @@ function renderPrivacyBody() {
 /* ==========================================================================
    Synced Dates, Guests & Stay Price Calculations
    ========================================================================== */
+function formatDateCellDisplay(iso, lang) {
+  if (!iso) return t().datePickPlaceholder;
+  const dt = parseIsoDate(iso);
+  if (!dt) return t().datePickPlaceholder;
+  if (lang === 'bg') {
+    const d = String(dt.getUTCDate()).padStart(2, '0');
+    const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+    const y = dt.getUTCFullYear();
+    return `${d}.${m}.${y}`;
+  }
+  return new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(dt);
+}
+
+function updateDateDisplays() {
+  document.querySelectorAll('[data-date-display]').forEach((el) => {
+    const field = el.getAttribute('data-date-display');
+    const iso = field === 'checkin' ? state.checkin : state.checkout;
+    el.textContent = formatDateCellDisplay(iso, state.lang);
+    el.classList.toggle('date-cell__display--empty', !iso);
+  });
+  document.querySelectorAll('.date-cell__trigger').forEach((btn) => {
+    const inputId = btn.getAttribute('data-date-trigger');
+    const input = inputId ? document.getElementById(inputId) : null;
+    const hasValue = Boolean(input?.value);
+    btn.classList.toggle('is-filled', hasValue);
+  });
+}
+
+function initDateCellTriggers() {
+  document.querySelectorAll('[data-date-trigger]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const input = document.getElementById(btn.getAttribute('data-date-trigger'));
+      if (!input) return;
+      input.focus({ preventScroll: true });
+      if (typeof input.showPicker === 'function') {
+        try {
+          input.showPicker();
+        } catch (_) {
+          // showPicker unsupported or blocked
+        }
+      }
+    });
+  });
+  document.querySelectorAll('[data-sync-date]').forEach((input) => {
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        if (typeof input.showPicker === 'function') {
+          try {
+            input.showPicker();
+          } catch (_) {
+            input.focus();
+          }
+        }
+      }
+    });
+  });
+}
+
 function initDateConstraints() {
   const today = getTodayIso();
   document.querySelectorAll('[data-sync-date="checkin"]').forEach((input) => {
@@ -487,6 +559,7 @@ function syncDates(field, value) {
     if (input.value !== state.checkout) input.value = state.checkout;
   });
 
+  updateDateDisplays();
   renderPricingUI();
 }
 
@@ -950,7 +1023,18 @@ function openEnquiryModal() {
   const confirmation = document.getElementById('enquiry-confirmation');
   if (form) form.hidden = false;
   if (confirmation) confirmation.hidden = true;
+  const reqHint = document.getElementById('enquiry-required-hint');
+  if (reqHint) reqHint.hidden = false;
   updateEnquiryModalSummary();
+  const startedEl = document.getElementById('form-started-at');
+  if (startedEl) startedEl.value = String(Date.now());
+  const hp = document.getElementById('form-website');
+  if (hp) hp.value = '';
+  const globalErr = document.getElementById('form-global-error');
+  if (globalErr) {
+    globalErr.classList.remove('is-visible');
+    globalErr.textContent = '';
+  }
   backdrop.hidden = false;
   document.body.classList.add('no-scroll');
   updateMobileBarVisibility();
@@ -1015,7 +1099,7 @@ function trapFocusIn(container, event) {
 }
 
 /* ==========================================================================
-   Enquiry Form Inline Validation & Submission (Formspree)
+   Enquiry Form Inline Validation & Submission
    ========================================================================== */
 function setFieldError(inputId, errorId, message) {
   const input = document.getElementById(inputId);
@@ -1106,6 +1190,22 @@ function validateEnquiryForm() {
   return true;
 }
 
+function applyServerEnquiryErrors(errors) {
+  if (!errors || typeof errors !== 'object') return;
+  if (errors.name) setFieldError('form-name', 'err-name', errors.name);
+  if (errors.contact) setFieldError('form-contact', 'err-contact', errors.contact);
+  if (errors.checkin || errors.checkout || errors.nights) {
+    setEnquiryDatesError(errors.checkin || errors.checkout || errors.nights);
+  }
+  if (errors.note) {
+    const globalErr = document.getElementById('form-global-error');
+    if (globalErr) {
+      globalErr.textContent = errors.note;
+      globalErr.classList.add('is-visible');
+    }
+  }
+}
+
 async function handleEnquirySubmit(event) {
   event.preventDefault();
   const globalErr = document.getElementById('form-global-error');
@@ -1120,39 +1220,51 @@ async function handleEnquirySubmit(event) {
   const confirmation = document.getElementById('enquiry-confirmation');
 
   const calc = calculateStayPrice(state.checkin, state.checkout);
+  const pricing = getStayPricing();
   const contactVal = document.getElementById('form-contact').value.trim();
   const nameVal = document.getElementById('form-name').value.trim();
   const msgVal = document.getElementById('form-message').value.trim();
   const optinChecked = document.getElementById('form-optin').checked;
+  const startedAt = Number(document.getElementById('form-started-at')?.value || Date.now());
 
-  const payload = new FormData();
-  payload.append('form_type', 'booking_enquiry');
-  payload.append('name', nameVal);
-  payload.append('contact', contactVal);
-  if (isValidEmail(contactVal)) payload.append('email', contactVal);
-  else payload.append('phone', contactVal);
-  payload.append('checkin', state.checkin);
-  payload.append('checkout', state.checkout);
-  payload.append('nights', calc ? String(calc.nights) : '');
-  payload.append('adults', String(state.adults));
-  payload.append('children', String(state.children));
-  payload.append('guests_summary', `${state.adults} adults, ${state.children} children`);
-  const adjustedSubmit = getAdjustedTotals(calc);
-  payload.append('estimated_total_eur', adjustedSubmit ? `€${adjustedSubmit.grandTotalEur}` : '');
-  payload.append('promo_code', state.promoCode || '');
-  payload.append('message', msgVal);
-  payload.append('special_offers_optin', optinChecked ? 'yes' : 'no');
-  payload.append('language', state.lang);
+  const body = {
+    name: nameVal,
+    contact: contactVal,
+    note: msgVal,
+    optin: optinChecked,
+    checkin: state.checkin,
+    checkout: state.checkout,
+    adults: state.adults,
+    children: state.children,
+    promo: state.promoCode || '',
+    nights: pricing?.nights ?? (calc ? calc.nights : 0),
+    total: pricing?.grandTotalEur ?? 0,
+    lang: state.lang,
+    website: document.getElementById('form-website')?.value || '',
+    form_started_at: startedAt,
+  };
 
   submitBtn.disabled = true;
   submitBtn.textContent = dict.formSubmitting;
 
   try {
-    const res = await fetch(SITE_CONFIG.forms.enquiryEndpoint, {
+    const res = await fetch('/api/enquiry', {
       method: 'POST',
-      body: payload,
-      headers: { Accept: 'application/json' },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify(body),
     });
+
+    if (res.status === 422) {
+      const data = await res.json();
+      applyServerEnquiryErrors(data.errors);
+      return;
+    }
+
+    if (res.status === 429) {
+      globalErr.textContent = dict.errSubmitFailed;
+      globalErr.classList.add('is-visible');
+      return;
+    }
 
     if (!res.ok) {
       throw new Error('Request rejected');
@@ -1171,10 +1283,17 @@ async function handleEnquirySubmit(event) {
 
     form.hidden = true;
     confirmation.hidden = false;
+    const reqHint = document.getElementById('enquiry-required-hint');
+    if (reqHint) reqHint.hidden = true;
     confirmation.focus();
+    initPhoneCTAs();
   } catch (_) {
-    globalErr.textContent = dict.errSubmitFailed;
+    globalErr.innerHTML = `<span>${escapeHtml(dict.errNetwork)}</span> <button type="button" class="link-btn" id="enquiry-retry-btn">${escapeHtml(dict.errRetryBtn)}</button>`;
     globalErr.classList.add('is-visible');
+    document.getElementById('enquiry-retry-btn')?.addEventListener('click', () => {
+      globalErr.classList.remove('is-visible');
+      form?.requestSubmit();
+    });
   } finally {
     submitBtn.disabled = false;
     submitBtn.textContent = dict.sendRequestBtn;
@@ -1207,17 +1326,11 @@ async function handleNewsletterSubmit(event) {
   btn.disabled = true;
   btn.textContent = dict.formSubmitting;
 
-  const payload = new FormData();
-  payload.append('form_type', 'special_offers_newsletter');
-  payload.append('email', email);
-  payload.append('consent_double_optin_requested', 'yes');
-  payload.append('language', state.lang);
-
   try {
-    const res = await fetch(SITE_CONFIG.forms.newsletterEndpoint, {
+    const res = await fetch('/api/newsletter', {
       method: 'POST',
-      body: payload,
-      headers: { Accept: 'application/json' },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ email, lang: state.lang }),
     });
     if (!res.ok) throw new Error('Newsletter error');
 
@@ -1476,6 +1589,8 @@ function initEvents() {
   document.getElementById('confirm-reset-btn')?.addEventListener('click', () => {
     document.getElementById('enquiry-confirmation').hidden = true;
     form.hidden = false;
+    const reqHint = document.getElementById('enquiry-required-hint');
+    if (reqHint) reqHint.hidden = false;
     document.getElementById('form-message').value = '';
     document.getElementById('form-name')?.focus();
   });
@@ -1487,6 +1602,7 @@ function initEvents() {
 function bootstrap() {
   initTheme();
   initDateConstraints();
+  initDateCellTriggers();
   initEvents();
   initScrollSpy();
   initMobileBarScroll();

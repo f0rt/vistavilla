@@ -1,55 +1,68 @@
 import { chromium } from 'playwright';
-import { createServer } from 'http';
-import { readFileSync, statSync, mkdirSync } from 'fs';
-import { join, extname } from 'path';
+import { execSync, spawn } from 'child_process';
+import { readFileSync, statSync, mkdirSync, readdirSync, existsSync, unlinkSync } from 'fs';
+import { join } from 'path';
 import { fileURLToPath } from 'url';
+import { tmpdir } from 'os';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const artifactsDir = '/opt/cursor/artifacts';
 mkdirSync(artifactsDir, { recursive: true });
 const PORT = 4173;
-
-const mime = {
-  '.html': 'text/html',
-  '.css': 'text/css',
-  '.js': 'text/javascript',
-  '.json': 'application/json',
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.webp': 'image/webp',
-  '.svg': 'image/svg+xml',
-  '.xml': 'application/xml',
-  '.txt': 'text/plain',
-  '.webmanifest': 'application/manifest+json',
-};
-
-function serve(req, res) {
-  let urlPath = req.url?.split('?')[0] || '/';
-  if (urlPath === '/') urlPath = '/index.html';
-  const filePath = join(root, decodeURIComponent(urlPath));
-  try {
-    const st = statSync(filePath);
-    if (!st.isFile()) throw new Error('not file');
-    const buf = readFileSync(filePath);
-    res.writeHead(200, { 'Content-Type': mime[extname(filePath)] || 'application/octet-stream' });
-    res.end(buf);
-  } catch {
-    res.writeHead(404);
-    res.end('Not found');
-  }
-}
-
-const server = createServer(serve);
-await new Promise((r) => server.listen(PORT, r));
 const base = `http://127.0.0.1:${PORT}`;
 
+const serverBin = join(root, 'server', 'vistavilla-verify-bin');
+execSync(`go build -o ${serverBin} .`, { cwd: join(root, 'server') });
+
+try {
+  execSync(`pkill -f vistavilla-verify-bin 2>/dev/null || true`);
+  execSync(`bash -c 'fuser -k ${PORT}/tcp 2>/dev/null || true'`);
+} catch {
+  // ignore
+}
+await new Promise((r) => setTimeout(r, 400));
+
+const enquiryLog = join(root, '.verify-enquiries.jsonl');
+try {
+  unlinkSync(enquiryLog);
+} catch {
+  // fresh log
+}
+const serverProc = spawn(serverBin, [], {
+  env: {
+    ...process.env,
+    PORT: String(PORT),
+    STATIC_DIR: root,
+    ENQUIRY_LOG_PATH: enquiryLog,
+    MIN_FILL_SECONDS: '0',
+    ENQUIRY_RATE_LIMIT: '0',
+  },
+  stdio: 'pipe',
+});
+
+async function waitForHealthz() {
+  for (let i = 0; i < 60; i += 1) {
+    try {
+      const res = await fetch(`${base}/healthz`);
+      if (res.ok) return;
+    } catch (_) {
+      // retry
+    }
+    await new Promise((r) => setTimeout(r, 100));
+  }
+  throw new Error('Go server did not become ready');
+}
 const failures = [];
 const pass = (msg) => console.log(`✓ ${msg}`);
 const fail = (msg) => {
   console.error(`✗ ${msg}`);
   failures.push(msg);
 };
+
+await waitForHealthz();
+pass('Go server ready (healthz)');
+assertNoFormspreeInRepo();
+assertNoPhoneInStaticAssets();
 
 const pad = (n) => String(n).padStart(2, '0');
 const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -60,7 +73,198 @@ const ci = new Date(today.getTime() + 86400000 * 20);
 const co = new Date(today.getTime() + 86400000 * 23);
 
 const browser = await chromium.launch();
-const widths = [1440, 390, 320];
+const widths = [1440, 390, 360, 320];
+
+const ALIGN_EVAL = () => {
+  const T = 0.5;
+  const issues = [];
+  const contentCenter = (el) => {
+    const r = el.getBoundingClientRect();
+    const cs = getComputedStyle(el);
+    const pl = parseFloat(cs.paddingLeft) || 0;
+    const pr = parseFloat(cs.paddingRight) || 0;
+    const pt = parseFloat(cs.paddingTop) || 0;
+    const pb = parseFloat(cs.paddingBottom) || 0;
+    const bl = parseFloat(cs.borderLeftWidth) || 0;
+    const br = parseFloat(cs.borderRightWidth) || 0;
+    const bt = parseFloat(cs.borderTopWidth) || 0;
+    const bb = parseFloat(cs.borderBottomWidth) || 0;
+    const w = r.width - pl - pr - bl - br;
+    const h = r.height - pt - pb - bt - bb;
+    return { cx: r.left + bl + pl + w / 2, cy: r.top + bt + pt + h / 2 };
+  };
+  const svgCenter = (svg) => {
+    const bb = svg.getBBox();
+    const ctm = svg.getScreenCTM();
+    if (!ctm) return null;
+    const p = new DOMPoint(bb.x + bb.width / 2, bb.y + bb.height / 2).matrixTransform(ctm);
+    return { cx: p.x, cy: p.y };
+  };
+  const checkSvgIn = (container, name) => {
+    if (!container) {
+      issues.push(`${name}: missing container`);
+      return;
+    }
+    const svg = container.querySelector('svg.i');
+    if (!svg) {
+      issues.push(`${name}: missing svg`);
+      return;
+    }
+    const c = contentCenter(container);
+    const s = svgCenter(svg);
+    if (!s) return;
+    const dx = s.cx - c.cx;
+    const dy = s.cy - c.cy;
+    if (Math.abs(dx) > T || Math.abs(dy) > T) {
+      issues.push(`${name}: dx=${dx.toFixed(2)} dy=${dy.toFixed(2)}`);
+    }
+  };
+  const checkClose = (sel, name) => {
+    const btn = document.querySelector(sel);
+    if (!btn) {
+      issues.push(`${name}: missing`);
+      return;
+    }
+    const r = btn.getBoundingClientRect();
+    if (Math.abs(r.width - r.height) > T || Math.abs(r.width - 44) > T) {
+      issues.push(`${name}: not square 44 (${r.width.toFixed(1)}×${r.height.toFixed(1)})`);
+    }
+    const glyph = btn.querySelector('.icon-btn__glyph') || btn;
+    const c = contentCenter(btn);
+    const gr = glyph.getBoundingClientRect();
+    const dx = gr.left + gr.width / 2 - c.cx;
+    const dy = gr.top + gr.height / 2 - c.cy;
+    if (Math.abs(dx) > T || Math.abs(dy) > T) {
+      issues.push(`${name}: glyph dx=${dx.toFixed(2)} dy=${dy.toFixed(2)}`);
+    }
+  };
+  document.querySelectorAll('.tile__icon').forEach((el, i) => checkSvgIn(el, `amenity-${i}`));
+  const themeWrap = document.querySelector('#theme-toggle svg.i')?.parentElement;
+  checkSvgIn(themeWrap, 'theme-toggle');
+  document.querySelectorAll('.stp__btn').forEach((el, i) => {
+    if (i < 4) checkSvgIn(el, `stepper-${i}`);
+  });
+  document.querySelectorAll('.host-card .phone-cta__icon').forEach((el, i) => checkSvgIn(el, `phone-host-${i}`));
+  document.querySelectorAll('.date-cell__icon-wrap').forEach((el, i) => checkSvgIn(el, `date-icon-${i}`));
+  return issues;
+};
+
+async function assertUiIconAlignment(page, w, theme) {
+  await page.setViewportSize({ width: w, height: 900 });
+  await page.evaluate((t) => {
+    if (t === 'light') document.documentElement.setAttribute('data-theme', 'light');
+    else document.documentElement.removeAttribute('data-theme');
+    localStorage.setItem('vistavilla_theme', t);
+  }, theme);
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.evaluate(() => {
+    document.getElementById('amenities')?.scrollIntoView({ block: 'nearest' });
+    window.scrollTo(0, 0);
+  });
+  let issues = await page.evaluate(ALIGN_EVAL);
+  await page.click('#inline-booking-cta');
+  await page.waitForSelector('#enquiry-backdrop:not([hidden])');
+  issues = issues.concat(await page.evaluate(() => {
+    const T = 0.5;
+    const issues = [];
+    const contentCenter = (el) => {
+      const r = el.getBoundingClientRect();
+      const cs = getComputedStyle(el);
+      const pl = parseFloat(cs.paddingLeft) || 0;
+      const pr = parseFloat(cs.paddingRight) || 0;
+      const pt = parseFloat(cs.paddingTop) || 0;
+      const pb = parseFloat(cs.paddingBottom) || 0;
+      const bl = parseFloat(cs.borderLeftWidth) || 0;
+      const br = parseFloat(cs.borderRightWidth) || 0;
+      const bt = parseFloat(cs.borderTopWidth) || 0;
+      const bb = parseFloat(cs.borderBottomWidth) || 0;
+      const w = r.width - pl - pr - bl - br;
+      const h = r.height - pt - pb - bt - bb;
+      return { cx: r.left + bl + pl + w / 2, cy: r.top + bt + pt + h / 2 };
+    };
+    const checkClose = (sel, name) => {
+      const btn = document.querySelector(sel);
+      if (!btn) {
+        issues.push(`${name}: missing`);
+        return;
+      }
+      const r = btn.getBoundingClientRect();
+      if (Math.abs(r.width - r.height) > T || Math.abs(r.width - 44) > T) {
+        issues.push(`${name}: not square 44 (${r.width.toFixed(1)}×${r.height.toFixed(1)})`);
+      }
+      const glyph = btn.querySelector('.icon-btn__glyph') || btn;
+      const c = contentCenter(btn);
+      const gr = glyph.getBoundingClientRect();
+      const dx = gr.left + gr.width / 2 - c.cx;
+      const dy = gr.top + gr.height / 2 - c.cy;
+      if (Math.abs(dx) > T || Math.abs(dy) > T) {
+        issues.push(`${name}: glyph dx=${dx.toFixed(2)} dy=${dy.toFixed(2)}`);
+      }
+    };
+    checkClose('#enquiry-close', 'enquiry-close');
+    return issues;
+  }));
+  await page.locator('#enquiry-dialog [data-open-privacy]').click();
+  await page.waitForSelector('#privacy-backdrop:not([hidden])');
+  issues = issues.concat(
+    await page.evaluate(() => {
+      const btn = document.querySelector('#privacy-close');
+      const r = btn?.getBoundingClientRect();
+      const out = [];
+      if (!btn || !r) return ['privacy-close: missing'];
+      if (Math.abs(r.width - r.height) > 0.5 || Math.abs(r.width - 44) > 0.5) {
+        out.push(`privacy-close: not square 44 (${r.width.toFixed(1)}×${r.height.toFixed(1)})`);
+      }
+      const text = btn.textContent?.trim();
+      if (text !== '×') out.push(`privacy-close: expected × got ${text}`);
+      return out;
+    })
+  );
+  await page.click('#privacy-close');
+  await page.waitForFunction(() => document.getElementById('privacy-backdrop')?.hidden === true);
+  await page.click('#enquiry-close');
+  await page.waitForFunction(() => document.getElementById('enquiry-backdrop')?.hidden === true);
+  await page.click('.hero__open');
+  await page.waitForSelector('#lightbox-backdrop:not([hidden])');
+  issues = issues.concat(
+    await page.evaluate(() => {
+      const T = 0.5;
+      const out = [];
+      const btn = document.querySelector('#lightbox-close');
+      const r = btn?.getBoundingClientRect();
+      if (!btn || !r) return ['lightbox-close: missing'];
+      if (Math.abs(r.width - r.height) > T || Math.abs(r.width - 44) > T) {
+        out.push(`lightbox-close: not square 44 (${r.width.toFixed(1)}×${r.height.toFixed(1)})`);
+      }
+      return out;
+    })
+  );
+  await page.keyboard.press('Escape');
+  const label = `${w}px ${theme}`;
+  if (issues.length) fail(`Icon alignment (${label}): ${issues.join(' | ')}`);
+  else pass(`Icon alignment (${label})`);
+}
+
+async function assertHeaderNoClip(page, w) {
+  await page.setViewportSize({ width: w, height: 800 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const ok = await page.evaluate(() => {
+    const menu = document.getElementById('mobile-menu-btn');
+    if (!menu || getComputedStyle(menu).display === 'none') return { ok: true };
+    const right = menu.getBoundingClientRect().right;
+    const headerPhone = document.querySelector('.site-header .header-actions > .phone-cta');
+    const phoneVisible = headerPhone && getComputedStyle(headerPhone).display !== 'none';
+    return {
+      ok: right <= window.innerWidth + 0.5 && document.documentElement.scrollWidth <= window.innerWidth,
+      right,
+      scrollW: document.documentElement.scrollWidth,
+      inner: window.innerWidth,
+      phoneVisible,
+    };
+  });
+  if (!ok.ok) fail(`Header clip/overflow at ${w}px: ${JSON.stringify(ok)}`);
+  else pass(`Header fits at ${w}px (menu right ${ok.right?.toFixed?.(1) ?? 'n/a'})`);
+}
 
 async function assertNoOverflow(page, w, theme) {
   await page.setViewportSize({ width: w, height: theme === 'light' ? 900 : 880 });
@@ -157,8 +361,8 @@ async function assertDateInputsInsideBookingCard(page, viewportW) {
   await page.evaluate(() => window.scrollTo(0, 0));
   const ok = await page.evaluate(() => {
     const card = document.querySelector('.booking-card');
-    const checkin = document.getElementById('hero-checkin');
-    const checkout = document.getElementById('hero-checkout');
+    const checkin = document.querySelector('[data-date-trigger="hero-checkin"]');
+    const checkout = document.querySelector('[data-date-trigger="hero-checkout"]');
     if (!card || !checkin || !checkout) return false;
     const cb = card.getBoundingClientRect();
     const pad = 1;
@@ -173,8 +377,43 @@ async function assertDateInputsInsideBookingCard(page, viewportW) {
     };
     return inside(checkin) && inside(checkout);
   });
-  if (!ok) fail(`Date inputs clip outside booking card at ${viewportW}px`);
-  else pass(`Date inputs inside booking card at ${viewportW}px`);
+  if (!ok) fail(`Date pickers clip outside booking card at ${viewportW}px`);
+  else pass(`Date pickers inside booking card at ${viewportW}px`);
+}
+
+function assertNoPhoneInStaticAssets() {
+  const forbidden = ['0896 840 077', '0896840077', '+359896840077'];
+  const files = ['index.html', ...readdirSync(join(root, 'js')).map((f) => join('js', f))];
+  for (const rel of files) {
+    const text = readFileSync(join(root, rel), 'utf8');
+    for (const needle of forbidden) {
+      if (text.includes(needle)) {
+        fail(`Forbidden phone substring "${needle}" in ${rel}`);
+        return;
+      }
+    }
+  }
+  pass('Static HTML/JS contain no contiguous phone number');
+}
+
+function assertNoFormspreeInRepo() {
+  const walk = (dir, out = []) => {
+    for (const name of readdirSync(dir, { withFileTypes: true })) {
+      if (name.name === 'node_modules' || name.name === '.git') continue;
+      const p = join(dir, name.name);
+      if (name.isDirectory()) walk(p, out);
+      else out.push(p);
+    }
+    return out;
+  };
+  const hits = [];
+  for (const file of walk(root)) {
+    if (!/\.(html|js|md|mjs|yml|json)$/i.test(file)) continue;
+    const text = readFileSync(file, 'utf8');
+    if (/formspree\.io/i.test(text)) hits.push(file.replace(root + '/', ''));
+  }
+  if (hits.length) fail(`Formspree references remain: ${hits.join(', ')}`);
+  else pass('No formspree string in repo');
 }
 
 async function setupPageMonitoring(page) {
@@ -225,6 +464,22 @@ const mainMon = await setupPageMonitoring(page);
 await page.goto(base, { waitUntil: 'networkidle' });
 await assertCleanPage(page, mainMon.consoleErrors, mainMon.failedAssets, 'initial load');
 await assertFeaturedImagesLoaded(page);
+
+const dateUiEmpty = await page.evaluate(() => {
+  const trig = document.querySelector('[data-date-trigger="hero-checkin"]');
+  const display = document.getElementById('hero-checkin-display');
+  const tr = trig?.getBoundingClientRect();
+  return { triggerH: tr?.height ?? 0, emptyLabel: display?.textContent?.trim() };
+});
+if (dateUiEmpty.triggerH < 44) fail(`Date trigger height ${dateUiEmpty.triggerH}px`);
+else pass('Date cell trigger ≥ 44px tall');
+if (dateUiEmpty.emptyLabel !== 'Изберете') fail(`Empty date label: ${dateUiEmpty.emptyLabel}`);
+else pass('Empty check-in shows Изберете');
+await page.click('[data-date-trigger="hero-checkin"]');
+await page.waitForTimeout(80);
+if ((await page.evaluate(() => document.activeElement?.id)) !== 'hero-checkin') {
+  fail('Clicking date cell did not focus date input');
+} else pass('Date cell click focuses native date input');
 
 const themeDarkLogo = await page.locator('.brand img.lg-dark').first().isVisible();
 if (!themeDarkLogo) fail('Dark logo not visible in default theme');
@@ -470,6 +725,80 @@ if (enquirySync.nights !== '3' || enquirySync.total !== '810') {
 if (!enquirySync.summary.includes('810')) fail(`Enquiry summary missing total: ${enquirySync.summary}`);
 else pass('Enquiry modal summary matches booking state');
 
+await setStayDates(page, '2027-01-10', '2027-01-13');
+await page.click('#inline-booking-cta');
+await page.waitForSelector('#enquiry-backdrop:not([hidden])');
+await page.fill('#form-name', 'Test Guest');
+await page.fill('#form-contact', 'bad-contact');
+await page.click('#form-submit-btn');
+await page.waitForTimeout(200);
+const badContact = await page.evaluate(() => ({
+  aria: document.getElementById('form-contact')?.getAttribute('aria-invalid') === 'true',
+  visible: document.getElementById('err-contact')?.classList.contains('is-visible'),
+}));
+if (!badContact.aria || !badContact.visible) fail(`Invalid contact inline error: ${JSON.stringify(badContact)}`);
+else pass('Invalid contact shows aria-invalid and visible error');
+
+await page.fill('#form-contact', 'guest@example.com');
+const logBefore = existsSync(enquiryLog) ? readFileSync(enquiryLog, 'utf8').trim() : '';
+const submitResp = page.waitForResponse(
+  (r) => r.url().includes('/api/enquiry') && r.request().method() === 'POST',
+  { timeout: 15000 }
+);
+await page.click('#form-submit-btn');
+let enquiryStatus = 0;
+try {
+  enquiryStatus = (await submitResp).status();
+} catch (e) {
+  const dbg = await page.evaluate(() => ({
+    global: document.getElementById('form-global-error')?.textContent,
+    contactErr: document.getElementById('err-contact')?.classList.contains('is-visible'),
+    conf: document.getElementById('enquiry-confirmation')?.hidden,
+  }));
+  fail(`Enquiry POST missing: ${JSON.stringify(dbg)} (${e.message})`);
+}
+if (enquiryStatus !== 200) fail(`Enquiry POST status ${enquiryStatus}`);
+await page.waitForSelector('#enquiry-confirmation:not([hidden])');
+const successLead = await page.locator('#enquiry-confirmation h3').innerText();
+if (!/изпратено/i.test(successLead)) fail(`Modal success heading: ${successLead}`);
+else pass('Enquiry modal success state visible');
+const hintHidden = await page.evaluate(() => document.getElementById('enquiry-required-hint')?.hidden === true);
+if (!hintHidden) fail('Required-field hint visible on enquiry success');
+else pass('Required-field hint hidden on enquiry success');
+const dateLang = await page.getAttribute('#hero-checkin', 'lang');
+if (dateLang !== 'bg') fail(`Date input lang expected bg, got ${dateLang}`);
+else pass('Date inputs use lang=bg');
+await page.waitForTimeout(150);
+const logAfter = existsSync(enquiryLog) ? readFileSync(enquiryLog, 'utf8').trim() : '';
+if (!logAfter || logAfter === logBefore) fail('Enquiry JSONL log did not grow after valid submit');
+else pass('Valid enquiry appended to JSONL log');
+await page.keyboard.press('Escape');
+
+const honeypot = await page.evaluate(async (origin) => {
+  const res = await fetch(`${origin}/api/enquiry`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      name: 'Bot',
+      contact: 'bot@example.com',
+      website: 'https://spam.example',
+      adults: 2,
+      checkin: '2027-01-10',
+      checkout: '2027-01-13',
+      form_started_at: Date.now() - 10000,
+    }),
+  });
+  return res.status;
+}, base);
+if (honeypot !== 200) fail(`Honeypot expected silent 200, got ${honeypot}`);
+else pass('Honeypot submission rejected silently (200 to client)');
+
+await page.evaluate(() => document.getElementById('contact')?.scrollIntoView({ block: 'nearest' }));
+await page.locator('.host-card [data-phone-cta]').click();
+const revealed = await page.locator('.host-card [data-phone-cta] .phone-cta__text').innerText();
+if (!/896/.test(revealed)) fail(`Phone reveal failed: ${revealed}`);
+else pass('Phone reveal shows number after tap');
+
 await page.fill('#promo-code', '');
 await page.click('#promo-apply-btn');
 await page.fill('#hero-checkin', iso(ci));
@@ -519,53 +848,59 @@ pass('Guest steppers update counts');
 await assertDateInputsInsideBookingCard(page, 390);
 await assertDateInputsInsideBookingCard(page, 320);
 
+const hostRulesOk = await page.evaluate(() => {
+  const inCard = document.querySelectorAll('.host-card .rule-pill').length;
+  const inRules = document.querySelectorAll('#house-rules .rule-pill').length;
+  return { inCard, inRules };
+});
+if (hostRulesOk.inCard > 0) fail('Host card still contains rule chips');
+else pass('Host card has no rule chips');
+if (hostRulesOk.inRules !== 3) fail(`House rules block expected 3 chips, got ${hostRulesOk.inRules}`);
+else pass('Правила block has all three rule chips');
+
 await page.setViewportSize({ width: 390, height: 800 });
 await page.evaluate(() => window.scrollTo(0, 0));
 const hiddenAtTop = await page.locator('#mobile-bar').evaluate((el) => el.classList.contains('off'));
 if (!hiddenAtTop) fail('Mobile bar should be hidden at scroll y=0');
 else pass('Mobile bar hidden at top');
 
-const shotWeekly = await browser.newPage();
-await shotWeekly.setViewportSize({ width: 1440, height: 900 });
-await shotWeekly.goto(base, { waitUntil: 'networkidle' });
-await shotWeekly.evaluate(() => {
+const shotDark = await browser.newPage();
+await shotDark.setViewportSize({ width: 1440, height: 900 });
+await shotDark.goto(base, { waitUntil: 'networkidle' });
+await shotDark.evaluate(() => {
   document.documentElement.removeAttribute('data-theme');
   localStorage.setItem('vistavilla_theme', 'dark');
 });
-await shotWeekly.reload({ waitUntil: 'networkidle' });
-await setStayDates(shotWeekly, '2027-01-10', '2027-01-17');
-await shotWeekly.evaluate(() => {
-  document.getElementById('prices')?.scrollIntoView({ block: 'nearest' });
-  window.scrollTo(0, 0);
-});
-await shotWeekly.screenshot({ path: join(artifactsDir, 'vista-1440-dark-weekly.png'), fullPage: true });
-pass('Screenshot vista-1440-dark-weekly.png');
-await shotWeekly.close();
+await shotDark.reload({ waitUntil: 'networkidle' });
+await shotDark.screenshot({ path: join(artifactsDir, 'vista-1440-dark.png'), fullPage: true });
+pass('Screenshot vista-1440-dark.png');
+await shotDark.close();
 
-const shotVista = await browser.newPage();
-await shotVista.setViewportSize({ width: 1440, height: 900 });
-await shotVista.goto(base, { waitUntil: 'networkidle' });
-await shotVista.evaluate(() => {
+const shotLight = await browser.newPage();
+await shotLight.setViewportSize({ width: 1440, height: 900 });
+await shotLight.goto(base, { waitUntil: 'networkidle' });
+await shotLight.evaluate(() => {
   document.documentElement.setAttribute('data-theme', 'light');
   localStorage.setItem('vistavilla_theme', 'light');
 });
-await shotVista.reload({ waitUntil: 'networkidle' });
-await setStayDates(shotVista, '2027-01-10', '2027-01-13');
-await shotVista.fill('#promo-code', 'VISTA10');
-await shotVista.click('#promo-apply-btn');
-await shotVista.waitForTimeout(100);
-await shotVista.screenshot({ path: join(artifactsDir, 'vista-1440-light-vista10.png'), fullPage: true });
-pass('Screenshot vista-1440-light-vista10.png');
-await shotVista.close();
+await shotLight.reload({ waitUntil: 'networkidle' });
+await shotLight.screenshot({ path: join(artifactsDir, 'vista-1440-light.png'), fullPage: true });
+pass('Screenshot vista-1440-light.png');
+await shotLight.close();
 
-const modalPage = await browser.newPage();
-await modalPage.setViewportSize({ width: 1440, height: 900 });
-await modalPage.goto(base, { waitUntil: 'networkidle' });
-await modalPage.click('#inline-booking-cta');
-await modalPage.waitForSelector('#enquiry-backdrop:not([hidden])');
-await modalPage.screenshot({ path: join(artifactsDir, 'vista-1440-modal.png'), fullPage: false });
-pass('Screenshot /opt/cursor/artifacts/vista-1440-modal.png');
-await modalPage.close();
+const modalSuccess = await browser.newPage();
+await modalSuccess.setViewportSize({ width: 1440, height: 900 });
+await modalSuccess.goto(base, { waitUntil: 'networkidle' });
+await setStayDates(modalSuccess, '2027-01-10', '2027-01-13');
+await modalSuccess.click('#inline-booking-cta');
+await modalSuccess.waitForSelector('#enquiry-backdrop:not([hidden])');
+await modalSuccess.fill('#form-name', 'Screenshot Guest');
+await modalSuccess.fill('#form-contact', 'shot@example.com');
+await modalSuccess.click('#form-submit-btn');
+await modalSuccess.waitForSelector('#enquiry-confirmation:not([hidden])');
+await modalSuccess.screenshot({ path: join(artifactsDir, 'vista-1440-modal-success.png'), fullPage: false });
+pass('Screenshot vista-1440-modal-success.png');
+await modalSuccess.close();
 
 const mobile390 = await browser.newPage();
 await mobile390.setViewportSize({ width: 390, height: 800 });
@@ -577,10 +912,10 @@ await mobile390.evaluate(() => {
 await mobile390.reload({ waitUntil: 'networkidle' });
 await assertRateSubPricesIntact(mobile390, '390px');
 await assertHostHeaderNoOverlap(mobile390, '390px');
-await setStayDates(mobile390, '2027-01-01', '2027-01-31');
-await mobile390.evaluate(() => document.getElementById('prices')?.scrollIntoView({ block: 'nearest' }));
-await mobile390.screenshot({ path: join(artifactsDir, 'vista-390-dark-monthly.png'), fullPage: true });
-pass('Screenshot vista-390-dark-monthly.png');
+await mobile390.evaluate(() => document.getElementById('contact')?.scrollIntoView({ block: 'nearest' }));
+await mobile390.locator('.host-card [data-phone-cta]').click();
+await mobile390.screenshot({ path: join(artifactsDir, 'vista-390-dark.png'), fullPage: true });
+pass('Screenshot vista-390-dark.png');
 await mobile390.close();
 
 const narrow = await browser.newPage();
@@ -603,7 +938,7 @@ const narrowChecks = await narrow.evaluate(() => {
   const name = document.querySelector('.brand__name');
   const loc = document.querySelector('.brand__loc');
   const heroOpen = document.querySelector('.hero__open');
-  const footerLink = document.querySelector('.site-footer__meta a');
+  const footerLink = document.querySelector('.site-footer__meta .link-btn');
   const legacy = ['reviews', 'rooms-grid', 'distances-list', 'calc-summary'].map((id) =>
     document.getElementById(id)
   );
@@ -642,6 +977,22 @@ for (const w of widths) {
   await p.close();
 }
 
+for (const w of [390, 360]) {
+  const hp = await browser.newPage();
+  await hp.goto(base, { waitUntil: 'networkidle' });
+  await assertHeaderNoClip(hp, w);
+  await hp.close();
+}
+
+for (const w of [1440, 390]) {
+  for (const theme of ['dark', 'light']) {
+    const ap = await browser.newPage();
+    await ap.goto(base, { waitUntil: 'networkidle' });
+    await assertUiIconAlignment(ap, w, theme);
+    await ap.close();
+  }
+}
+
 const featuredPaths = [
   'img/living-room-fireplace-enhanced.jpg',
   'img/balcony-enhanced.jpg',
@@ -659,7 +1010,17 @@ for (const p of featuredPaths) {
 pass('All featured mosaic/hero image files exist on disk');
 
 await browser.close();
-server.close();
+serverProc.kill('SIGTERM');
+
+execSync('go test ./...', { cwd: join(root, 'server'), stdio: 'inherit' });
+pass('go test ./... passed');
+
+try {
+  execSync('sudo docker build -t vistavilla-verify:latest .', { cwd: root, stdio: 'pipe' });
+  pass('docker build succeeded');
+} catch (e) {
+  fail(`docker build failed: ${e.message}`);
+}
 
 if (failures.length) {
   console.error(`\n${failures.length} verification failure(s).`);

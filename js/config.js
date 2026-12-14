@@ -13,8 +13,6 @@ export const SITE_CONFIG = {
   host: {
     nameBg: 'Миряна',
     nameEn: 'Miryana',
-    phoneDisplay: '0896 840 077',
-    phoneHref: 'tel:+359896840077',
     email: '', // Optional: add direct email if the owner wants it shown in footer
     replyTimeBg: 'до 2 часа', // Owner to confirm exact promised reply time
     replyTimeEn: 'within 2 hours',
@@ -26,13 +24,6 @@ export const SITE_CONFIG = {
   operator: {
     bg: 'к-с Катарино, общ. Разлог · Частна вила · Директни резервации',
     en: 'Katarino, Razlog · Private villa · Direct bookings',
-  },
-
-  // Formspree endpoints
-  forms: {
-    enquiryEndpoint: 'https://formspree.io/f/xwkgannp',
-    // Uses the same endpoint with form_type=newsletter until a dedicated list endpoint is set
-    newsletterEndpoint: 'https://formspree.io/f/xwkgannp',
   },
 
   // Property specs

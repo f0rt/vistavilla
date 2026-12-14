@@ -1,0 +1,9 @@
+services:
+  vistavilla:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "8090:8080"
+    volumes:
+      - ./data:/data

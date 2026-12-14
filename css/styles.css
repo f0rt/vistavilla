@@ -118,6 +118,7 @@ button {
 
 /* Icons (sprite.js) */
 svg.i {
+  display: block;
   width: 20px;
   height: 20px;
   stroke: currentColor;
@@ -266,6 +267,12 @@ svg.i.l {
   font-size: 14px;
   white-space: nowrap;
 }
+.themebtn .ic-sun,
+.themebtn .ic-moon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
 .themebtn .ic-moon {
   display: none;
 }
@@ -279,8 +286,8 @@ svg.i.l {
   display: none;
 }
 
-.call-link {
-  display: none;
+.phone-cta {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
@@ -288,9 +295,31 @@ svg.i.l {
   padding: 0 16px;
   border-radius: 999px;
   box-shadow: inset 0 0 0 1px var(--btnline);
+  background: transparent;
+  color: inherit;
+  font: inherit;
   font-weight: 600;
   font-size: 14.5px;
   white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+.phone-cta:hover {
+  background: var(--inset);
+}
+.phone-cta:focus-visible {
+  outline: 2px solid var(--cta-bg);
+  outline-offset: 2px;
+}
+.phone-cta.is-revealed {
+  box-shadow: inset 0 0 0 1px var(--cta-bg);
+}
+.phone-cta--footer {
+  min-height: 44px;
+  margin-right: 8px;
+}
+.call-link {
+  display: none;
 }
 
 .menu-btn {
@@ -502,57 +531,105 @@ svg.i.l {
 .date-cell {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   justify-content: center;
   min-height: 62px;
   min-width: 0;
   overflow: hidden;
   padding: 10px 14px;
+  position: relative;
 }
 .date-cell + .date-cell {
   border-left: 1px solid var(--line);
 }
-.date-cell label {
+.date-cell__label {
   font-size: 11px;
   font-weight: 650;
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--muted);
 }
-.date-cell input[type='date'] {
-  display: block;
+.date-cell__trigger {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
   width: 100%;
-  min-width: 0;
-  max-width: 100%;
   min-height: 44px;
-  box-sizing: border-box;
-  border: 0;
-  background: transparent;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--card);
   color: var(--ink);
   font: 600 15px/1.2 var(--font);
-  padding: 0;
-}
-.date-cell input[type='date']::-webkit-calendar-picker-indicator {
-  filter: invert(0.8);
   cursor: pointer;
-  min-width: 24px;
-  min-height: 24px;
+  text-align: left;
+  box-sizing: border-box;
+  transition: background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 }
-:root[data-theme='light'] .date-cell input[type='date']::-webkit-calendar-picker-indicator {
-  filter: none;
+.date-cell__trigger:hover {
+  background: var(--inset);
+  border-color: color-mix(in srgb, var(--line) 60%, var(--cta-bg));
+}
+.date-cell__trigger:focus-visible {
+  outline: 2px solid var(--cta-bg);
+  outline-offset: 2px;
+}
+.date-cell__trigger:active {
+  background: color-mix(in srgb, var(--inset) 70%, var(--cta-bg) 8%);
+}
+.date-cell__display {
+  flex: 1;
+  min-width: 0;
+}
+.date-cell__display--empty {
+  color: var(--muted);
+  font-weight: 550;
+}
+.date-cell__icon-wrap {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+.date-cell__icon,
+.date-cell__chev {
+  flex: none;
+  opacity: 0.85;
+}
+.date-cell__chev {
+  margin-left: auto;
+  opacity: 0.65;
+}
+.date-cell__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.field__hp {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
 }
 
 @media (max-width: 480px) {
   .date-cell {
     padding: 8px 10px;
   }
-  .date-cell input[type='date'] {
+  .date-cell__trigger {
     font-size: 13px;
     letter-spacing: -0.01em;
-  }
-  .date-cell input[type='date']::-webkit-calendar-picker-indicator {
-    margin-left: 0;
-    padding: 0;
+    padding: 6px 8px;
   }
 }
 
@@ -582,6 +659,9 @@ svg.i.l {
 .stp__btn {
   width: 44px;
   height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
   border-radius: 50%;
   display: grid;
   place-items: center;
@@ -767,20 +847,21 @@ svg.i.l {
   min-height: 112px;
   box-shadow: var(--shadow);
 }
-.tile__icon {
+.tile .tile__icon {
   width: 42px;
   height: 42px;
   border-radius: var(--radius-sm);
   background: var(--inset);
   display: grid;
   place-items: center;
+  margin-top: 0;
   color: var(--accent-label);
 }
 .tile b {
   font-size: 15px;
   font-weight: 650;
 }
-.tile span {
+.tile div > span {
   display: block;
   margin-top: 3px;
   font-size: 13px;
@@ -869,6 +950,16 @@ svg.i.l {
   color: var(--muted);
 }
 
+.host-layout {
+  display: grid;
+  gap: 14px;
+}
+@media (min-width: 768px) {
+  .host-layout {
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+}
 .host-card {
   background: var(--card);
   border: 1px solid var(--line);
@@ -892,26 +983,36 @@ svg.i.l {
 }
 @media (min-width: 520px) {
   .host-card {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    grid-template-areas:
-      'head phone'
-      'rules rules';
+    display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
+    gap: 12px;
   }
   .host-card__head {
-    grid-area: head;
+    flex: 1;
+    min-width: 200px;
   }
   .host-card__phone {
-    grid-area: phone;
     width: auto;
     margin-top: 0;
     margin-left: auto;
-    justify-self: end;
   }
-  .host-card .rules {
-    grid-area: rules;
-  }
+}
+.house-rules-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 18px;
+  box-shadow: var(--shadow);
+}
+.house-rules-card__title {
+  margin: 0 0 12px;
+  font-size: 17px;
+  font-weight: 650;
+}
+.house-rules-card .rules {
+  margin-top: 0;
 }
 .host-card img {
   width: 60px;
@@ -1276,12 +1377,19 @@ svg.i.l {
   padding: 12px 16px;
 }
 .lightbox__close {
+  flex: none;
   width: 44px;
   height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
   border-radius: 50%;
-  font-size: 28px;
+  font-size: 24px;
   line-height: 1;
   background: var(--inset);
+  border: 1px solid var(--line);
+  display: grid;
+  place-items: center;
 }
 .lightbox__stage {
   position: relative;
@@ -1335,14 +1443,36 @@ svg.i.l {
   gap: 12px;
   margin-bottom: 12px;
 }
+.dialog-card__head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
 .icon-btn {
+  flex: none;
   width: 44px;
   height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
   border-radius: 50%;
   display: grid;
   place-items: center;
   background: var(--inset);
   border: 1px solid var(--line);
+  font-size: 24px;
+  line-height: 1;
+}
+.icon-btn__glyph {
+  display: block;
+  transform: translateY(-0.5px);
+}
+.phone-cta__icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
 
 .sheet-backdrop {
@@ -1503,6 +1633,29 @@ svg.i.l {
   }
 }
 
+@media (max-width: 400px) {
+  .site-header__inner {
+    gap: 6px;
+  }
+  .header-actions {
+    gap: 4px;
+  }
+  .site-header .header-actions > .phone-cta.call-link {
+    display: none !important;
+  }
+  .brand {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .brand__text {
+    min-width: 0;
+  }
+  .themebtn {
+    padding: 0 10px;
+    gap: 4px;
+  }
+}
+
 @media (max-width: 359px) {
   .container {
     width: min(100% - 16px, 1328px);
@@ -1549,12 +1702,8 @@ svg.i.l {
   .date-cell {
     padding: 8px 8px;
   }
-  .date-cell input[type='date'] {
+  .date-cell__trigger {
     font-size: 12.5px;
     letter-spacing: -0.02em;
-  }
-  .date-cell input[type='date']::-webkit-calendar-picker-indicator {
-    margin-left: -4px;
-    transform: scale(0.9);
   }
 }
