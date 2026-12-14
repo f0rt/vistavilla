@@ -81,13 +81,20 @@ function applyLanguage(lang) {
   document.querySelectorAll('[data-lang-btn]').forEach((btn) => {
     const isActive = btn.getAttribute('data-lang-btn') === state.lang;
     const inHeader = Boolean(btn.closest('.site-header'));
+    btn.classList.toggle('is-current', isActive);
     if (inHeader && compactHeaderLang) {
       btn.removeAttribute('aria-pressed');
-      const target = btn.getAttribute('data-lang-btn');
-      const label = target === 'en' ? 'Switch to English' : 'Превключи на български';
-      btn.setAttribute('aria-label', label);
+      btn.removeAttribute('aria-current');
+      if (isActive) {
+        btn.removeAttribute('aria-label');
+      } else {
+        const target = btn.getAttribute('data-lang-btn');
+        const label = target === 'en' ? 'Switch to English' : 'Превключи на български';
+        btn.setAttribute('aria-label', label);
+      }
     } else {
       btn.removeAttribute('aria-label');
+      btn.removeAttribute('aria-current');
       btn.setAttribute('aria-pressed', String(isActive));
     }
   });
@@ -431,13 +438,8 @@ function formatDateCellDisplay(iso, lang) {
   if (!iso) return t().datePickPlaceholder;
   const dt = parseIsoDate(iso);
   if (!dt) return t().datePickPlaceholder;
-  if (lang === 'bg') {
-    const d = String(dt.getUTCDate()).padStart(2, '0');
-    const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
-    const y = dt.getUTCFullYear();
-    return `${d}.${m}.${y}`;
-  }
-  return new Intl.DateTimeFormat('en-GB', {
+  const locale = lang === 'bg' ? 'bg-BG' : 'en-GB';
+  return new Intl.DateTimeFormat(locale, {
     day: 'numeric',
     month: 'short',
     timeZone: 'UTC',

@@ -64,6 +64,7 @@ pass('Go server ready (healthz)');
 assertNoFormspreeInRepo();
 assertNoPhoneInStaticAssets();
 assertHeroWebpRemoved();
+assertGalleryImagesUnique();
 
 const pad = (n) => String(n).padStart(2, '0');
 const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -303,6 +304,23 @@ function assertHeroWebpRemoved() {
   walk(root);
   if (hits.length) fail(`img/hero.webp still referenced in: ${hits.join(', ')}`);
   else pass('img/hero.webp unreferenced in repo');
+  const thumbHero = join(root, 'img/thumbs/hero.webp');
+  if (existsSync(thumbHero)) fail('img/thumbs/hero.webp should be deleted');
+  else pass('img/thumbs/hero.webp absent on disk');
+}
+
+function assertGalleryImagesUnique() {
+  const text = readFileSync(join(root, 'js/i18n.js'), 'utf8');
+  const fulls = [...text.matchAll(/^\s+full:\s*'([^']+)'/gm)].map((m) => m[1]);
+  if (fulls.length < 2) {
+    fail('Could not parse gallery full paths from i18n.js');
+    return;
+  }
+  const uniq = new Set(fulls);
+  if (uniq.size !== fulls.length) {
+    const dupes = fulls.filter((f, i) => fulls.indexOf(f) !== i);
+    fail(`Duplicate gallery images: ${[...new Set(dupes)].join(', ')}`);
+  } else pass('Gallery image srcs are unique');
 }
 
 async function assertMobileBarAtWidth(page, w, expectBar) {
@@ -324,35 +342,69 @@ async function assertMobileBarAtWidth(page, w, expectBar) {
   } else pass(`Mobile bar ${expectBar} at ${w}px`);
 }
 
-async function assertHeaderLangCompactA11y(page, w) {
+async function assertCompactLangSwitch(page, w, currentLang) {
   await page.setViewportSize({ width: w, height: 800 });
   await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate((l) => {
+    localStorage.setItem('vistavilla_lang', l);
+  }, currentLang);
+  await page.reload({ waitUntil: 'networkidle' });
   await page.evaluate(() => window.scrollTo(0, 0));
-  const checks = await page.evaluate(() => {
-    const btn = [...document.querySelectorAll('.site-header .lang-switch__btn')].find(
-      (b) => getComputedStyle(b).display !== 'none'
-    );
-    if (!btn) return { ok: false, why: 'no visible header lang button' };
-    const rect = btn.getBoundingClientRect();
+  const checks = await page.evaluate((currentLang) => {
+    const buttons = [...document.querySelectorAll('.site-header .lang-switch__btn')];
+    const visible = buttons.filter((b) => getComputedStyle(b).display !== 'none');
+    const other = currentLang === 'bg' ? 'en' : 'bg';
+    const btn = visible[0];
+    const rect = btn?.getBoundingClientRect();
     return {
-      ok: true,
-      ariaLabel: btn.getAttribute('aria-label') || '',
-      ariaPressed: btn.getAttribute('aria-pressed'),
-      width: rect.width,
+      count: visible.length,
+      lang: btn?.getAttribute('data-lang-btn'),
+      other,
+      ariaLabel: btn?.getAttribute('aria-label') || '',
+      ariaPressed: btn?.getAttribute('aria-pressed'),
+      width: rect?.width ?? 0,
+      currentVisible: buttons.some((b) => b.classList.contains('is-current') && getComputedStyle(b).display !== 'none'),
     };
-  });
-  if (!checks.ok) fail(`Header lang a11y at ${w}px: ${checks.why}`);
+  }, currentLang);
+  if (checks.count !== 1) fail(`Lang buttons visible at ${w}px (${currentLang}): ${checks.count}`);
+  else if (checks.lang !== checks.other) fail(`Lang button at ${w}px shows ${checks.lang}, expected ${checks.other}`);
+  else if (checks.currentVisible) fail(`Current-language button visible at ${w}px`);
   else if (!checks.ariaLabel) fail(`Header lang missing aria-label at ${w}px`);
-  else if (checks.ariaPressed !== null) fail(`Header lang has aria-pressed at ${w}px: ${checks.ariaPressed}`);
+  else if (checks.ariaPressed !== null) fail(`Header lang has aria-pressed at ${w}px`);
   else if (checks.width < 44) fail(`Header lang width ${checks.width}px at ${w}px`);
-  else pass(`Header lang a11y OK at ${w}px (${checks.ariaLabel})`);
+  else pass(`Compact lang switch OK at ${w}px ${currentLang} → ${checks.lang}`);
 }
 
-async function assertEnDateChevronGap(page) {
+async function assertBrandLocFullAt360(page) {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.goto(base, { waitUntil: 'networkidle' });
-  await page.click('[data-lang-btn="en"]');
-  await setStayDates(page, '2027-01-10', '2027-01-13');
+  await page.evaluate(() => {
+    localStorage.setItem('vistavilla_lang', 'bg');
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  const loc = await page.evaluate(() => {
+    const el = document.querySelector('.brand__loc');
+    if (!el) return { ok: false, why: 'missing' };
+    const text = el.textContent?.trim() || '';
+    const clipped = el.scrollWidth > el.clientWidth + 1;
+    return { ok: !clipped && text.includes('ПИРИН'), text, clipped, sw: el.scrollWidth, cw: el.clientWidth };
+  });
+  if (!loc.ok) fail(`Brand location truncated at 360 BG: ${JSON.stringify(loc)}`);
+  else pass(`Brand location full at 360 BG (${loc.text})`);
+}
+
+async function assertDateChevronGap(page, w, lang) {
+  await page.setViewportSize({ width: w, height: 800 });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate((l) => {
+    localStorage.setItem('vistavilla_lang', l);
+  }, lang);
+  await page.reload({ waitUntil: 'networkidle' });
+  if (lang === 'en') {
+    const enBtn = page.locator('.site-header [data-lang-btn="en"]');
+    if (await enBtn.isVisible()) await enBtn.click();
+  }
+  await setStayDates(page, '2027-09-28', '2027-10-01');
   await page.waitForTimeout(80);
   const gap = await page.evaluate(() => {
     const display = document.getElementById('hero-checkin-display');
@@ -362,8 +414,44 @@ async function assertEnDateChevronGap(page) {
     const cr = chev.getBoundingClientRect();
     return cr.left - dr.right;
   });
-  if (gap < 4) fail(`EN date/chevron gap at 360px: ${gap.toFixed(2)}px (need ≥4px)`);
-  else pass(`EN date/chevron gap at 360px: ${gap.toFixed(1)}px`);
+  if (gap < 4) fail(`${lang.toUpperCase()} date/chevron gap at ${w}px: ${gap.toFixed(2)}px`);
+  else pass(`${lang.toUpperCase()} date/chevron gap at ${w}px: ${gap.toFixed(1)}px`);
+}
+
+async function assertScrollPaddingBottom(page, w) {
+  await page.setViewportSize({ width: w, height: 900 });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  const px = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom) || 0);
+  if (px < 100) fail(`scroll-padding-bottom ${px}px at ${w}px (need ≥100px)`);
+  else pass(`scroll-padding-bottom ${px}px at ${w}px`);
+}
+
+async function assertTabletPhoneRevealedNoClip(page, w) {
+  await page.setViewportSize({ width: w, height: 900 });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.locator('.site-header .header-actions > .phone-cta.call-link').click();
+  await page.waitForTimeout(120);
+  const ok = await page.evaluate(() => {
+    const el = document.querySelector('.site-header .header-actions > a.phone-cta, .site-header .header-actions > .phone-cta.is-revealed');
+    const text = el?.querySelector('.phone-cta__text');
+    if (!el || !text) return { ok: false, why: 'missing revealed phone' };
+    const label = text.textContent?.trim() || '';
+    const pageOverflow = document.documentElement.scrollWidth > window.innerWidth;
+    const textClip = text.scrollWidth > text.clientWidth + 1;
+    const elClip = el.scrollWidth > el.clientWidth + 1;
+    return {
+      ok: label.includes('0896') && !textClip && !elClip && !pageOverflow,
+      label,
+      textClip,
+      elClip,
+      pageOverflow,
+      textSW: text.scrollWidth,
+      textCW: text.clientWidth,
+    };
+  });
+  if (!ok.ok) fail(`Tablet header phone reveal at ${w}px: ${JSON.stringify(ok)}`);
+  else pass(`Tablet header phone reveal unclipped at ${w}px`);
 }
 
 async function assertHeaderPhoneVisible(page, w) {
@@ -1249,65 +1337,97 @@ const hideBarPage = await browser.newPage();
 await assertMobileBarAtWidth(hideBarPage, 1100, 'hide');
 await hideBarPage.close();
 
-for (const w of [360, 390]) {
+for (const w of [320, 360, 390]) {
   const lp = await browser.newPage();
-  await assertHeaderLangCompactA11y(lp, w);
+  await assertCompactLangSwitch(lp, w, 'bg');
   await lp.close();
 }
 
-await assertEnDateChevronGap(page);
+await assertBrandLocFullAt360(page);
+
+for (const w of [320, 360]) {
+  for (const lang of ['bg', 'en']) {
+    const dp = await browser.newPage();
+    await assertDateChevronGap(dp, w, lang);
+    await dp.close();
+  }
+}
+
+for (const w of [390, 1024]) {
+  const sb = await browser.newPage();
+  await assertScrollPaddingBottom(sb, w);
+  await sb.close();
+}
 
 for (const w of [768, 1024]) {
   const ph = await browser.newPage();
   await assertHeaderPhoneVisible(ph, w);
+  await assertTabletPhoneRevealedNoClip(ph, w);
   await ph.close();
 }
 
-const lightShots = [1024, 768];
-for (const w of lightShots) {
-  const sp = await browser.newPage();
-  await sp.setViewportSize({ width: w, height: w >= 768 ? 900 : 800 });
-  await sp.goto(base, { waitUntil: 'networkidle' });
-  await sp.evaluate(() => {
-    document.documentElement.setAttribute('data-theme', 'light');
-    localStorage.setItem('vistavilla_theme', 'light');
-  });
-  await sp.reload({ waitUntil: 'networkidle' });
-  await sp.evaluate(() => window.scrollTo(0, 0));
-  const shotPath = join(artifactsDir, `vista-${w}-light.png`);
-  await sp.screenshot({ path: shotPath, fullPage: true });
-  pass(`Screenshot ${shotPath}`);
-  await sp.close();
+const header360Bg = await browser.newPage();
+await header360Bg.setViewportSize({ width: 360, height: 800 });
+await header360Bg.goto(base, { waitUntil: 'networkidle' });
+await header360Bg.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+  localStorage.setItem('vistavilla_lang', 'bg');
+});
+await header360Bg.reload({ waitUntil: 'networkidle' });
+await header360Bg.evaluate(() => window.scrollTo(0, 0));
+await header360Bg.locator('.site-header').screenshot({ path: join(artifactsDir, 'vista-360-bg-header-light.png') });
+pass('Screenshot vista-360-bg-header-light.png');
+await header360Bg.close();
+
+const header768Phone = await browser.newPage();
+await header768Phone.setViewportSize({ width: 768, height: 900 });
+await header768Phone.goto(base, { waitUntil: 'networkidle' });
+await header768Phone.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+});
+await header768Phone.reload({ waitUntil: 'networkidle' });
+await header768Phone.locator('.site-header .header-actions > .phone-cta.call-link').click();
+await header768Phone.waitForTimeout(120);
+await header768Phone.locator('.site-header').screenshot({ path: join(artifactsDir, 'vista-768-phone-reveal-light.png') });
+pass('Screenshot vista-768-phone-reveal-light.png');
+await header768Phone.close();
+
+const dates320Bg = await browser.newPage();
+await dates320Bg.setViewportSize({ width: 320, height: 800 });
+await dates320Bg.goto(base, { waitUntil: 'networkidle' });
+await dates320Bg.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+  localStorage.setItem('vistavilla_lang', 'bg');
+});
+await dates320Bg.reload({ waitUntil: 'networkidle' });
+await setStayDates(dates320Bg, '2027-09-28', '2027-10-01');
+await dates320Bg.locator('.booking-card').screenshot({ path: join(artifactsDir, 'vista-320-bg-dates-light.png') });
+pass('Screenshot vista-320-bg-dates-light.png');
+await dates320Bg.close();
+
+const slide8Shot = await browser.newPage();
+await slide8Shot.setViewportSize({ width: 1024, height: 900 });
+await slide8Shot.goto(base, { waitUntil: 'networkidle' });
+await slide8Shot.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+});
+await slide8Shot.reload({ waitUntil: 'networkidle' });
+await slide8Shot.click('[data-open-lightbox="0"]');
+await slide8Shot.waitForSelector('#lightbox-backdrop:not([hidden])');
+for (let i = 0; i < 7; i += 1) {
+  await slide8Shot.click('.lightbox__nav--next');
+  await slide8Shot.waitForTimeout(40);
 }
-
-const en360Shot = await browser.newPage();
-await en360Shot.setViewportSize({ width: 360, height: 800 });
-await en360Shot.goto(base, { waitUntil: 'networkidle' });
-await en360Shot.click('.site-header [data-lang-btn="en"]');
-await setStayDates(en360Shot, '2027-01-10', '2027-01-13');
-await en360Shot.evaluate(() => {
-  document.documentElement.setAttribute('data-theme', 'light');
-  localStorage.setItem('vistavilla_theme', 'light');
-  localStorage.setItem('vistavilla_lang', 'en');
-});
-await en360Shot.reload({ waitUntil: 'networkidle' });
-await setStayDates(en360Shot, '2027-01-10', '2027-01-13');
-await en360Shot.evaluate(() => window.scrollTo(0, 0));
-await en360Shot.screenshot({ path: join(artifactsDir, 'vista-360-en-light.png'), fullPage: true });
-pass('Screenshot vista-360-en-light.png');
-await en360Shot.close();
-
-const nfShot = await browser.newPage();
-await nfShot.setViewportSize({ width: 768, height: 900 });
-await nfShot.goto(`${base}/nonexistent-verify-screenshot`, { waitUntil: 'networkidle' });
-await nfShot.evaluate(() => {
-  document.documentElement.setAttribute('data-theme', 'light');
-  localStorage.setItem('vistavilla_theme', 'light');
-});
-await nfShot.reload({ waitUntil: 'networkidle' });
-await nfShot.screenshot({ path: join(artifactsDir, 'vista-404-light.png'), fullPage: true });
-pass('Screenshot vista-404-light.png');
-await nfShot.close();
+const slide8Src = await slide8Shot.locator('#lightbox-img').getAttribute('src');
+if (!slide8Src?.includes('villa-facade')) fail(`Gallery slide 8 image: ${slide8Src}`);
+else pass('Gallery slide 8 uses villa-facade.webp');
+await slide8Shot.screenshot({ path: join(artifactsDir, 'vista-gallery-slide8-light.png'), fullPage: false });
+pass('Screenshot vista-gallery-slide8-light.png');
+await slide8Shot.close();
 
 for (const w of [1440, 390]) {
   for (const theme of ['dark', 'light']) {
