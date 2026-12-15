@@ -157,8 +157,9 @@ else pass('Theme persists in localStorage');
 
 await page.click('[data-lang-btn="en"]');
 const enCta = await page.locator('#inline-booking-cta span').textContent();
-if (!/Miryana/i.test(enCta || '')) fail('EN toggle did not update CTA copy');
-else pass('EN language updates booking CTA');
+if (!/(Miriana|Select dates|Send an enquiry)/i.test(enCta || '')) {
+  fail(`EN toggle did not update CTA copy: ${enCta}`);
+} else pass('EN language updates booking CTA');
 
 await page.click('[data-lang-btn="bg"]');
 const today = new Date();

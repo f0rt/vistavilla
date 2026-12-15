@@ -12,7 +12,7 @@ export const SITE_CONFIG = {
   // Contact & direct booking
   host: {
     nameBg: 'Миряна',
-    nameEn: 'Miryana',
+    nameEn: 'Miriana',
     email: '', // Optional: add direct email if the owner wants it shown in footer
     replyTimeBg: 'до 2 часа', // Owner to confirm exact promised reply time
     replyTimeEn: 'within 2 hours',
@@ -22,8 +22,8 @@ export const SITE_CONFIG = {
 
   // Operator & legal footer info (Owner to fill legal name, address, ID/VAT)
   operator: {
-    bg: 'к-с Катарино, общ. Разлог · Частна вила · Директни резервации',
-    en: 'Katarino, Razlog · Private villa · Direct bookings',
+    bg: 'Vista Villa · Катарино, община Разлог · Частна вила · Директни резервации',
+    en: 'Vista Villa · Katarino, Razlog municipality · Private villa · Direct bookings',
   },
 
   // Property specs

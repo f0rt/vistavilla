@@ -43,6 +43,7 @@ const state = {
   sheetOpen: false,
   sheetHistoryPushed: false,
   enquiryOpen: false,
+  enquiryDatesOptional: false,
   lastFocused: null,
 };
 
@@ -101,6 +102,8 @@ function applyLanguage(lang) {
   document.title = dict.metaTitle;
   const metaDesc = document.querySelector('meta[name="description"]');
   if (metaDesc) metaDesc.setAttribute('content', dict.metaDescription);
+  document.querySelector('meta[property="og:title"]')?.setAttribute('content', dict.metaTitle);
+  document.querySelector('meta[property="og:description"]')?.setAttribute('content', dict.metaDescription);
 
   const compactHeaderLang = typeof window !== 'undefined' && window.matchMedia('(max-width: 400px)').matches;
   document.querySelectorAll('[data-lang-btn]').forEach((btn) => {
@@ -136,6 +139,20 @@ function applyLanguage(lang) {
     const key = el.getAttribute('data-i18n-title');
     if (dict[key] !== undefined && typeof dict[key] === 'string') {
       el.setAttribute('title', dict[key]);
+    }
+  });
+
+  document.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-aria-label');
+    if (dict[key] !== undefined && typeof dict[key] === 'string') {
+      el.setAttribute('aria-label', dict[key]);
+    }
+  });
+
+  document.querySelectorAll('[data-i18n-alt]').forEach((el) => {
+    const key = el.getAttribute('data-i18n-alt');
+    if (dict[key] !== undefined && typeof dict[key] === 'string') {
+      el.setAttribute('alt', dict[key]);
     }
   });
 
@@ -188,7 +205,7 @@ function applyLanguage(lang) {
 
   const promoInput = document.getElementById('promo-code');
   if (promoInput) {
-    promoInput.placeholder = dict.promoLabel;
+    promoInput.placeholder = dict.promoCodePlaceholder || '';
   }
   const themeLabel = document.querySelector('.themebtn__label');
   if (themeLabel) {
@@ -207,6 +224,11 @@ function applyLanguage(lang) {
   }
   if (state.enquiryOpen) {
     updateEnquiryModalSummary();
+  }
+  updateBookingCtas();
+  const heroH1 = document.getElementById('hero-heading');
+  if (heroH1 && dict.heroH1) {
+    heroH1.textContent = dict.heroH1.replace(/\n/g, ' ');
   }
 }
 
@@ -437,7 +459,7 @@ function buildBookingTotalsHtml(calc) {
       pricing.longStayKind === 'monthly' ? dict.discountMonthlyLine : dict.discountWeeklyLine;
     discountRows += buildDiscountRow(label, pricing.longStayDiscountEur);
   } else if (pricing.vistaActive) {
-    discountRows += buildDiscountRow(dict.discountVista10Line, pricing.vistaDiscountEur);
+    discountRows += buildDiscountRow(dict.discountCodeLine, pricing.vistaDiscountEur);
   }
 
   const splitNote = calc.isSplitRate
@@ -487,7 +509,7 @@ function renderBookingPromoTeaser(pricing) {
     }
     if (heroBadge) {
       heroBadge.hidden = false;
-      heroBadge.textContent = title;
+      heroBadge.textContent = dict.heroPromoBadge;
       heroBadge.title = desc;
     }
     return;
@@ -512,15 +534,27 @@ function renderBookingPromoTeaser(pricing) {
   }
 }
 
+function updateBookingCtas() {
+  const dict = t();
+  const hasDates = Boolean(state.checkin && state.checkout && bookingDatesAreValid());
+  const inlineLabel = document.getElementById('inline-booking-cta-label');
+  const mobileLabel = document.getElementById('mobile-bar-cta-label');
+  const hostCue = document.getElementById('booking-host-cue');
+  if (inlineLabel) {
+    inlineLabel.textContent = hasDates ? dict.ctaSendEnquiryDates : dict.ctaSelectDates;
+  }
+  if (mobileLabel) {
+    mobileLabel.textContent = hasDates ? dict.ctaMobileEnquire : dict.ctaSelectDates;
+  }
+  if (hostCue) hostCue.hidden = !hasDates;
+}
+
 function renderPromoPills(pricing) {
   const dict = t();
   const container = document.getElementById('booking-promo-pills');
   if (!container) return;
 
   const pills = [];
-  if (pricing?.showSeasonalBadge) {
-    pills.push(`<span class="promo-pill">${escapeHtml(dict.heroPromoBadge)}</span>`);
-  }
   if (pricing?.longStayDiscountEur > 0) {
     const label =
       pricing.longStayKind === 'monthly' ? dict.promoMonthlyPill : dict.promoWeeklyPill;
@@ -528,12 +562,12 @@ function renderPromoPills(pricing) {
   }
   if (pricing?.vistaActive) {
     pills.push(
-      `<span class="promo-pill">${escapeHtml(dict.promoVista10Pill)}<button type="button" class="promo-pill__remove" id="promo-vista10-remove" aria-label="${escapeHtml(dict.promoRemoveLabel)}">×</button></span>`
+      `<span class="promo-pill">${escapeHtml(dict.promoCodePill)}<button type="button" class="promo-pill__remove" id="promo-code-remove" aria-label="${escapeHtml(dict.promoRemoveLabel)}">×</button></span>`
     );
   }
 
   container.innerHTML = pills.join('');
-  document.getElementById('promo-vista10-remove')?.addEventListener('click', removeVista10Promo);
+  document.getElementById('promo-code-remove')?.addEventListener('click', removeVista10Promo);
 
   const notice = document.getElementById('promo-notice');
   if (notice) {
@@ -697,6 +731,7 @@ function syncDates(field, value, options = {}) {
   updateDateDisplays();
   updateHeroNightCount();
   renderPricingUI();
+  updateBookingCtas();
   dateRangePicker?.refreshNightCount();
 }
 
@@ -721,8 +756,9 @@ function syncEnquiryHiddenFields() {
     const el = document.getElementById(id);
     if (el) el.value = val ?? '';
   };
-  setVal('form-hidden-checkin', state.checkin);
-  setVal('form-hidden-checkout', state.checkout);
+  const optionalDates = state.enquiryDatesOptional;
+  setVal('form-hidden-checkin', optionalDates ? '' : state.checkin);
+  setVal('form-hidden-checkout', optionalDates ? '' : state.checkout);
   setVal('form-hidden-adults', String(state.adults));
   setVal('form-hidden-children', String(state.children));
   const promoField = pricing?.vistaActive
@@ -731,12 +767,15 @@ function syncEnquiryHiddenFields() {
       ? pricing.longStayKind
       : state.promoCode || '';
   setVal('form-hidden-promo', promoField);
-  setVal('form-hidden-nights', pricing ? String(pricing.nights) : '');
-  setVal('form-hidden-total', pricing ? String(pricing.grandTotalEur) : '');
+  setVal('form-hidden-nights', optionalDates ? '' : pricing ? String(pricing.nights) : '');
+  setVal('form-hidden-total', optionalDates ? '' : pricing ? String(pricing.grandTotalEur) : '');
 }
 
 function buildEnquiryModalSummary() {
   const dict = t();
+  if (state.enquiryDatesOptional) {
+    return dict.formDatesNotSure;
+  }
   const pricing = getStayPricing();
   if (!pricing || !bookingDatesAreValid()) {
     return dict.selectDatesPrompt;
@@ -745,13 +784,13 @@ function buildEnquiryModalSummary() {
     `${formatHumanDate(state.checkin, state.lang)} – ${formatHumanDate(state.checkout, state.lang)}`,
     formatGuestsSummary(state.adults, state.children, state.lang),
   ];
-  if (pricing.showSeasonalBadge) parts.push(dict.heroPromoBadge);
+  if (pricing.showSeasonalBadge) parts.push(dict.formPromoSummaryChip);
   if (pricing.longStayDiscountEur > 0) {
     parts.push(
       pricing.longStayKind === 'monthly' ? dict.promoMonthlyPill : dict.promoWeeklyPill
     );
   } else if (pricing.vistaActive) {
-    parts.push(dict.promoVista10Pill);
+    parts.push(dict.promoCodePill);
   }
   parts.push(
     `${formatNightsLabel(pricing.nights, state.lang)} · ${formatEur(pricing.grandTotalEur, state.lang)}`
@@ -860,7 +899,7 @@ function buildSummaryBoxHtml(calc) {
       pricing.longStayKind === 'monthly' ? dict.discountMonthlyLine : dict.discountWeeklyLine;
     pctDiscountRow = `<div class="summary-box__row" style="color:var(--accent-label);"><span>${escapeHtml(label)}</span><span class="tabular">−${escapeHtml(formatEur(pricing.longStayDiscountEur, state.lang))}</span></div>`;
   } else if (pricing.vistaActive) {
-    pctDiscountRow = `<div class="summary-box__row" style="color:var(--accent-label);"><span>${escapeHtml(dict.discountVista10Line)}</span><span class="tabular">−${escapeHtml(formatEur(pricing.vistaDiscountEur, state.lang))}</span></div>`;
+    pctDiscountRow = `<div class="summary-box__row" style="color:var(--accent-label);"><span>${escapeHtml(dict.discountCodeLine)}</span><span class="tabular">−${escapeHtml(formatEur(pricing.vistaDiscountEur, state.lang))}</span></div>`;
   }
 
   let bookingPromoRow = '';
@@ -1185,7 +1224,8 @@ function setPageInert(on) {
   }
 }
 
-function openEnquiryModal() {
+function openEnquiryModal(options = {}) {
+  state.enquiryDatesOptional = Boolean(options.datesOptional);
   state.lastFocused = document.activeElement;
   state.enquiryOpen = true;
   const backdrop = document.getElementById('enquiry-backdrop');
@@ -1221,6 +1261,7 @@ function closeEnquiryModal() {
   const form = document.getElementById('enquiry-form');
   const hadSuccess = confirmation && !confirmation.hidden;
   state.enquiryOpen = false;
+  state.enquiryDatesOptional = false;
   backdrop.hidden = true;
   document.body.classList.remove('no-scroll');
   setPageInert(false);
@@ -1340,10 +1381,16 @@ function validateEnquiryForm() {
   clearFieldError('form-contact', 'err-contact');
   setEnquiryDatesError('');
 
-  if (!state.checkin || !state.checkout) {
-    setEnquiryDatesError(dict.selectDatesPrompt);
-    firstInvalid = firstInvalid || document.getElementById('form-name');
-  } else if (!bookingDatesAreValid()) {
+  const datesOptional = state.enquiryDatesOptional;
+  if (!datesOptional && (!state.checkin || !state.checkout)) {
+    if (!state.checkin) {
+      setEnquiryDatesError(dict.errCheckinRequired);
+      firstInvalid = firstInvalid || document.querySelector('[data-date-trigger="hero-checkin"]');
+    } else {
+      setEnquiryDatesError(dict.errCheckoutRequired);
+      firstInvalid = firstInvalid || document.querySelector('[data-date-trigger="hero-checkout"]');
+    }
+  } else if (!datesOptional && !bookingDatesAreValid()) {
     setEnquiryDatesError(dict.errCheckoutBefore);
     firstInvalid = firstInvalid || document.getElementById('hero-checkout');
   }
@@ -1412,18 +1459,19 @@ async function handleEnquirySubmit(event) {
   const optinChecked = document.getElementById('form-optin').checked;
   const startedAt = Number(document.getElementById('form-started-at')?.value || Date.now());
 
+  const datesOptional = state.enquiryDatesOptional;
   const body = {
     name: nameVal,
     contact: contactVal,
     note: msgVal,
     optin: optinChecked,
-    checkin: state.checkin,
-    checkout: state.checkout,
+    checkin: datesOptional ? '' : state.checkin,
+    checkout: datesOptional ? '' : state.checkout,
     adults: state.adults,
     children: state.children,
-    promo: state.promoCode || '',
-    nights: pricing?.nights ?? (calc ? calc.nights : 0),
-    total: pricing?.grandTotalEur ?? 0,
+    promo: datesOptional ? '' : state.promoCode || '',
+    nights: datesOptional ? 0 : pricing?.nights ?? (calc ? calc.nights : 0),
+    total: datesOptional ? 0 : pricing?.grandTotalEur ?? 0,
     lang: state.lang,
     website: document.getElementById('form-website')?.value || '',
     form_started_at: startedAt,
@@ -1638,18 +1686,40 @@ function initEvents() {
     });
   }
 
-  // Unified "Провери дати" CTA behavior
+  document.getElementById('enquiry-no-dates-btn')?.addEventListener('click', () => {
+    openEnquiryModal({ datesOptional: true });
+  });
+
+  document.getElementById('promo-toggle-btn')?.addEventListener('click', () => {
+    const row = document.getElementById('promo-row');
+    const input = document.getElementById('promo-code');
+    if (!row) return;
+    const show = row.hidden;
+    row.hidden = !show;
+    if (show) {
+      input?.focus({ preventScroll: true });
+    }
+  });
+
+  // Booking CTA: select dates or open enquiry
   document.querySelectorAll('[data-action="check-dates"]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const dict = t();
       if (!state.checkin || !state.checkout) {
-        showHeroDateError(dict.selectDatesPrompt);
+        showHeroDateError('');
         const trigger = document.querySelector('[data-date-trigger="hero-checkin"]');
         trigger?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        trigger?.focus();
+        if (dateRangePicker) {
+          dateRangePicker.open('checkin');
+        }
+        trigger?.focus({ preventScroll: true });
         return;
       }
-      openEnquiryModal();
+      if (!bookingDatesAreValid()) {
+        showHeroDateError(dict.errCheckoutBefore);
+        return;
+      }
+      openEnquiryModal({ datesOptional: false });
     });
   });
 
