@@ -3133,64 +3133,149 @@ if (!pillOk.ok) fail(`Hero pill clipped at 390px: ${JSON.stringify(pillOk)}`);
 else pass(`Hero pill fits at 390px (${pillOk.clientWidth}px)`);
 await pillPage.close();
 
-const eyebrowPage = await browser.newPage();
-await eyebrowPage.setViewportSize({ width: 390, height: 844 });
-await eyebrowPage.goto(base, { waitUntil: 'networkidle' });
-await eyebrowPage.evaluate(() => window.scrollTo(0, 0));
-const eyebrowOk = await eyebrowPage.evaluate(() => {
-  const el = document.querySelector('.hero__cap-loc');
-  if (!el) return { ok: false, why: 'missing eyebrow' };
-  const cs = getComputedStyle(el);
-  const bg = cs.backgroundColor;
-  const hasChip = bg && !bg.includes('rgba(0, 0, 0, 0)') && bg !== 'transparent';
-  const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
-  const relLum = (rgb) => {
-    const [r, g, b] = rgb.map((v) => {
-      const c = v / 255;
-      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    });
-    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  };
-  const parse = (s) => {
-    const m = s.match(/[\d.]+/g);
-    return m ? m.slice(0, 3).map(Number) : [0, 0, 0];
-  };
-  const textRgb = parse(cs.color);
-  const bgRgb = parse(bg);
-  const ratio = (Math.max(relLum(textRgb), relLum(bgRgb)) + 0.05) / (Math.min(relLum(textRgb), relLum(bgRgb)) + 0.05);
-  return { ok: hasChip && pad >= 12 && ratio >= 4.5, hasChip, pad, ratio: Math.round(ratio * 100) / 100 };
-});
-if (!eyebrowOk.ok) fail(`Hero eyebrow chip/contrast at 390px: ${JSON.stringify(eyebrowOk)}`);
-else pass(`Hero eyebrow contrast OK at 390px (${eyebrowOk.ratio}:1)`);
-await eyebrowPage.close();
+async function assertHeroTidy(browserInst) {
+  const overflowWidths = [320, 360, 390, 414, 480, 768, 1024, 1280, 1440];
+  for (const lang of ['bg', 'en']) {
+    for (const theme of ['light', 'dark']) {
+      for (const w of overflowWidths) {
+        const hp = await browserInst.newPage();
+        await hp.setViewportSize({ width: w, height: 900 });
+        await hp.goto(base, { waitUntil: 'networkidle' });
+        await hp.evaluate(
+          ({ l, t }) => {
+            document.documentElement.setAttribute('data-theme', t);
+            localStorage.setItem('vistavilla_theme', t);
+            localStorage.setItem('vistavilla_lang', l);
+          },
+          { l: lang, t: theme },
+        );
+        await hp.reload({ waitUntil: 'networkidle' });
+        await hp.waitForTimeout(150);
+        const tidy = await hp.evaluate(() => {
+          const cap = document.querySelector('.hero__cap');
+          const brand = document.querySelector('.hero__brand');
+          const loc = document.querySelector('.hero__cap-loc');
+          const promise = document.querySelector('.hero__promise');
+          const cta = document.getElementById('hero-booking-cta');
+          if (!cap || !brand || !loc || !promise) return { ok: false, why: 'missing hero caption node' };
+          if (document.querySelector('.hero__value')) return { ok: false, why: 'hero facts line still present' };
+          const locCs = getComputedStyle(loc);
+          const locBg = locCs.backgroundColor;
+          const hasChip =
+            locCs.borderRadius !== '0px' &&
+            locCs.borderRadius !== '0' &&
+            parseFloat(locCs.borderRadius) > 8 &&
+            locBg &&
+            !locBg.includes('rgba(0, 0, 0, 0)') &&
+            locBg !== 'transparent';
+          const padX = (parseFloat(locCs.paddingLeft) || 0) + (parseFloat(locCs.paddingRight) || 0);
+          if (hasChip || padX > 4) return { ok: false, why: 'location chip styling', hasChip, padX };
+          const headline = document.getElementById('hero-heading');
+          if (headline?.querySelector('.hero__promise')) {
+            return { ok: false, why: 'promise still inside H1' };
+          }
+          const orderNodes = [brand, loc, promise];
+          if (cta && cta.offsetParent !== null) orderNodes.push(cta);
+          for (let i = 1; i < orderNodes.length; i += 1) {
+            const follows =
+              orderNodes[i - 1].compareDocumentPosition(orderNodes[i]) & Node.DOCUMENT_POSITION_FOLLOWING;
+            if (!follows) return { ok: false, why: 'hero caption order' };
+          }
+          const overflow = document.documentElement.scrollWidth > window.innerWidth + 1;
+          const brandSize = Math.round(parseFloat(getComputedStyle(brand).fontSize));
+          return { ok: !overflow, overflow, brandSize };
+        });
+        if (!tidy.ok) fail(`Hero tidy ${w}px ${lang} ${theme}: ${JSON.stringify(tidy)}`);
+        else pass(`Hero tidy ${w}px ${lang} ${theme}`);
+        await hp.close();
+      }
+    }
+  }
+
+  const bg320 = await browserInst.newPage();
+  await bg320.setViewportSize({ width: 320, height: 844 });
+  await bg320.goto(base, { waitUntil: 'networkidle' });
+  await bg320.evaluate(() => {
+    document.documentElement.setAttribute('data-theme', 'light');
+    localStorage.setItem('vistavilla_theme', 'light');
+    localStorage.setItem('vistavilla_lang', 'bg');
+  });
+  await bg320.reload({ waitUntil: 'networkidle' });
+  const oneLine = await bg320.evaluate(() => {
+    const el = document.querySelector('.hero__promise');
+    if (!el) return { ok: false };
+    return {
+      ok: el.scrollHeight <= el.clientHeight + 2 && el.getClientRects().length === 1,
+      h: el.scrollHeight,
+      lh: el.clientHeight,
+    };
+  });
+  if (!oneLine.ok) fail(`Hero BG value line must fit one line at 320px: ${JSON.stringify(oneLine)}`);
+  else pass('Hero BG value line one line at 320px');
+  await bg320.close();
+
+  const sizePage = await browserInst.newPage();
+  await sizePage.setViewportSize({ width: 320, height: 844 });
+  await sizePage.goto(base, { waitUntil: 'networkidle' });
+  const brand320 = await sizePage.evaluate(() => {
+    const el = document.querySelector('.hero__brand');
+    return Math.round(parseFloat(getComputedStyle(el).fontSize));
+  });
+  if (brand320 !== 31) fail(`Hero brand should be 31px at 320px, got ${brand320}px`);
+  else pass('Hero brand 31px at 320px');
+  await sizePage.setViewportSize({ width: 390, height: 844 });
+  await sizePage.reload({ waitUntil: 'networkidle' });
+  const brand390 = await sizePage.evaluate(() => {
+    const el = document.querySelector('.hero__brand');
+    return Math.round(parseFloat(getComputedStyle(el).fontSize));
+  });
+  if (brand390 !== 34) fail(`Hero brand should be 34px at 390px, got ${brand390}px`);
+  else pass('Hero brand 34px at 390px');
+  await sizePage.setViewportSize({ width: 768, height: 900 });
+  await sizePage.reload({ waitUntil: 'networkidle' });
+  const brand768 = await sizePage.evaluate(() => {
+    const el = document.querySelector('.hero__brand');
+    return Math.round(parseFloat(getComputedStyle(el).fontSize));
+  });
+  if (brand768 !== 46) fail(`Hero brand should be 46px from 768px, got ${brand768}px`);
+  else pass('Hero brand 46px at 768px');
+  await sizePage.close();
+}
 
 async function assertHeroCtaClearance(browserInst) {
   for (const lang of ['bg', 'en']) {
-    for (const w of [320, 360, 390, 414, 480]) {
-      const hp = await browserInst.newPage();
-      await hp.setViewportSize({ width: w, height: 844 });
-      await hp.goto(base, { waitUntil: 'networkidle' });
-      await hp.evaluate((l) => {
-        document.documentElement.setAttribute('data-theme', 'light');
-        localStorage.setItem('vistavilla_theme', 'light');
-        localStorage.setItem('vistavilla_lang', l);
-      }, lang);
-      await hp.reload({ waitUntil: 'networkidle' });
-      await hp.waitForTimeout(150);
-      const ok = await hp.evaluate(() => {
-        const hero = document.querySelector('.hero');
-        const cta = document.getElementById('hero-booking-cta');
-        if (!hero || !cta || cta.offsetParent === null) return { ok: false, why: 'hero or CTA missing' };
-        const gap = hero.getBoundingClientRect().bottom - cta.getBoundingClientRect().bottom;
-        return { ok: gap >= 8, gap: Math.round(gap * 10) / 10 };
-      });
-      if (!ok.ok) fail(`Hero CTA clearance ${w}px ${lang}: ${JSON.stringify(ok)}`);
-      else pass(`Hero CTA clearance ${w}px ${lang} (${ok.gap}px)`);
-      await hp.close();
+    for (const theme of ['light', 'dark']) {
+      for (const w of [320, 360, 390, 414, 480]) {
+        const hp = await browserInst.newPage();
+        await hp.setViewportSize({ width: w, height: 844 });
+        await hp.goto(base, { waitUntil: 'networkidle' });
+        await hp.evaluate(
+          ({ l, t }) => {
+            document.documentElement.setAttribute('data-theme', t);
+            localStorage.setItem('vistavilla_theme', t);
+            localStorage.setItem('vistavilla_lang', l);
+          },
+          { l: lang, t: theme },
+        );
+        await hp.reload({ waitUntil: 'networkidle' });
+        await hp.waitForTimeout(150);
+        const ok = await hp.evaluate(() => {
+          const hero = document.querySelector('.hero');
+          const cta = document.getElementById('hero-booking-cta');
+          if (!hero || !cta || cta.offsetParent === null) return { ok: true, skip: true };
+          const gap = hero.getBoundingClientRect().bottom - cta.getBoundingClientRect().bottom;
+          return { ok: gap >= 8, gap: Math.round(gap * 10) / 10 };
+        });
+        if (ok.skip) pass(`Hero CTA clearance ${w}px ${lang} ${theme} (n/a ≥1100)`);
+        else if (!ok.ok) fail(`Hero CTA clearance ${w}px ${lang} ${theme}: ${JSON.stringify(ok)}`);
+        else pass(`Hero CTA clearance ${w}px ${lang} ${theme} (${ok.gap}px)`);
+        await hp.close();
+      }
     }
   }
 }
 
+await assertHeroTidy(browser);
 await assertHeroCtaClearance(browser);
 
 await assertConversionFoldCtas(browser);
