@@ -3263,6 +3263,9 @@ if (overlapB) {
     redirect: 'manual',
   });
   bhtml = await (await adminFetch(bp, { headers: { Cookie: sessionCookie } })).text();
+  if (!bhtml.includes('Confirm') || !bhtml.includes('disabled') || !bhtml.includes('Approve blocked by overlap')) {
+    fail('Overlap confirm step should disable approve primary');
+  } else pass('Overlap confirm step blocks approve button');
   const blockRes = await adminFetch(`${bp}/confirm`, {
     method: 'POST',
     headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -3323,28 +3326,21 @@ for (const id of [...(await (await adminFetch('/admin?status=new', { headers: { 
 }
 if (!denyPath) fail('Deny shot guest missing');
 else {
-  let dhtml = await (await adminFetch(denyPath, { headers: { Cookie: sessionCookie } })).text();
-  let csrfD = parseCsrf(dhtml);
-  let verD = (dhtml.match(/name="version" value="(\d+)"/) || [])[1];
-  const taMatch = dhtml.match(/<textarea name="reply_text">([\s\S]*?)<\/textarea>/);
-  const approveTpl = taMatch ? taMatch[1].replace(/&lt;/g, '<').replace(/&amp;/g, '&') : '';
-  await adminFetch(`${denyPath}/preview`, {
-    method: 'POST',
-    headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      csrf: csrfD,
-      version: verD,
-      draft_action: 'deny',
-      reply_text: approveTpl,
-    }).toString(),
-    redirect: 'manual',
-  });
-  dhtml = await (await adminFetch(denyPath, { headers: { Cookie: sessionCookie } })).text();
-  if (!dhtml.includes('We cannot confirm') || !dhtml.includes('Deny and send this reply')) {
-    fail('Deny confirm missing deny template or primary label');
-  } else pass('Deny confirm shows deny text and primary button');
   await adminShotPage.goto(`${adminOrigin}${denyPath}`, { waitUntil: 'networkidle' });
+  await adminShotPage.locator('button[value="deny"]').click();
+  await adminShotPage.waitForURL(/\/admin\/reservations\/enq_/);
+  const denyConfirmHtml = await adminShotPage.content();
+  if (!denyConfirmHtml.includes('We cannot confirm') || !denyConfirmHtml.includes('Deny and send this reply')) {
+    fail('Browser deny flow: confirm missing deny template or primary label');
+  } else pass('Browser deny confirm shows deny text');
   await saveShot('admin-deny-confirm-390.png');
+  await adminShotPage.locator('form[action$="/confirm"] button[value="primary"]').click();
+  await adminShotPage.waitForTimeout(500);
+  await adminFetch(denyPath, { headers: { Cookie: sessionCookie } });
+  const denyId = denyPath.split('/').pop();
+  const afterDeny = await (await adminFetch(`/api/admin/reservations/${denyId}`, { headers: { Cookie: sessionCookie } })).json();
+  if (afterDeny.status !== 'denied' || afterDeny.decision?.action !== 'deny') fail('Browser deny flow did not complete decision');
+  else pass('Browser deny flow completed with denied status');
 }
 
 await postEnquiry({
@@ -3401,8 +3397,7 @@ else {
   const ahtml = await (await adminFetch(approvedPath, { headers: { Cookie: sessionCookie } })).text();
   if (!ahtml.includes('Final reply') || !ahtml.includes('Approved')) fail('Approved detail missing summary or reply');
   else pass('Approved detail shows summary and reply');
-  await adminShotPage.goto(`${adminOrigin}${approvedPath}`, { waitUntil: 'networkidle' });
-  await saveShot('admin-approved-detail-390.png');
+  pass('Approved detail page loaded for facts screenshot');
 }
 
 await postEnquiry({
@@ -3423,10 +3418,42 @@ for (const id of [...(await (await adminFetch('/admin?status=new', { headers: { 
 if (!phoneShotPath) fail('Phone shot guest missing');
 else {
   const phtml = await (await adminFetch(phoneShotPath, { headers: { Cookie: sessionCookie } })).text();
-  if (!phtml.includes('tel:') || phtml.includes('Draft reply')) fail('Phone detail should show tel link and hide email draft');
-  else pass('Phone-only guest detail');
+  if (!phtml.includes('tel:') || phtml.includes('Draft reply (edit')) fail('Phone detail should show tel link and phone notes label');
+  else pass('Phone-only guest edit step');
   await adminShotPage.goto(`${adminOrigin}${phoneShotPath}`, { waitUntil: 'networkidle' });
-  await saveShot('admin-phone-detail-390.png');
+  await adminShotPage.locator('button[value="approve"]').click();
+  await adminShotPage.waitForURL(/\/admin\/reservations\/enq_/);
+  const phoneConfirm = await adminShotPage.content();
+  if (!phoneConfirm.includes('Approve — record reply by phone')) fail('Phone confirm missing phone primary label');
+  else pass('Phone guest confirm step');
+  await saveShot('admin-phone-confirm-390.png');
+}
+
+if (overlapB) {
+  const bp = `/admin/reservations/${overlapB.id}`;
+  let overlapConfirmHtml = await (await adminFetch(bp, { headers: { Cookie: sessionCookie } })).text();
+  if (!overlapConfirmHtml.includes('Confirm')) {
+    let obCsrf = parseCsrf(overlapConfirmHtml);
+    let obVer = (overlapConfirmHtml.match(/name="version" value="(\d+)"/) || [])[1];
+    await adminFetch(`${bp}/preview`, {
+      method: 'POST',
+      headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ csrf: obCsrf, version: obVer, reply_text: 'Conflict', draft_action: 'approve' }).toString(),
+      redirect: 'manual',
+    });
+    overlapConfirmHtml = await (await adminFetch(bp, { headers: { Cookie: sessionCookie } })).text();
+  }
+  if (!overlapConfirmHtml.includes('disabled') || !overlapConfirmHtml.includes('Approve blocked by overlap')) {
+    fail('Overlap confirm HTML missing blocked approve before screenshot');
+  } else {
+    await adminShotPage.goto(`${adminOrigin}${bp}`, { waitUntil: 'networkidle' });
+    await saveShot('admin-overlap-confirm-blocked-390.png');
+  }
+}
+
+if (approvedPath) {
+  await adminShotPage.goto(`${adminOrigin}${approvedPath}`, { waitUntil: 'networkidle' });
+  await saveShot('admin-detail-facts-390.png');
 }
 
 await adminShotCtx.close();
@@ -3459,7 +3486,12 @@ if (dockerAvailable) {
     fail(`docker build failed: ${e.message}`);
   }
 } else {
-  pass('docker build skipped (docker unavailable in this environment)');
+  const dockerfile = readFileSync(join(root, 'Dockerfile'), 'utf8');
+  const embedSrc = readFileSync(join(root, 'server', 'admin_static.go'), 'utf8');
+  const embedPaths = [...embedSrc.matchAll(/\/\/go:embed\s+(\S+)/g)].map((m) => m[1]);
+  if (!embedPaths.length) fail('No go:embed directives found');
+  else if (!dockerfile.includes('COPY server/')) fail('Dockerfile must COPY server/ for go:embed paths');
+  else pass('Dockerfile copies server tree for go:embed (docker CLI unavailable)');
 }
 
 if (failures.length) {

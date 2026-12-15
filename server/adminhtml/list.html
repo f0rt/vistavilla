@@ -29,6 +29,8 @@
 <strong>{{.Name}}</strong>
 <span class="row-badges">
 {{if .BadgeOverlap}}<span class="badge badge-warn">Overlap</span>{{end}}
+{{if .BadgeOverlapNew}}<span class="badge badge-warn">Overlapping new</span>{{end}}
+{{if .BadgeMissingDates}}<span class="badge badge-warn">Missing dates</span>{{end}}
 {{if .BadgePhone}}<span class="badge">Phone</span>{{end}}
 {{if .BadgeMismatch}}<span class="badge badge-warn">Total differs</span>{{end}}
 {{if .BadgeNotSent}}<span class="badge badge-warn">Reply not sent</span>{{end}}

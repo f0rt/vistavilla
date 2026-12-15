@@ -45,6 +45,7 @@ type enquiryRecord struct {
 	Promo        string    `json:"promo,omitempty"`
 	Nights       int       `json:"nights,omitempty"`
 	TotalEur            float64 `json:"total_eur"`
+	ClientTotalEur      float64 `json:"client_total_eur,omitempty"`
 	PrePromoTotalEur    float64 `json:"pre_promo_total_eur,omitempty"`
 	BookingPromoApplied     bool    `json:"booking_promo_applied,omitempty"`
 	BookingPromoPerNightEur float64 `json:"booking_promo_per_night_eur,omitempty"`
@@ -207,6 +208,7 @@ func handleEnquiry(cfg serverConfig, store *reservationStore) echo.HandlerFunc {
 			Promo:               strings.TrimSpace(in.Promo),
 			Nights:              nights,
 			TotalEur:            total,
+			ClientTotalEur:      in.Total,
 			Lang:                lang,
 			TotalMismatch:       pricing != nil && pricing.ClientTotalMismatch,
 			BookingPromoApplied: pricing != nil && pricing.BookingPromoApplied,

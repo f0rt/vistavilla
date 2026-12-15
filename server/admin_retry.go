@@ -40,15 +40,13 @@ func (a *adminRuntime) handleRetrySend(c echo.Context) error {
 			}
 		}
 		reply := r.Decision.ReplyText
-		if !replyLooksLikeAction(r.Decision.Action, reply, *r) {
-			return errTemplateMismatch
-		}
 		subj := guestMailSubject(r.Lang, r.Checkin, r.Checkout)
 		sendErr := a.mailer.Send(context.Background(), r.Contact, subj, sanitizeReplyBody(reply))
 		now := a.nowTime()
 		if sendErr != nil {
 			r.Decision.DeliveryDetail = sanitizeDeliveryDetail(sendErr, a.cfg.SMTPPass)
 			r.Decision.Unresolved = true
+			r.Decision.LastDeliveryAttemptAt = now
 			r.History = append(r.History, historyEntry{At: now, Action: "not_sent", Actor: sess.Email, Detail: r.Decision.DeliveryDetail})
 		} else {
 			r.Decision.Delivery = "sent"
@@ -102,5 +100,3 @@ func (a *adminRuntime) handleMarkPhoneReplied(c echo.Context) error {
 	}
 	return c.Redirect(http.StatusFound, "/admin/reservations/"+id)
 }
-
-var errTemplateMismatch = echo.NewHTTPError(http.StatusUnprocessableEntity, "template mismatch")

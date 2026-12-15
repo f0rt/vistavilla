@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex, nofollow">
 <title>{{.R.Name}} — reservation</title>
 <link rel="stylesheet" href="/admin/static/admin.css">
-{{if .Pending}}<meta http-equiv="refresh" content="2">{{end}}
+<noscript>{{if .Pending}}<meta http-equiv="refresh" content="2">{{end}}</noscript>
 {{if .Pending}}
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -27,7 +27,13 @@ document.addEventListener('DOMContentLoaded', function () {
 <body>
 <header>
 <p class="backup-line">{{.BackupLine}}</p>
-<p><a href="/admin?status=new">← Reservations list</a></p>
+<p class="header-row">
+<span><a href="/admin?status=new">← Reservations list</a></span>
+<form method="post" action="/auth/logout" class="logout-form">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button type="submit" class="link-button">Log out</button>
+</form>
+</p>
 </header>
 
 <section class="facts">
@@ -53,7 +59,7 @@ document.addEventListener('DOMContentLoaded', function () {
 {{if .R.BookingPromoApplied}}
 <dt>Booking promo</dt><dd>€{{.R.BookingPromoPerNightEurText}}/night · discount €{{.R.BookingPromoDiscountEurText}} · pre-promo €{{.R.PrePromoTotalEurText}}</dd>
 {{end}}
-{{if .R.ClientTotalMismatch}}<dt>Total mismatch</dt><dd>Guest screen differed from quoted {{.Total}} (server stored {{.Total}}).</dd>{{end}}
+{{if .MismatchLine}}<dt>Total mismatch</dt><dd>{{.MismatchLine}}</dd>{{end}}
 <dt>Status</dt><dd>{{.StatusBadge}}</dd>
 </dl>
 </section>
@@ -78,6 +84,7 @@ document.addEventListener('DOMContentLoaded', function () {
 {{if .ShowNotSentPanel}}
 <div class="panel-warn">
 <p><strong>The reply was not sent. The guest has not been told.</strong></p>
+{{if .StillNotSentLine}}<p class="meta">{{.StillNotSentLine}}</p>{{end}}
 <p class="meta">The reservation is marked {{.StatusBadge}} in the system.</p>
 <form method="post" action="/admin/reservations/{{.R.ID}}/retry-send">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -103,7 +110,8 @@ document.addEventListener('DOMContentLoaded', function () {
 {{if and .ShowConfirm (not .Pending)}}
 <h2>Confirm</h2>
 <p class="meta">{{.ConfirmChannel}} · {{.DateRange}} · {{.Total}}</p>
-<pre class="reply-preview">{{.DraftReply}}</pre>
+{{if .IsPhoneGuest}}
+{{if .DraftReply}}<p class="label">Notes for the call</p><pre class="reply-preview">{{.DraftReply}}</pre>{{end}}
 <form method="post" action="/admin/reservations/{{.R.ID}}/confirm">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="version" value="{{.R.Version}}">
@@ -111,6 +119,20 @@ document.addEventListener('DOMContentLoaded', function () {
 <textarea name="reply_text" hidden>{{.DraftReply}}</textarea>
 <button type="submit" name="confirm" value="primary">{{.ConfirmPrimary}}</button>
 </form>
+{{else}}
+<pre class="reply-preview">{{.DraftReply}}</pre>
+<form method="post" action="/admin/reservations/{{.R.ID}}/confirm">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="version" value="{{.R.Version}}">
+<input type="hidden" name="draft_action" value="{{.DraftAction}}">
+<textarea name="reply_text" hidden>{{.DraftReply}}</textarea>
+{{if and .ConfirmOverlapBlocked (eq .DraftAction "approve")}}
+<button type="button" disabled title="Approve blocked by overlap">{{.ConfirmPrimary}}</button>
+{{else}}
+<button type="submit" name="confirm" value="primary">{{.ConfirmPrimary}}</button>
+{{end}}
+</form>
+{{if not .IsPhoneGuest}}
 <form method="post" action="/admin/reservations/{{.R.ID}}/confirm" class="link-form">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="version" value="{{.R.Version}}">
@@ -118,6 +140,8 @@ document.addEventListener('DOMContentLoaded', function () {
 <textarea name="reply_text" hidden>{{.DraftReply}}</textarea>
 <button type="submit" name="confirm" value="phone_instead" class="link-button">{{.PhoneInstead}}</button>
 </form>
+{{end}}
+{{end}}
 <p><a href="/admin/reservations/{{.R.ID}}?back=1">Back</a></p>
 {{else if and (eq .R.Status "new") (not .Pending) (not .ShowConfirm)}}
 {{if eq .R.ContactKind "email"}}
@@ -139,9 +163,16 @@ document.addEventListener('DOMContentLoaded', function () {
 <form method="post" action="/admin/reservations/{{.R.ID}}/preview">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="version" value="{{.R.Version}}">
-<input type="hidden" name="reply_text" value="{{.DraftEdit}}">
+<p class="label">Notes for the call (optional)</p>
+<textarea name="reply_text">{{.DraftEdit}}</textarea>
+<div class="action-row">
+{{if not .OverlapBlocked}}
 <button type="submit" name="draft_action" value="approve">Continue to confirm (approve)</button>
+{{else}}
+<button type="button" disabled title="Approve blocked by overlap">Continue to confirm (approve)</button>
+{{end}}
 <button type="submit" name="draft_action" value="deny" class="secondary">Continue to confirm (deny)</button>
+</div>
 </form>
 {{end}}
 {{else if and (not .ShowConfirm) (not .Pending) (ne .R.Status "new")}}

@@ -3,7 +3,7 @@ RUN apk add --no-cache ca-certificates
 WORKDIR /src
 COPY server/go.mod server/go.sum ./
 RUN go mod download
-COPY server/*.go ./
+COPY server/ ./
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /vistavilla-server .
 
 FROM gcr.io/distroless/static-debian12:nonroot

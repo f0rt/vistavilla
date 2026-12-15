@@ -34,37 +34,104 @@ func TestDenyPreviewUsesDenyTemplateNotApprove(t *testing.T) {
 	require.Contains(t, confirmHTML, "Deny and send this reply")
 }
 
-func TestDenyActionRejectedIfApproveTemplateOnConfirm(t *testing.T) {
-	e, _, fake, store := newAdminTestEcho(t)
+func TestConfirmResolvesDenyFromCRLFApproveTemplate(t *testing.T) {
+	e, art, fake, store := newAdminTestEcho(t)
 	id := "enq_eeeeeeeeeeeeeeee"
 	r := baseRes(id)
 	r.Contact = "guest@example.com"
 	r.ContactKind = "email"
 	seedRes(t, store, r)
 	approveT, _ := renderReplyTemplate("en", "approve", r)
-	require.NoError(t, store.mutate(func(doc *reservationsDoc) error {
-		for i := range doc.Reservations {
-			if doc.Reservations[i].ID == id {
-				doc.Reservations[i].DraftReply = approveT
-				doc.Reservations[i].DraftAction = "deny"
-				doc.Reservations[i].DraftStep = "confirm"
-				doc.Reservations[i].Version = 2
-				return nil
-			}
-		}
-		return nil
-	}))
+	approveCRLF := strings.ReplaceAll(approveT, "\n", "\r\n")
 	cookie := loginAdmin(t, e)
+	flowPreviewWithAction(t, e, cookie, id, approveCRLF, "deny")
 	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	require.Contains(t, html, "We cannot confirm")
+	require.NotContains(t, html, "Your stay at Vista Villa is confirmed")
 	csrf := extractCSRF(t, html)
-	form := "csrf=" + csrf + "&version=2&draft_action=deny&reply_text=" + urlQueryBody(approveT) + "&confirm=primary"
+	ver := extractVer(t, html)
+	form := "csrf=" + csrf + "&version=" + ver + "&draft_action=deny&reply_text=" + urlQueryBodyCRLF(approveCRLF) + "&confirm=primary"
 	req := adminRequest(http.MethodPost, "/admin/reservations/"+id+"/confirm", form)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusUnprocessableEntity, rec.Code)
-	require.Contains(t, rec.Body.String(), "viewport")
+	require.Equal(t, http.StatusFound, rec.Code)
+	now := time.Now().UTC().Add(80 * time.Millisecond)
+	art.setNow(now)
+	art.processDueSends(now)
+	got, _ := store.get(id)
+	require.Equal(t, "denied", got.Status)
+	require.Equal(t, 1, fake.count())
+	require.Contains(t, got.Decision.ReplyText, "We cannot confirm")
+}
+
+func TestDenyPreviewWithCRLFBody(t *testing.T) {
+	e, _, _, store := newAdminTestEcho(t)
+	id := "enq_aabbccccddddeeee"
+	r := baseRes(id)
+	r.Contact = "crlf@example.com"
+	r.ContactKind = "email"
+	seedRes(t, store, r)
+	approveT, _ := renderReplyTemplate("en", "approve", r)
+	approveCRLF := strings.ReplaceAll(approveT, "\n", "\r\n")
+	cookie := loginAdmin(t, e)
+	form := "csrf=" + extractCSRF(t, getAdminHTML(t, e, cookie, "/admin/reservations/"+id)) +
+		"&version=1&reply_text=" + urlQueryBodyCRLF(approveCRLF) + "&draft_action=deny"
+	req := adminRequest(http.MethodPost, "/admin/reservations/"+id+"/preview", form)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusFound, rec.Code)
+	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	require.Contains(t, html, "We cannot confirm")
+}
+
+func TestPhoneConfirmRecordsPhoneChannel(t *testing.T) {
+	e, art, fake, store := newAdminTestEcho(t)
+	id := "enq_ffff111166666666"
+	r := baseRes(id)
+	r.Contact = "+359 88 000 000"
+	r.ContactKind = "phone"
+	seedRes(t, store, r)
+	cookie := loginAdmin(t, e)
+	flowPreviewWithAction(t, e, cookie, id, "", "approve")
+	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	require.Contains(t, html, "Approve — record reply by phone")
+	require.NotContains(t, html, "Approve and send this reply")
+	csrf := extractCSRF(t, html)
+	ver := extractVer(t, html)
+	form := "csrf=" + csrf + "&version=" + ver + "&draft_action=approve&reply_text=&confirm=primary"
+	req := adminRequest(http.MethodPost, "/admin/reservations/"+id+"/confirm", form)
+	req.AddCookie(cookie)
+	e.ServeHTTP(httptest.NewRecorder(), req)
+	now := time.Now().UTC().Add(80 * time.Millisecond)
+	art.setNow(now)
+	art.processDueSends(now)
+	got, _ := store.get(id)
+	require.Equal(t, "phone", got.Decision.ReplyChannel)
+	require.Equal(t, "not_applicable", got.Decision.Delivery)
 	require.Equal(t, 0, fake.count())
+}
+
+func TestOverlapConfirmStepDisablesApprove(t *testing.T) {
+	e, _, _, store := newAdminTestEcho(t)
+	a := baseRes("enq_00000000aaaaaaa1")
+	a.Status = "approved"
+	a.Checkin = "2027-01-10"
+	a.Checkout = "2027-01-13"
+	b := baseRes("enq_00000000bbbbbbb2")
+	b.Contact = "overlap@example.com"
+	b.ContactKind = "email"
+	b.Checkin = "2027-01-12"
+	b.Checkout = "2027-01-15"
+	seedRes(t, store, a)
+	seedRes(t, store, b)
+	cookie := loginAdmin(t, e)
+	flowPreviewApprove(t, e, cookie, b.ID)
+	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+b.ID)
+	require.Contains(t, html, "Confirm")
+	require.Contains(t, html, "disabled")
+	require.Contains(t, html, "Approve blocked by overlap")
 }
 
 func TestNotSentShowsPlainLanguageAndRetry(t *testing.T) {
@@ -89,6 +156,30 @@ func TestNotSentShowsPlainLanguageAndRetry(t *testing.T) {
 	require.Contains(t, html, "<details")
 	got, _ := store.get(id)
 	require.True(t, got.Decision.Unresolved)
+}
+
+func TestRetryFailureShowsStillNotSent(t *testing.T) {
+	e, art, fake, store := newAdminTestEcho(t)
+	fake.err = errSMTPTest
+	id := "enq_a1a2a3a4b5b6c7d8"
+	r := baseRes(id)
+	r.Contact = "retry@example.com"
+	r.ContactKind = "email"
+	seedRes(t, store, r)
+	cookie := loginAdmin(t, e)
+	flowConfirmEmail(t, e, cookie, id, "Retry body", "approve")
+	now := time.Now().UTC().Add(80 * time.Millisecond)
+	art.setNow(now)
+	art.processDueSends(now)
+	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	csrf := extractCSRF(t, html)
+	ver := extractVer(t, html)
+	req := adminRequest(http.MethodPost, "/admin/reservations/"+id+"/retry-send", "csrf="+csrf+"&version="+ver)
+	req.AddCookie(cookie)
+	e.ServeHTTP(httptest.NewRecorder(), req)
+	html = getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	require.Contains(t, html, "Still not sent")
+	require.Contains(t, html, "last attempt")
 }
 
 func TestOverlapBlockRendersAdminLayout(t *testing.T) {
@@ -169,6 +260,10 @@ func TestBackKeepsDraftText(t *testing.T) {
 
 func urlQueryBody(s string) string {
 	return strings.ReplaceAll(strings.TrimSpace(s), "\n", "%0A")
+}
+
+func urlQueryBodyCRLF(s string) string {
+	return strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(s), "\r\n", "%0D%0A"), "\n", "%0D%0A")
 }
 
 func flowConfirmEmail(t *testing.T, e *echo.Echo, cookie *http.Cookie, id, reply, action string) {

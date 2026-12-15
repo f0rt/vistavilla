@@ -180,13 +180,17 @@ pre.reply-preview {
 }
 .facts-dl {
   margin: 0.5rem 0 1rem;
+  display: grid;
+  grid-template-columns: minmax(5.5rem, auto) 1fr;
+  column-gap: 0.75rem;
+  row-gap: 0.35rem;
 }
 .facts-dl dt {
   font-weight: 600;
-  margin-top: 0.35rem;
+  margin: 0;
 }
 .facts-dl dd {
-  margin: 0.15rem 0 0 0;
+  margin: 0;
 }
 .history-list {
   padding-left: 1.2rem;

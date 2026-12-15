@@ -172,7 +172,8 @@ func (a *adminRuntime) handleAdminList(c echo.Context) error {
 	rs := a.store.listByStatus(status)
 	type item struct {
 		ID, Name, DateRange, Total, Age, NightsLabel, OverlapLine string
-		BadgeOverlap, BadgePhone, BadgeMismatch, BadgeNotSent     bool
+		BadgeOverlap, BadgeOverlapNew, BadgeMissingDates            bool
+		BadgePhone, BadgeMismatch, BadgeNotSent                     bool
 	}
 	var items []item
 	now := a.nowTime()
@@ -188,6 +189,12 @@ func (a *adminRuntime) handleAdminList(c echo.Context) error {
 		if blocked {
 			it.BadgeOverlap = true
 			it.OverlapLine = ol
+		}
+		if status == "new" && r.Checkin != "" && a.store.hasOverlappingNew(r.ID, r.Checkin, r.Checkout) {
+			it.BadgeOverlapNew = true
+		}
+		if r.Checkin == "" || r.Checkout == "" {
+			it.BadgeMissingDates = true
 		}
 		items = append(items, it)
 	}
@@ -259,10 +266,6 @@ func (a *adminRuntime) renderDetail(c echo.Context, r reservation) error {
 	if draftAction == "" {
 		draftAction = "approve"
 	}
-	confirmCh := "Email"
-	if r.ContactKind == "phone" {
-		confirmCh = "Phone"
-	}
 	pendingSec := 0
 	pendingLine := ""
 	if r.Pending != nil {
@@ -282,6 +285,15 @@ func (a *adminRuntime) renderDetail(c echo.Context, r reservation) error {
 	if r.Decision != nil && r.Decision.Delivery == "not_applicable" {
 		sentLine = "Reply recorded by phone — nothing was emailed."
 	}
+	isPhone := r.ContactKind == "phone"
+	confirmCh := "email"
+	confirmChLabel := "Email"
+	if isPhone {
+		confirmCh = "phone"
+		confirmChLabel = "Phone"
+	}
+	confirmOverlapBlocked := showConfirm && overlapBlocked && draftAction == "approve"
+	stillNotSent := formatStillNotSentLine(r)
 	data := map[string]any{
 		"BackupLine": a.backup.statusLine(), "CSRF": sess.CSRF, "R": r,
 		"ShowConfirm": showConfirm, "DraftReply": r.DraftReply, "DraftAction": draftAction,
@@ -289,12 +301,15 @@ func (a *adminRuntime) renderDetail(c echo.Context, r reservation) error {
 		"DateRange": formatDisplayDate(r.Checkin) + " – " + formatDisplayDate(r.Checkout),
 		"Total": euroDisplay(r.TotalEurText), "PromoLabel": promo,
 		"OverlapNewLine": overlapNew, "OverlapWarning": overlapWarn, "OverlapBlocked": overlapBlocked,
+		"ConfirmOverlapBlocked": confirmOverlapBlocked,
 		"Pending": r.Pending, "PendingLine": pendingLine, "PendingSeconds": pendingSec,
 		"StatusBadge": statusBadge(r.Status), "GuestsLabel": guestsLabel(r.Adults, r.Children),
 		"NightsLabel": nightsLabel(r.Nights), "TelHref": telHref(r.Contact),
 		"ReplyNotSent": showNotSent, "ShowNotSentPanel": showNotSent,
-		"DeliveryDetail": detail, "ConfirmPrimary": confirmPrimaryLabel(draftAction, "email"),
-		"PhoneInstead": confirmPhoneInsteadLabel(draftAction), "ConfirmChannel": confirmCh,
+		"DeliveryDetail": detail, "StillNotSentLine": stillNotSent,
+		"MismatchLine": formatMismatchLine(r), "IsPhoneGuest": isPhone,
+		"ConfirmPrimary": confirmPrimaryLabel(draftAction, confirmCh),
+		"PhoneInstead": confirmPhoneInsteadLabel(draftAction), "ConfirmChannel": confirmChLabel,
 		"ShowSentResult": r.Decision != nil && !showNotSent && r.Pending == nil && !showConfirm,
 		"SentResultLine": sentLine,
 	}
@@ -344,21 +359,7 @@ func (a *adminRuntime) handlePreview(c echo.Context) error {
 		if r.Version != ver || r.Status != "new" || r.Pending != nil {
 			return errVersionConflict
 		}
-		approveT, _ := renderReplyTemplate(r.Lang, "approve", *r)
-		denyT, _ := renderReplyTemplate(r.Lang, "deny", *r)
-		if strings.TrimSpace(reply) == "" {
-			if action == "deny" {
-				reply = denyT
-			} else {
-				reply = approveT
-			}
-		}
-		if action == "deny" && strings.TrimSpace(reply) == strings.TrimSpace(approveT) {
-			reply = denyT
-		}
-		if action == "approve" && strings.TrimSpace(reply) == strings.TrimSpace(denyT) {
-			reply = approveT
-		}
+		reply = resolveDraftReply(*r, action, reply)
 		r.DraftReply = reply
 		r.DraftAction = action
 		r.DraftStep = "confirm"
@@ -390,17 +391,20 @@ func (a *adminRuntime) handleConfirm(c echo.Context) error {
 	if !ok {
 		return serveNotFound(c)
 	}
-	action, channel := parseConfirmFromForm(confirm, r0.DraftAction)
-	if draftAction != "" && r0.DraftAction != "" && draftAction != r0.DraftAction {
-		return a.renderAdminMessage(c, http.StatusConflict, "Draft mismatch", "The chosen action no longer matches this draft. Go back and try again.", r0)
-	}
-	if r0.DraftAction != "" && action != r0.DraftAction && confirm != "phone_instead" && confirm != "primary" {
+	action := draftActionOr(r0.DraftAction, draftAction)
+	if r0.DraftStep == "confirm" && r0.DraftAction != "" {
 		action = r0.DraftAction
 	}
-	if !replyLooksLikeAction(action, reply, r0) {
-		return a.renderAdminMessage(c, http.StatusUnprocessableEntity, "Reply does not match action",
-			"This reply looks like the wrong template for the action you chose. Go back, pick approve or deny, and edit the text.", r0)
+	if draftAction != "" && r0.DraftAction != "" && normalizeDraftText(draftAction) != normalizeDraftText(r0.DraftAction) {
+		return a.renderAdminMessage(c, http.StatusConflict, "Draft mismatch", "The chosen action no longer matches this draft. Go back and try again.", r0)
 	}
+	channel := "email"
+	if r0.ContactKind == "phone" {
+		channel = "phone"
+	} else if confirm == "phone_instead" {
+		channel = "phone"
+	}
+	reply = resolveDraftReply(r0, action, reply)
 
 	if channel == "email" && strings.TrimSpace(reply) == "" {
 		return a.renderAdminMessage(c, http.StatusUnprocessableEntity, "Reply required", "Write the reply before sending.", r0)
@@ -443,6 +447,7 @@ func (a *adminRuntime) handleConfirm(c echo.Context) error {
 			return err
 		}
 		now := a.nowTime()
+		reply = normalizeDraftText(reply)
 		r.Pending = &pendingAction{
 			Action: action, ReplyText: reply, ActorEmail: sess.Email,
 			ConfirmedAt: now, SendAfter: now.Add(a.admin.UndoHold), Token: tok,

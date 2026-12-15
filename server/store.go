@@ -42,8 +42,9 @@ type decisionRecord struct {
 	ReplyChannel    string    `json:"reply_channel"`
 	Delivery        string    `json:"delivery"`
 	DeliveryDetail  string    `json:"delivery_detail"`
-	ReplyText       string    `json:"reply_text"`
-	Unresolved      bool      `json:"delivery_unresolved,omitempty"`
+	ReplyText            string    `json:"reply_text"`
+	Unresolved           bool      `json:"delivery_unresolved,omitempty"`
+	LastDeliveryAttemptAt time.Time `json:"last_delivery_attempt_at,omitempty"`
 }
 
 type reservation struct {
@@ -69,6 +70,7 @@ type reservation struct {
 	BookingPromoDiscountEurText string          `json:"booking_promo_discount_eur_text,omitempty"`
 	Lang                       string           `json:"lang"`
 	ClientTotalMismatch        bool             `json:"client_total_mismatch,omitempty"`
+	ClientTotalEurText         string           `json:"client_total_eur_text,omitempty"`
 	History                    []historyEntry   `json:"history"`
 	Pending                    *pendingAction   `json:"pending"`
 	Decision                   *decisionRecord  `json:"decision,omitempty"`
@@ -270,6 +272,9 @@ func reservationFromEnquiry(rec enquiryRecord) (reservation, error) {
 		r.PrePromoTotalEurText = formatMoneyText(rec.PrePromoTotalEur)
 		r.BookingPromoPerNightEurText = formatMoneyText(rec.BookingPromoPerNightEur)
 		r.BookingPromoDiscountEurText = formatMoneyText(rec.BookingPromoDiscountEur)
+	}
+	if rec.TotalMismatch && rec.ClientTotalEur > 0 {
+		r.ClientTotalEurText = formatMoneyText(rec.ClientTotalEur)
 	}
 	return r, nil
 }

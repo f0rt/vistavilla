@@ -113,22 +113,30 @@ func historySentence(e historyEntry) string {
 	}
 }
 
-func replyLooksLikeAction(action, reply string, r reservation) bool {
-	action = strings.TrimSpace(action)
-	if action != "deny" {
-		action = "approve"
+func formatMismatchLine(r reservation) string {
+	if !r.ClientTotalMismatch {
+		return ""
 	}
-	low := strings.ToLower(reply)
-	if action == "deny" {
-		if strings.Contains(low, "is confirmed") || strings.Contains(reply, "е потвърден") {
-			return false
-		}
-		return true
+	server := euroDisplay(r.TotalEurText)
+	if r.ClientTotalEurText == "" {
+		return "Guest screen differed from the quoted total."
 	}
-	if strings.Contains(low, "cannot confirm") || strings.Contains(reply, "Не можем да потвърдим") {
-		return false
+	guest := euroDisplay(r.ClientTotalEurText)
+	if guest == server {
+		return "Guest screen differed from the quoted total."
 	}
-	return true
+	return fmt.Sprintf("Guest screen showed %s; quoted %s.", guest, server)
+}
+
+func formatStillNotSentLine(r reservation) string {
+	if r.Decision == nil || !r.Decision.Unresolved || r.Decision.Delivery != "not_sent" {
+		return ""
+	}
+	if r.Decision.LastDeliveryAttemptAt.IsZero() {
+		return ""
+	}
+	loc, _ := time.LoadLocation("Europe/Sofia")
+	return fmt.Sprintf("Still not sent (last attempt %s).", r.Decision.LastDeliveryAttemptAt.In(loc).Format("15:04"))
 }
 
 func confirmPrimaryLabel(action, channel string) string {

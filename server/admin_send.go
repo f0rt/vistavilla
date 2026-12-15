@@ -72,15 +72,11 @@ func (a *adminRuntime) completePendingLocked(r *reservation, now time.Time) {
 	} else {
 		body := sanitizeReplyBody(reply)
 		subj := guestMailSubject(r.Lang, r.Checkin, r.Checkout)
-		if !replyLooksLikeAction(action, reply, *r) {
-			dec.Delivery = "not_sent"
-			dec.DeliveryDetail = "reply text does not match the chosen action"
-			dec.Unresolved = true
-			r.History = append(r.History, historyEntry{At: now, Action: "not_sent", Actor: actor, Detail: dec.DeliveryDetail})
-		} else if err := a.mailer.Send(context.Background(), r.Contact, subj, body); err != nil {
+		if err := a.mailer.Send(context.Background(), r.Contact, subj, body); err != nil {
 			dec.Delivery = "not_sent"
 			dec.DeliveryDetail = sanitizeDeliveryDetail(err, a.cfg.SMTPPass)
 			dec.Unresolved = true
+			dec.LastDeliveryAttemptAt = now
 			r.History = append(r.History, historyEntry{At: now, Action: "not_sent", Actor: actor, Detail: dec.DeliveryDetail})
 		} else {
 			dec.Delivery = "sent"
