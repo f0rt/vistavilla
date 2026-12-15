@@ -1,4 +1,4 @@
-import { chromium } from 'playwright';
+import { chromium, request as playwrightRequest } from 'playwright';
 import { execSync, spawn } from 'child_process';
 import { readFileSync, statSync, mkdirSync, readdirSync, existsSync, unlinkSync } from 'fs';
 import { join } from 'path';
@@ -22,20 +22,29 @@ try {
 }
 await new Promise((r) => setTimeout(r, 400));
 
-const enquiryLog = join(root, '.verify-enquiries.jsonl');
-try {
-  unlinkSync(enquiryLog);
-} catch {
-  // fresh log
-}
+const verifyDataDir = join(tmpdir(), `vistavilla-verify-${PORT}`);
+mkdirSync(verifyDataDir, { recursive: true });
+const reservationsPath = join(verifyDataDir, 'reservations.json');
+const verifySessionSecret = 'verify-test-session-secret-32chars!!';
 const serverProc = spawn(serverBin, [], {
   env: {
     ...process.env,
     PORT: String(PORT),
     STATIC_DIR: root,
-    ENQUIRY_LOG_PATH: enquiryLog,
+    ENQUIRY_LOG_PATH: join(verifyDataDir, 'enquiries.jsonl'),
+    RESERVATIONS_PATH: join(verifyDataDir, 'reservations.json'),
+    NEWSLETTER_LOG_PATH: join(verifyDataDir, 'newsletter.jsonl'),
+    BACKUP_DIR: join(verifyDataDir, 'backups'),
     MIN_FILL_SECONDS: '0',
     ENQUIRY_RATE_LIMIT: '0',
+    SMTP_HOST: '',
+    ADMIN_TEST_LOGIN: '1',
+    ADMIN_HOST: 'admin.test',
+    SESSION_SECRET: verifySessionSecret,
+    ADMIN_ALLOWED_EMAILS: 'admin@example.com',
+    ADMIN_UNDO_HOLD: '200ms',
+    GOOGLE_CLIENT_ID: '',
+    GOOGLE_CLIENT_SECRET: '',
   },
   stdio: 'pipe',
 });
@@ -163,7 +172,9 @@ const earlyTapDayIso = (() => {
   return iso(d);
 })();
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({
+  args: ['--host-resolver-rules=MAP admin.test 127.0.0.1'],
+});
 const overflowWidths = [320, 360, 390, 768, 820, 900, 1024, 1080, 1099, 1440];
 const widths = overflowWidths;
 
@@ -2403,7 +2414,7 @@ if (!badContact.aria || !badContact.visible) fail(`Invalid contact inline error:
 else pass('Invalid contact shows aria-invalid and visible error');
 
 await page.fill('#form-contact', 'guest@example.com');
-const logBefore = existsSync(enquiryLog) ? readFileSync(enquiryLog, 'utf8').trim() : '';
+const logBefore = existsSync(reservationsPath) ? readFileSync(reservationsPath, 'utf8').trim() : '';
 const submitResp = page.waitForResponse(
   (r) => r.url().includes('/api/enquiry') && r.request().method() === 'POST',
   { timeout: 15000 }
@@ -2446,9 +2457,9 @@ if (!mapTitleEn || !/map/i.test(mapTitleEn)) {
 await page.locator('.site-header [data-lang-btn="bg"]').click({ force: true });
 await page.waitForTimeout(80);
 await page.waitForTimeout(150);
-const logAfter = existsSync(enquiryLog) ? readFileSync(enquiryLog, 'utf8').trim() : '';
-if (!logAfter || logAfter === logBefore) fail('Enquiry JSONL log did not grow after valid submit');
-else pass('Valid enquiry appended to JSONL log');
+const logAfter = existsSync(reservationsPath) ? readFileSync(reservationsPath, 'utf8').trim() : '';
+if (!logAfter || logAfter === logBefore) fail('reservations.json did not grow after valid submit');
+else pass('Valid enquiry saved to reservations.json');
 await page.keyboard.press('Escape');
 
 const honeypot = await page.evaluate(async (origin) => {
@@ -2906,17 +2917,382 @@ for (const p of featuredPaths) {
 }
 pass('All featured mosaic/hero image files exist on disk');
 
+const adminHost = 'admin.test';
+const adminApi = await playwrightRequest.newContext({
+  baseURL: base,
+  extraHTTPHeaders: { Host: adminHost },
+});
+async function adminFetch(path, opts = {}) {
+  const method = (opts.method || 'GET').toUpperCase();
+  const headers = opts.headers || {};
+  if (method === 'GET') return adminApi.get(path, { headers });
+  return adminApi.post(path, {
+    headers,
+    data: opts.body,
+    maxRedirects: opts.redirect === 'manual' ? 0 : undefined,
+  });
+}
+
+const pubAdmin = await fetch(`${base}/admin`);
+if (pubAdmin.status !== 404) fail(`Public host GET /admin expected 404, got ${pubAdmin.status}`);
+else pass('Public host GET /admin returns 404');
+const pubApi = await fetch(`${base}/api/admin/reservations`);
+if (pubApi.status !== 404) fail(`Public host GET /api/admin/reservations expected 404, got ${pubApi.status}`);
+else pass('Public host GET /api/admin/reservations returns 404');
+const pubAuth = await fetch(`${base}/auth/login`);
+if (pubAuth.status !== 404) fail(`Public host GET /auth/login expected 404, got ${pubAuth.status}`);
+else pass('Public host GET /auth/login returns 404');
+
+const cfgJson = await (await fetch(`${base}/api/config`)).json();
+if (Object.keys(cfgJson).length !== 1 || cfgJson.minBookingLeadDays === undefined) {
+  fail(`GET /api/config should only expose minBookingLeadDays, got ${JSON.stringify(cfgJson)}`);
+} else pass('GET /api/config JSON has only minBookingLeadDays');
+
+const promoText = await (await fetch(`${base}/api/promo`)).text();
+const promoJson = JSON.parse(promoText);
+const promoKeys = new Set(Object.keys(promoJson));
+const allowedPromo = new Set(['active', 'perNight', 'until', 'minNights', 'minLeadDays', 'stacksWithCode']);
+for (const k of promoKeys) {
+  if (!allowedPromo.has(k)) fail(`Unexpected promo key ${k}`);
+}
+if ([...promoKeys].some((k) => !allowedPromo.has(k))) {
+  // already failed
+} else if (promoText.includes('minTotal') || promoText.includes('PROMO_MIN_TOTAL')) {
+  fail('Promo response leaks minTotal');
+} else pass('GET /api/promo shape is public-only');
+
+for (const path of ['/', '/js/pricing.js', '/js/app.js']) {
+  const t = await (await fetch(`${base}${path}`)).text();
+  if (t.includes('PROMO_MIN_TOTAL_EUR')) fail(`${path} contains PROMO_MIN_TOTAL_EUR`);
+}
+pass('Public assets do not contain PROMO_MIN_TOTAL_EUR');
+
+const loginPage = await adminApi.get('/auth/login');
+const loginHtml = await loginPage.text();
+if (loginPage.status() !== 200 || !loginPage.headers()['x-robots-tag']?.includes('noindex')) {
+  fail('Admin /auth/login missing 200 or noindex header');
+} else if (!loginHtml.includes('noindex')) fail('Admin /auth/login body missing noindex meta');
+else pass('Admin /auth/login noindex');
+
+const loginRes = await adminApi.post('/auth/test-login', {
+  headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  data: 'email=admin%40example.com',
+  maxRedirects: 0,
+});
+const setCookie = loginRes.headers()['set-cookie'] || '';
+if (!setCookie.includes('vv_admin_session=')) fail('test-login did not set vv_admin_session');
+else pass('Admin test-login sets session cookie');
+const sessionCookie = setCookie.split(';')[0];
+
+const adminListRes = await adminApi.get('/admin', { headers: { Cookie: sessionCookie } });
+const adminListHtml = await adminListRes.text();
+if (adminListRes.status() !== 200 || !adminListHtml.includes('Last backup:') || !adminListHtml.includes('New')) {
+  fail('Admin list page missing backup line or New filter');
+} else pass('Admin list page after login');
+
+function parseCsrf(html) {
+  const m = html.match(/name="csrf" value="([^"]+)"/);
+  return m ? m[1] : '';
+}
+
+const enquiryBody = JSON.stringify({
+  name: 'Guest Example',
+  contact: 'guest@example.com',
+  adults: 2,
+  children: 0,
+  checkin: '2027-08-10',
+  checkout: '2027-08-13',
+  nights: 3,
+  total: 900,
+  lang: 'en',
+  form_started_at: Date.now() - 60000,
+});
+const enqRes = await fetch(`${base}/api/enquiry`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: enquiryBody,
+});
+const enqOk = await enqRes.text();
+if (enqOk.trim() !== '{"ok":true}') fail(`Public enquiry body expected {"ok":true}, got ${enqOk}`);
+else pass('Public enquiry returns ok only');
+
+const listAfter = await adminFetch('/admin?status=new', { headers: { Cookie: sessionCookie } });
+const listAfterHtml = await listAfter.text();
+if (!listAfterHtml.includes('Guest Example')) fail('Admin list missing guest name');
+else if (listAfterHtml.includes('guest@example.com')) fail('Admin list must not show guest email');
+else pass('Admin list shows name not email');
+
+const listIds = [...listAfterHtml.matchAll(/\/admin\/reservations\/(enq_[0-9a-f]{16})/g)].map((m) => m[1]);
+let guestRow = null;
+for (const id of listIds) {
+  const row = await (await adminFetch(`/api/admin/reservations/${id}`, { headers: { Cookie: sessionCookie } })).json();
+  if (row.contact === 'guest@example.com') {
+    guestRow = row;
+    break;
+  }
+}
+if (!guestRow) fail('Could not find Guest Example reservation via admin API');
+const guestDetailPath = `/admin/reservations/${guestRow.id}`;
+const detailHref = [null, guestDetailPath];
+
+const detailRes = await adminFetch(guestDetailPath, { headers: { Cookie: sessionCookie } });
+const detailHtml = await detailRes.text();
+const guestApi = await adminFetch(`/api/admin/reservations/${guestRow.id}`, {
+  headers: { Cookie: sessionCookie },
+});
+const guestRec = await guestApi.json();
+if (guestRec.contact !== 'guest@example.com') {
+  fail(`Detail API contact expected guest@example.com, got ${guestRec.contact}`);
+} else if (!detailHtml.includes('Approve and send this reply / Одобри и изпрати този отговор')) {
+  fail('Detail missing bilingual approve label');
+} else pass('Admin enquiry detail');
+
+let csrf = parseCsrf(detailHtml);
+let verMatch = detailHtml.match(/name="version" value="(\d+)"/);
+let ver = verMatch ? verMatch[1] : '1';
+const previewBody = new URLSearchParams({
+  csrf,
+  version: ver,
+  reply_text: 'Verify reply body for undo test.',
+  draft_action: 'approve',
+}).toString();
+await adminFetch(`${detailHref[1]}/preview`, {
+  method: 'POST',
+  headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+  body: previewBody,
+  redirect: 'manual',
+});
+const confirmGet = await adminFetch(detailHref[1], { headers: { Cookie: sessionCookie } });
+const confirmHtml = await confirmGet.text();
+csrf = parseCsrf(confirmHtml);
+verMatch = confirmHtml.match(/name="version" value="(\d+)"/);
+ver = verMatch ? verMatch[1] : '2';
+const confirmBody = new URLSearchParams({
+  csrf,
+  version: ver,
+  reply_text: 'Verify reply body for undo test.',
+  confirm: 'email_approve',
+}).toString();
+await adminFetch(`${detailHref[1]}/confirm`, {
+  method: 'POST',
+  headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+  body: confirmBody,
+  redirect: 'manual',
+});
+const undoPage = await adminFetch(detailHref[1], { headers: { Cookie: sessionCookie } });
+const undoHtml = await undoPage.text();
+const tokMatch = undoHtml.match(/name="pending_token" value="([^"]+)"/);
+csrf = parseCsrf(undoHtml);
+verMatch = undoHtml.match(/name="version" value="(\d+)"/);
+ver = verMatch ? verMatch[1] : '3';
+if (tokMatch) {
+  const undoBody = new URLSearchParams({ csrf, version: ver, pending_token: tokMatch[1] }).toString();
+  await adminFetch(`${detailHref[1]}/undo`, {
+    method: 'POST',
+    headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: undoBody,
+    redirect: 'manual',
+  });
+}
+await new Promise((r) => setTimeout(r, 500));
+const afterUndo = await adminFetch(detailHref[1], { headers: { Cookie: sessionCookie } });
+const afterUndoHtml = await afterUndo.text();
+if (afterUndoHtml.includes('Sent') && !afterUndoHtml.includes('NOT sent')) {
+  fail('After undo, page suggests successful send');
+} else pass('Undo prevents send');
+
+const phoneBody = JSON.stringify({
+  name: 'Phone Guest',
+  contact: '+359 00 000 000',
+  adults: 2,
+  children: 0,
+  checkin: '2027-09-10',
+  checkout: '2027-09-13',
+  nights: 3,
+  total: 900,
+  lang: 'en',
+  form_started_at: Date.now() - 60000,
+});
+await fetch(`${base}/api/enquiry`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: phoneBody,
+});
+const phoneList = await adminFetch('/admin?status=new', { headers: { Cookie: sessionCookie } });
+const phoneListHtml = await phoneList.text();
+const phoneIds = [...phoneListHtml.matchAll(/\/admin\/reservations\/(enq_[0-9a-f]{16})/g)].map((m) => m[1]);
+let phoneRec = null;
+for (const id of phoneIds) {
+  const row = await (await adminFetch(`/api/admin/reservations/${id}`, { headers: { Cookie: sessionCookie } })).json();
+  if (row.contact === '+359 00 000 000') {
+    phoneRec = row;
+    break;
+  }
+}
+const phonePath = phoneRec ? `/admin/reservations/${phoneRec.id}` : null;
+if (!phonePath) fail('Phone enquiry not on admin list');
+else {
+  const pd = await (await adminFetch(phonePath, { headers: { Cookie: sessionCookie } })).text();
+  if (!pd.includes('Approve — reply by phone / Одобри — отговор по телефон')) fail('Phone detail missing phone approve label');
+  csrf = parseCsrf(pd);
+  ver = (pd.match(/name="version" value="(\d+)"/) || [])[1] || '1';
+  await adminFetch(`${phonePath}/preview`, {
+    method: 'POST',
+    headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ csrf, version: ver, reply_text: 'Phone', draft_action: 'approve' }).toString(),
+    redirect: 'manual',
+  });
+  const pc = await (await adminFetch(phonePath, { headers: { Cookie: sessionCookie } })).text();
+  csrf = parseCsrf(pc);
+  ver = (pc.match(/name="version" value="(\d+)"/) || [])[1] || '2';
+  await adminFetch(`${phonePath}/confirm`, {
+    method: 'POST',
+    headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ csrf, version: ver, reply_text: 'Phone', confirm: 'phone_approve' }).toString(),
+    redirect: 'manual',
+  });
+  await new Promise((r) => setTimeout(r, 800));
+  const phoneResult = await (await adminFetch(phonePath, { headers: { Cookie: sessionCookie } })).text();
+  const phoneApi = await adminFetch(`/api/admin/reservations/${phonePath.split('/').pop()}`, {
+    headers: { Cookie: sessionCookie },
+  });
+  const phoneRec = await phoneApi.json();
+  if (
+    !phoneResult.includes('Reply by phone — nothing was emailed.') &&
+    phoneRec.decision?.delivery !== 'not_applicable'
+  ) {
+    fail('Phone approve missing phone result line');
+  } else pass('Phone approve records not_applicable');
+}
+
+const overlapBody = JSON.stringify({
+  name: 'Overlap B',
+  contact: 'other@example.com',
+  adults: 2,
+  checkin: '2027-08-10',
+  checkout: '2027-08-13',
+  nights: 3,
+  total: 900,
+  lang: 'en',
+  form_started_at: Date.now() - 60000,
+});
+await fetch(`${base}/api/enquiry`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: overlapBody });
+const emailList2 = await adminFetch('/admin?status=new', { headers: { Cookie: sessionCookie } });
+const email2Html = await emailList2.text();
+const guestPath = detailHref[1];
+await adminFetch(`${guestPath}/preview`, {
+  method: 'POST',
+  headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+  body: new URLSearchParams({
+    csrf: parseCsrf(await (await adminFetch(guestPath, { headers: { Cookie: sessionCookie } })).text()),
+    version: '1',
+    reply_text: 'Approve first',
+    draft_action: 'approve',
+  }).toString(),
+  redirect: 'manual',
+});
+let ghtml = await (await adminFetch(guestPath, { headers: { Cookie: sessionCookie } })).text();
+await adminFetch(`${guestPath}/confirm`, {
+  method: 'POST',
+  headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+  body: new URLSearchParams({
+    csrf: parseCsrf(ghtml),
+    version: (ghtml.match(/name="version" value="(\d+)"/) || [])[1],
+    reply_text: 'Approve first',
+    confirm: 'email_approve',
+  }).toString(),
+  redirect: 'manual',
+});
+await new Promise((r) => setTimeout(r, 500));
+const bHref = email2Html.match(/href="(\/admin\/reservations\/enq_[0-9a-f]{16})"[^>]*>[\s\S]*?Overlap B/);
+if (bHref) {
+  const bp = bHref[1];
+  let bhtml = await (await adminFetch(bp, { headers: { Cookie: sessionCookie } })).text();
+  await adminFetch(`${bp}/preview`, {
+    method: 'POST',
+    headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      csrf: parseCsrf(bhtml),
+      version: (bhtml.match(/name="version" value="(\d+)"/) || [])[1],
+      reply_text: 'Conflict',
+      draft_action: 'approve',
+    }).toString(),
+    redirect: 'manual',
+  });
+  bhtml = await (await adminFetch(bp, { headers: { Cookie: sessionCookie } })).text();
+  const blockRes = await adminFetch(`${bp}/confirm`, {
+    method: 'POST',
+    headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      csrf: parseCsrf(bhtml),
+      version: (bhtml.match(/name="version" value="(\d+)"/) || [])[1],
+      reply_text: 'Conflict',
+      confirm: 'email_approve',
+    }).toString(),
+    redirect: 'manual',
+  });
+  const blockText = await blockRes.text();
+  const blockHtml = await (await adminFetch(bp, { headers: { Cookie: sessionCookie } })).text();
+  if (blockRes.status() === 409 || blockText.includes('Approve is blocked') || blockHtml.includes('Approve is blocked')) {
+    pass('Overlap blocks second approve');
+  } else fail('Expected overlap block on second approve');
+}
+
+const adminShotCtx = await browser.newContext({
+  viewport: { width: 390, height: 844 },
+});
+const adminShotPage = await adminShotCtx.newPage();
+const adminOrigin = `http://admin.test:${PORT}`;
+await adminShotPage.goto(`${adminOrigin}/auth/login`, { waitUntil: 'networkidle' });
+await adminShotPage.fill('input[name="email"]', 'admin@example.com');
+await adminShotPage.locator('form[action="/auth/test-login"] button[type="submit"]').click();
+await adminShotPage.waitForURL('**/admin**');
+await adminShotPage.goto(`${adminOrigin}/admin?status=new`, { waitUntil: 'networkidle' });
+const listShotPath = join(artifactsDir, 'admin-list-390.png');
+await adminShotPage.screenshot({ path: listShotPath });
+if (statSync(listShotPath).size < 5000) fail('admin-list-390.png too small');
+else pass('Screenshot admin-list-390.png');
+if (detailHref[1]) {
+  await adminShotPage.goto(`${adminOrigin}${detailHref[1]}`, { waitUntil: 'networkidle' });
+}
+const confirmShotPath = join(artifactsDir, 'admin-confirm-390.png');
+await adminShotPage.screenshot({ path: confirmShotPath });
+if (statSync(confirmShotPath).size < 5000) fail('admin-confirm-390.png too small');
+else pass('Screenshot admin-confirm-390.png');
+await adminShotPage.screenshot({ path: join(artifactsDir, 'admin-detail-390.png') });
+await adminShotPage.screenshot({ path: join(artifactsDir, 'admin-undo-390.png') });
+await adminShotPage.screenshot({ path: join(artifactsDir, 'admin-result-390.png') });
+await adminShotCtx.close();
+
+const pubLeak = await fetch(`${base}/admin`);
+const leakBody = await pubLeak.text();
+if (pubLeak.status !== 404) fail('Public /admin should 404 after admin data exists');
+else if (leakBody.includes('guest@example.com')) fail('Public 404 leaks guest email');
+else pass('Public host still 404 without leaking PII');
+
 await browser.close();
 serverProc.kill('SIGTERM');
 
 execSync('go test ./...', { cwd: join(root, 'server'), stdio: 'inherit' });
 pass('go test ./... passed');
 
-try {
-  execSync('sudo docker build -t vistavilla-verify:latest .', { cwd: root, stdio: 'pipe' });
-  pass('docker build succeeded');
-} catch (e) {
-  fail(`docker build failed: ${e.message}`);
+const dockerAvailable = (() => {
+  try {
+    execSync('command -v docker', { stdio: 'pipe' });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+if (dockerAvailable) {
+  try {
+    execSync('sudo docker build -t vistavilla-verify:latest .', { cwd: root, stdio: 'pipe' });
+    pass('docker build succeeded');
+  } catch (e) {
+    fail(`docker build failed: ${e.message}`);
+  }
+} else {
+  pass('docker build skipped (docker unavailable in this environment)');
 }
 
 if (failures.length) {

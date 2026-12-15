@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"testing"
 	"time"
 
@@ -15,7 +16,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func newTestEcho(cfg serverConfig) *echo.Echo {
+func newTestEcho(t *testing.T, cfg serverConfig) (*echo.Echo, *reservationStore) {
+	t.Helper()
+	if cfg.ReservationsPath == "" {
+		cfg.ReservationsPath = filepath.Join(t.TempDir(), "reservations.json")
+	}
+	store := newReservationStore(cfg.ReservationsPath, nil)
+	require.NoError(t, store.load())
 	e := echo.New()
 	e.IPExtractor = ipExtractorForTrustedProxies(nil)
 	e.Use(middleware.BodyLimit("16K"))
@@ -28,14 +35,13 @@ func newTestEcho(cfg serverConfig) *echo.Echo {
 			return c.JSON(http.StatusTooManyRequests, map[string]string{"error": "rate limit exceeded"})
 		},
 	})
-	e.POST("/api/enquiry", handleEnquiry(cfg), lim)
-	return e
+	e.POST("/api/enquiry", handleEnquiry(cfg, store), lim)
+	return e, store
 }
 
 func TestHoneypotSilentOK(t *testing.T) {
-	logPath := filepath.Join(t.TempDir(), "enquiries.jsonl")
-	cfg := serverConfig{EnquiryLogPath: logPath, MinFillSeconds: 0}
-	e := newTestEcho(cfg)
+	cfg := serverConfig{MinFillSeconds: 0}
+	e, store := newTestEcho(t, cfg)
 
 	body := map[string]any{
 		"name": "Bot", "contact": "a@b.com", "website": "http://spam",
@@ -47,13 +53,12 @@ func TestHoneypotSilentOK(t *testing.T) {
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
-	require.Empty(t, readLogLines(logPath))
+	require.Empty(t, store.doc.Reservations)
 }
 
 func TestInvalidContact422(t *testing.T) {
-	logPath := filepath.Join(t.TempDir(), "enquiries.jsonl")
-	cfg := serverConfig{EnquiryLogPath: logPath, MinFillSeconds: 0}
-	e := newTestEcho(cfg)
+	cfg := serverConfig{MinFillSeconds: 0}
+	e, _ := newTestEcho(t, cfg)
 	started := time.Now().Add(-10 * time.Second).UnixMilli()
 	body := map[string]any{
 		"name": "Ana", "contact": "???", "adults": 2, "children": 0,
@@ -72,9 +77,8 @@ func TestInvalidContact422(t *testing.T) {
 }
 
 func TestValidEnquiryLogs(t *testing.T) {
-	logPath := filepath.Join(t.TempDir(), "enquiries.jsonl")
-	cfg := serverConfig{EnquiryLogPath: logPath, MinFillSeconds: 0}
-	e := newTestEcho(cfg)
+	cfg := serverConfig{MinFillSeconds: 0}
+	e, store := newTestEcho(t, cfg)
 	started := time.Now().Add(-10 * time.Second).UnixMilli()
 	body := map[string]any{
 		"name": "Ana", "contact": "ana@example.com", "adults": 2, "children": 0,
@@ -87,16 +91,27 @@ func TestValidEnquiryLogs(t *testing.T) {
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
-	lines := readLogLines(logPath)
-	require.Len(t, lines, 1)
+	var pub map[string]bool
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &pub))
+	require.True(t, pub["ok"])
+	require.Len(t, pub, 1)
+	store.mu.Lock()
+	require.Len(t, store.doc.Reservations, 1)
+	r := store.doc.Reservations[0]
+	store.mu.Unlock()
+	require.Equal(t, "new", r.Status)
+	require.Regexp(t, regexp.MustCompile(`^enq_[0-9a-f]{16}$`), r.ID)
+	require.NotEmpty(t, r.TotalEurText)
 }
 
 func TestRateLimit(t *testing.T) {
-	logPath := filepath.Join(t.TempDir(), "enquiries.jsonl")
-	cfg := serverConfig{EnquiryLogPath: logPath, MinFillSeconds: 0}
-	store := newIPRateStore(2, time.Minute)
+	cfg := serverConfig{MinFillSeconds: 0}
+	cfg.ReservationsPath = filepath.Join(t.TempDir(), "reservations.json")
+	resStore := newReservationStore(cfg.ReservationsPath, nil)
+	require.NoError(t, resStore.load())
+	rlStore := newIPRateStore(2, time.Minute)
 	lim := middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
-		Store: store,
+		Store: rlStore,
 		IdentifierExtractor: func(c echo.Context) (string, error) {
 			return "same-ip", nil
 		},
@@ -105,7 +120,7 @@ func TestRateLimit(t *testing.T) {
 		},
 	})
 	e := echo.New()
-	e.POST("/api/enquiry", handleEnquiry(cfg), lim)
+	e.POST("/api/enquiry", handleEnquiry(cfg, resStore), lim)
 
 	started := time.Now().Add(-10 * time.Second).UnixMilli()
 	post := func() int {
@@ -130,8 +145,10 @@ func TestRateLimitTrustedProxyUsesXFF(t *testing.T) {
 	trusted, err := parseTrustedProxies("172.30.0.0/24")
 	require.NoError(t, err)
 
-	logPath := filepath.Join(t.TempDir(), "enquiries.jsonl")
-	cfg := serverConfig{EnquiryLogPath: logPath, MinFillSeconds: 0}
+	cfg := serverConfig{MinFillSeconds: 0}
+	cfg.ReservationsPath = filepath.Join(t.TempDir(), "reservations.json")
+	resStore := newReservationStore(cfg.ReservationsPath, nil)
+	require.NoError(t, resStore.load())
 	store := newIPRateStore(2, time.Minute)
 	lim := middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
 		Store: store,
@@ -144,7 +161,7 @@ func TestRateLimitTrustedProxyUsesXFF(t *testing.T) {
 	})
 	e := echo.New()
 	e.IPExtractor = ipExtractorForTrustedProxies(trusted)
-	e.POST("/api/enquiry", handleEnquiry(cfg), lim)
+	e.POST("/api/enquiry", handleEnquiry(cfg, resStore), lim)
 
 	started := time.Now().Add(-10 * time.Second).UnixMilli()
 	post := func(peer, xff string) int {
@@ -174,8 +191,10 @@ func TestRateLimitTrustedProxyUsesXFF(t *testing.T) {
 }
 
 func TestRateLimitEmptyTrustedProxiesIgnoresXFF(t *testing.T) {
-	logPath := filepath.Join(t.TempDir(), "enquiries.jsonl")
-	cfg := serverConfig{EnquiryLogPath: logPath, MinFillSeconds: 0}
+	cfg := serverConfig{MinFillSeconds: 0}
+	cfg.ReservationsPath = filepath.Join(t.TempDir(), "reservations.json")
+	resStore := newReservationStore(cfg.ReservationsPath, nil)
+	require.NoError(t, resStore.load())
 	store := newIPRateStore(2, time.Minute)
 	lim := middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
 		Store: store,
@@ -188,7 +207,7 @@ func TestRateLimitEmptyTrustedProxiesIgnoresXFF(t *testing.T) {
 	})
 	e := echo.New()
 	e.IPExtractor = ipExtractorForTrustedProxies(nil)
-	e.POST("/api/enquiry", handleEnquiry(cfg), lim)
+	e.POST("/api/enquiry", handleEnquiry(cfg, resStore), lim)
 
 	started := time.Now().Add(-10 * time.Second).UnixMilli()
 	post := func(xff string) int {
@@ -214,8 +233,10 @@ func TestRateLimitEmptyTrustedProxiesIgnoresXFF(t *testing.T) {
 }
 
 func TestRateLimitIgnoresSpoofedXForwardedFor(t *testing.T) {
-	logPath := filepath.Join(t.TempDir(), "enquiries.jsonl")
-	cfg := serverConfig{EnquiryLogPath: logPath, MinFillSeconds: 0}
+	cfg := serverConfig{MinFillSeconds: 0}
+	cfg.ReservationsPath = filepath.Join(t.TempDir(), "reservations.json")
+	resStore := newReservationStore(cfg.ReservationsPath, nil)
+	require.NoError(t, resStore.load())
 	store := newIPRateStore(2, time.Minute)
 	lim := middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
 		Store: store,
@@ -228,7 +249,7 @@ func TestRateLimitIgnoresSpoofedXForwardedFor(t *testing.T) {
 	})
 	e := echo.New()
 	e.IPExtractor = ipExtractorForTrustedProxies(nil)
-	e.POST("/api/enquiry", handleEnquiry(cfg), lim)
+	e.POST("/api/enquiry", handleEnquiry(cfg, resStore), lim)
 
 	started := time.Now().Add(-10 * time.Second).UnixMilli()
 	postWithXFF := func(xff string) int {
@@ -254,10 +275,8 @@ func TestRateLimitIgnoresSpoofedXForwardedFor(t *testing.T) {
 }
 
 func TestEnquiryLogsDespiteSMTPFailure(t *testing.T) {
-	logPath := filepath.Join(t.TempDir(), "enquiries.jsonl")
 	cfg := serverConfig{
-		EnquiryLogPath:   logPath,
-		MinFillSeconds:   0,
+		MinFillSeconds: 0,
 		SMTPHost:         "127.0.0.1",
 		SMTPPort:         "1",
 		EnquiryTo:          "host@example.com",
@@ -266,7 +285,7 @@ func TestEnquiryLogsDespiteSMTPFailure(t *testing.T) {
 		SMTPDialTimeout:  50 * time.Millisecond,
 		SMTPTotalTimeout: 100 * time.Millisecond,
 	}
-	e := newTestEcho(cfg)
+	e, store := newTestEcho(t, cfg)
 	started := time.Now().Add(-10 * time.Second).UnixMilli()
 	body := map[string]any{
 		"name": "Ana", "contact": "ana@example.com", "adults": 2, "children": 0,
@@ -279,8 +298,9 @@ func TestEnquiryLogsDespiteSMTPFailure(t *testing.T) {
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
-	lines := readLogLines(logPath)
-	require.Len(t, lines, 1)
+	store.mu.Lock()
+	require.Len(t, store.doc.Reservations, 1)
+	store.mu.Unlock()
 	time.Sleep(150 * time.Millisecond)
 }
 

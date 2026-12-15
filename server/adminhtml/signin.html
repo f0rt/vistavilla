@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Sign in — Vista Villa Admin</title>
+<link rel="stylesheet" href="/admin/static/admin.css">
+</head>
+<body>
+<header>
+<p class="backup-line">{{.BackupLine}}</p>
+<h1>Reservations admin</h1>
+</header>
+{{if .GoogleConfigured}}
+<p><a class="btn" href="/auth/google">Sign in with Google</a></p>
+{{else}}
+<p>Google sign-in is not configured.</p>
+{{if .TestLogin}}
+<form method="post" action="/auth/test-login">
+<input type="hidden" name="csrf" value="">
+<label>Test login email <input type="email" name="email" required></label>
+<button type="submit">Sign in</button>
+</form>
+{{end}}
+{{end}}
+</body>
+</html>

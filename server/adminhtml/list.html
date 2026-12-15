@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Reservations — {{.StatusFilter}}</title>
+<link rel="stylesheet" href="/admin/static/admin.css">
+</head>
+<body>
+<header>
+<p class="backup-line">{{.BackupLine}}</p>
+<form method="post" action="/auth/logout" style="display:inline">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button type="submit" class="secondary">Log out</button>
+</form>
+<nav class="nav-filters">
+<a href="/admin?status=new" class="{{if eq .StatusFilter "new"}}active{{end}}">New</a>
+<a href="/admin?status=approved" class="{{if eq .StatusFilter "approved"}}active{{end}}">Approved</a>
+<a href="/admin?status=denied" class="{{if eq .StatusFilter "denied"}}active{{end}}">Denied</a>
+</nav>
+</header>
+{{if .Items}}
+<ul class="res-list">
+{{range .Items}}
+<li><a class="row-link" href="/admin/reservations/{{.ID}}">
+<strong>{{.Name}}</strong><br>
+{{.DateRange}} · {{.Nights}} nights · {{.Total}}<br>
+<span class="meta">{{.Age}}</span>
+</a></li>
+{{end}}
+</ul>
+{{else}}
+<p>Nothing in this list.</p>
+{{end}}
+</body>
+</html>

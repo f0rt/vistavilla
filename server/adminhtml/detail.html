@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{.R.Name}} — reservation</title>
+<link rel="stylesheet" href="/admin/static/admin.css">
+{{if .Pending}}<meta http-equiv="refresh" content="2">{{end}}
+</head>
+<body>
+<header>
+<p class="backup-line">{{.BackupLine}}</p>
+<p><a href="/admin?status=new">← New list</a></p>
+</header>
+
+{{if .ResultLine}}<p><strong>{{.ResultLine}}</strong></p>{{end}}
+
+{{if .Pending}}
+<div class="panel-undo">
+<p>{{.PendingLine}}</p>
+<form method="post" action="/admin/reservations/{{.R.ID}}/undo">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="version" value="{{.R.Version}}">
+<input type="hidden" name="pending_token" value="{{.Pending.Token}}">
+<button type="submit">Undo / Отмени</button>
+</form>
+</div>
+{{end}}
+
+{{if and .ShowConfirm (not .Pending)}}
+<h2>Confirm</h2>
+<p><strong>{{.R.Name}}</strong> · {{.ChannelLabel}} · {{.DateRange}} · {{.Total}}</p>
+<pre class="reply-preview">{{.DraftReply}}</pre>
+<form method="post" action="/admin/reservations/{{.R.ID}}/confirm">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="version" value="{{.R.Version}}">
+<textarea name="reply_text" hidden>{{.DraftReply}}</textarea>
+{{if eq .R.ContactKind "email"}}
+<button type="submit" name="confirm" value="email_approve">Approve and send this reply / Одобри и изпрати този отговор</button>
+<button type="submit" name="confirm" value="email_deny">Deny and send this reply / Откажи и изпрати този отговор</button>
+{{end}}
+<button type="submit" name="confirm" value="phone_approve">Approve — reply by phone / Одобри — отговор по телефон</button>
+<button type="submit" name="confirm" value="phone_deny">Deny — reply by phone / Откажи — отговор по телефон</button>
+</form>
+<p><a class="btn secondary" href="/admin/reservations/{{.R.ID}}?back=1">Back / Назад</a></p>
+{{else if and (not .ShowConfirm) (not .Pending) (eq .R.Status "new")}}
+<h2>{{.R.Name}}</h2>
+<p>Contact: {{.R.Contact}} ({{.R.ContactKind}})</p>
+{{if .R.Note}}<p>Note: {{.R.Note}}</p>{{end}}
+<p>Check-in: {{.CheckinDisp}} · Check-out: {{.CheckoutDisp}} · {{.R.Nights}} nights</p>
+<p>Guests: {{.R.Adults}} adults, {{.R.Children}} children</p>
+<p>Promo: {{.PromoLabel}}</p>
+{{if .R.BookingPromoApplied}}
+<p>Booking promo: €{{.R.BookingPromoPerNightEurText}}/night, discount €{{.R.BookingPromoDiscountEurText}}, pre-promo €{{.R.PrePromoTotalEurText}}</p>
+{{end}}
+<p>Quoted total: {{.Total}}</p>
+<p>Agreed to offers: {{if .R.Optin}}yes{{else}}no{{end}}</p>
+<p>Language: {{.R.Lang}}</p>
+{{if .R.ClientTotalMismatch}}<p>The guest’s screen showed a different total.</p>{{end}}
+<p>Status: {{.R.Status}}</p>
+{{if .OverlapNewLine}}<p>{{.OverlapNewLine}}</p>{{end}}
+{{if eq .R.ContactKind "email"}}
+<p class="meta">Approve and send this reply / Одобри и изпрати този отговор · Deny and send this reply / Откажи и изпрати този отговор</p>
+{{else}}
+<p class="meta">Approve — reply by phone / Одобри — отговор по телефон · Deny — reply by phone / Откажи — отговор по телефон</p>
+{{end}}
+
+<form method="post" action="/admin/reservations/{{.R.ID}}/preview">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="version" value="{{.R.Version}}">
+<label>Draft template — edit before sending. Not sent. / Шаблон — редактирайте преди изпращане. Не е изпратено.</label>
+<textarea name="reply_text">{{.TemplateDefault}}</textarea>
+<button type="submit" name="draft_action" value="approve">Continue to confirm (approve)</button>
+<button type="submit" name="draft_action" value="deny">Continue to confirm (deny)</button>
+</form>
+
+<p class="history">{{.HistoryHTML}}</p>
+{{else}}
+<h2>{{.R.Name}}</h2>
+<p>Contact: {{.R.Contact}} ({{.R.ContactKind}})</p>
+<p>Status: {{.R.Status}}</p>
+<p class="history">{{.HistoryHTML}}</p>
+{{end}}
+</body>
+</html>

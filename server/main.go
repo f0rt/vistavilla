@@ -40,6 +40,32 @@ func main() {
 	}
 	cfg.EnquiryRecipients = recipients
 
+	adminCfg := loadAdminConfig()
+	cfg.AdminEnabled = adminCfg.Enabled
+	cfg.AdminPublicURL = adminCfg.PublicURL
+
+	backup := newBackupManager(adminCfg.BackupDir, filepath.Join(filepathDir(adminCfg.ReservationsPath), "backup_status.json"), adminCfg.BackupKeep)
+	backup.loadStatus()
+
+	store := newReservationStore(adminCfg.ReservationsPath, func() {
+		backup.afterReservationWrite(adminCfg.ReservationsPath)
+	})
+	if err := store.load(); err != nil && !os.IsNotExist(err) {
+		log.Printf("reservation store load failed: %v", err)
+	}
+	if err := runMigrationIfNeeded(cfg, store); err != nil {
+		log.Printf("migration failed: %v", err)
+		adminCfg.Enabled = false
+		cfg.AdminEnabled = false
+	} else if adminCfg.Enabled && len(store.doc.Reservations) > 0 || fileExists(adminCfg.ReservationsPath) {
+		if fileExists(adminCfg.ReservationsPath) && backup.status.At.IsZero() {
+			backup.afterReservationWrite(adminCfg.ReservationsPath)
+		}
+	}
+
+	var mailer mailSender = &smtpGuestMailer{cfg: cfg}
+	adminRT := newAdminRuntime(cfg, adminCfg, store, backup, mailer, trustedProxies)
+
 	e := echo.New()
 	e.HideBanner = true
 	e.IPExtractor = ipExtractorForTrustedProxies(trustedProxies)
@@ -47,6 +73,9 @@ func main() {
 	e.Use(middleware.Secure())
 	e.Use(middleware.Gzip())
 	e.Use(middleware.BodyLimit("16K"))
+	e.Use(hostGateMiddleware(adminCfg))
+	e.Use(adminHostOnlyMiddleware(adminCfg))
+	e.Use(noindexMiddleware())
 
 	rateMax := 5
 	if v := os.Getenv("ENQUIRY_RATE_LIMIT"); v != "" {
@@ -65,12 +94,27 @@ func main() {
 			})
 		},
 	})
+	oauthLimiter := middleware.RateLimiterWithConfig(middleware.RateLimiterConfig{
+		Store: newIPRateStore(20, 10*time.Minute),
+		IdentifierExtractor: func(c echo.Context) (string, error) {
+			return c.RealIP(), nil
+		},
+		DenyHandler: func(c echo.Context, identifier string, err error) error {
+			return c.String(http.StatusTooManyRequests, "rate limit exceeded")
+		},
+	})
+
 	staticRoot, err := filepath.Abs(cfg.StaticDir)
 	if err != nil {
 		log.Fatal(err)
 	}
 
+	registerAdminRoutes(e, adminRT, oauthLimiter)
+
 	e.GET("/healthz", func(c echo.Context) error {
+		if adminCfg.Enabled && adminCfg.hostMatches(c.Request().Host) {
+			return c.NoContent(http.StatusNoContent)
+		}
 		return c.NoContent(http.StatusOK)
 	})
 
@@ -78,10 +122,10 @@ func main() {
 	api.GET("/promo", handlePromoAPI(cfg.BookingPromo))
 	api.GET("/config", handleConfigAPI(cfg.BookingRules))
 	if rateMax > 0 {
-		api.POST("/enquiry", handleEnquiry(cfg), enquiryLimiter)
+		api.POST("/enquiry", handleEnquiry(cfg, store), enquiryLimiter)
 		api.POST("/newsletter", handleNewsletter(cfg), enquiryLimiter)
 	} else {
-		api.POST("/enquiry", handleEnquiry(cfg))
+		api.POST("/enquiry", handleEnquiry(cfg, store))
 		api.POST("/newsletter", handleNewsletter(cfg))
 	}
 
@@ -92,11 +136,26 @@ func main() {
 		return staticFile(staticRoot, c)
 	})
 
+	if adminCfg.Enabled {
+		go func() {
+			tick := time.NewTicker(time.Second)
+			defer tick.Stop()
+			for range tick.C {
+				adminRT.processDueSends(adminRT.nowTime())
+			}
+		}()
+	}
+
 	addr := envOr("PORT", "8080")
-	log.Printf("listening on :%s static=%s log=%s", addr, staticRoot, cfg.EnquiryLogPath)
+	log.Printf("listening on :%s static=%s reservations=%s", addr, staticRoot, adminCfg.ReservationsPath)
 	if err := e.Start(":" + addr); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 func staticFile(root string, c echo.Context) error {
