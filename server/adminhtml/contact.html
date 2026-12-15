@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+{{template "panel-head" .}}
+<title>Vista Villa admin — Contact</title>
+</head>
+<body class="panel-page">
+<div class="shell">
+{{template "panel-side" .}}
+<div class="content">
+{{template "panel-mbar" .}}
+{{template "panel-seg" .}}
+<div class="topbar">
+  <div><h1>Contact</h1><p class="subtitle">Read-only guest record and their reservations.</p></div>
+  {{template "panel-top-actions" .}}
+</div>
+<nav class="crumb" aria-label="Breadcrumb"><a href="/admin">Admin</a><span aria-hidden="true">›</span><a href="/admin/contacts">Contacts</a><span aria-hidden="true">›</span><span class="cur" aria-current="page">{{.Name}}{{if .FakeTag}} {{.FakeTag}}{{end}}</span></nav>
+<div class="main">
+<div class="detail-head"><h2>{{.Name}}{{if .FakeTag}} {{.FakeTag}}{{end}}</h2><span class="chan"><span aria-hidden="true">{{.ChannelIcon}}</span>{{.Kind}}</span></div>
+<div class="grid2">
+<section class="box" aria-labelledby="h-c"><h3 id="h-c">Contact</h3>
+<dl class="facts">
+<dt>{{.Kind}}</dt><dd>{{.Contact}}</dd>
+<dt>Channel</dt><dd>{{.Kind}}</dd>
+<dt>Language</dt><dd>{{.Language}}</dd>
+<dt>Reservations</dt><dd class="num">{{.GuestResCount}}</dd>
+<dt>First enquiry</dt><dd class="num">{{.FirstEnquiry}}</dd>
+<dt>Last enquiry</dt><dd class="num">{{.LastEnquiry}}</dd>
+</dl>
+<p class="ro-note">Read-only. Contact details come from the guest's enquiries.</p>
+</section>
+<section class="box" aria-labelledby="h-r"><h3 id="h-r">This guest's reservations</h3>
+<ul class="sub-list contact-res-desktop">
+{{range .Reservations}}
+<li><span><a href="/admin/reservations/{{.ID}}">{{.DateRange}}</a> · {{.Nights}} nights<br>{{.Total}}<br><span class="card__when">Enquiry received {{.ReceivedWhen}}</span></span><span class="st {{.StateClass}}"><span class="ic" aria-hidden="true">{{.StateIcon}}</span>{{.StateLabel}}</span></li>
+{{end}}
+</ul>
+</section>
+</div>
+<ul class="cards contact-res-mobile">
+{{range .Reservations}}
+<li class="card"><div class="card__top"><span class="card__name"><a href="/admin/reservations/{{.ID}}">{{.DateRange}}</a></span><span><span class="st {{.StateClass}}"><span class="ic" aria-hidden="true">{{.StateIcon}}</span>{{.StateLabel}}</span></span></div>
+<dl><dt>Nights</dt><dd class="num">{{.Nights}}</dd><dt>Total</dt><dd class="num">{{.Total}}</dd></dl>
+<p class="card__when">Enquiry received {{.ReceivedWhen}}</p></li>
+{{end}}
+</ul>
+</div>
+</div>
+</div>
+{{template "panel-theme-script" .}}
+</body>
+</html>

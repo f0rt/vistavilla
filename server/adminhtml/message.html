@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{.Title}} — reservations</title>
+<link rel="stylesheet" href="/admin/static/admin.css">
+</head>
+<body>
+<header>
+<p class="backup-line">{{.BackupLine}}</p>
+<p class="header-row">
+<span>{{if .ReservationID}}<a href="/admin/reservations/{{.ReservationID}}">← Back to {{.GuestName}}</a>{{else}}<a href="/admin?status=new">← Reservations list</a>{{end}}</span>
+<form method="post" action="/auth/logout" class="logout-form">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button type="submit" class="link-button">Log out</button>
+</form>
+</p>
+</header>
+<main class="panel-message">
+<h1>{{.Title}}</h1>
+<p>{{.Message}}</p>
+{{if .Detail}}<p class="meta">{{.Detail}}</p>{{end}}
+{{if .ShowResetDraft}}
+<form method="post" action="/admin/reservations/{{.ReservationID}}/reset-draft">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="version" value="{{.Version}}">
+<input type="hidden" name="action" value="{{.ResetDraftAction}}">
+<button type="submit">Reset to the {{.ResetDraftAction}} template</button>
+</form>
+{{end}}
+</main>
+</body>
+</html>

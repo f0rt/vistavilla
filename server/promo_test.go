@@ -157,7 +157,7 @@ func TestEnquiryEmailMentionsBookingPromo(t *testing.T) {
 		BookingPromoApplied:     true,
 		BookingPromoPerNightEur: 50,
 		BookingPromoDiscountEur: 150,
-	})
+	}, serverConfig{}, "")
 	require.Contains(t, body, "Booking promo")
 	require.Contains(t, body, "€50.00/night")
 	require.Contains(t, strings.ToLower(body), "promo")

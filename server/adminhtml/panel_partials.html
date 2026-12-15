@@ -1,0 +1,90 @@
+{{define "panel-head"}}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;650;700;750&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/styles.css">
+<link rel="stylesheet" href="/admin/static/panel.css">
+{{end}}
+{{define "panel-side"}}
+<aside class="side">
+  <a class="brand" href="/admin" aria-label="Vista Villa reservations admin">
+    <img class="lg-dark" src="/img/logo-gold.png" width="42" height="42" alt="">
+    <img class="lg-light" src="/img/logo-espresso.png" width="42" height="42" alt="">
+    <span class="brand__text"><span class="brand__name">Vista Villa</span><span class="brand__loc">Reservations admin</span></span>
+  </a>
+  <p class="side__label">Manage</p>
+  <ul class="nav">
+    <li><a href="/admin" {{if eq .Tab "reservations"}}aria-current="page"{{end}}><span class="ico" aria-hidden="true">▤</span>Reservations</a></li>
+    <li><a href="/admin/contacts" {{if eq .Tab "contacts"}}aria-current="page"{{end}}><span class="ico" aria-hidden="true">☺</span>Contacts</a></li>
+    <li><span class="later" aria-disabled="true"><span class="ico" aria-hidden="true">▦</span>Overview<span class="tag">Later</span></span></li>
+  </ul>
+  <div class="side__foot">
+    <div class="user"><span class="avatar" aria-hidden="true">{{.UserInitial}}</span><span class="user__t"><span class="user__n">{{.UserName}}</span><br><span class="user__e">{{.UserEmail}}</span></span></div>
+    <form method="post" action="/auth/logout" class="logout-form"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="logout">Log out</button></form>
+  </div>
+</aside>
+{{end}}
+{{define "panel-mbar"}}
+<div class="mbar">
+  <a class="brand" href="/admin" aria-label="Vista Villa reservations admin">
+    <img class="lg-dark" src="/img/logo-gold.png" width="36" height="36" alt="">
+    <img class="lg-light" src="/img/logo-espresso.png" width="36" height="36" alt="">
+    <span class="brand__text"><span class="brand__name">Vista Villa</span><span class="brand__loc">Reservations admin</span></span>
+  </a>
+  <div class="mbar__r">
+    <button type="button" class="iconbtn themebtn" aria-label="Switch theme"><span class="ic-sun" aria-hidden="true">☀</span><span class="ic-moon" aria-hidden="true">☾</span></button>
+    <form method="post" action="/auth/logout" class="logout-form"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit" class="logout">Log out</button></form>
+  </div>
+</div>
+{{end}}
+{{define "panel-seg"}}
+<div class="seg-wrap"><nav class="seg" aria-label="Reservations or Contacts">
+  <a href="/admin" {{if eq .Tab "reservations"}}aria-current="page"{{end}}>Reservations</a>
+  <a href="/admin/contacts" {{if eq .Tab "contacts"}}aria-current="page"{{end}}>Contacts</a>
+</nav></div>
+{{end}}
+{{define "panel-top-actions"}}
+<div class="top-actions">
+  <button type="button" class="iconbtn js-focus-search" aria-label="Search"><span aria-hidden="true">⌕</span></button>
+  <button type="button" class="iconbtn themebtn" aria-label="Switch theme"><span class="ic-sun" aria-hidden="true">☀</span><span class="ic-moon" aria-hidden="true">☾</span></button>
+</div>
+{{end}}
+{{define "panel-theme-script"}}
+<script>
+(function () {
+  var key = 'vistavilla_admin_theme';
+  var root = document.documentElement;
+  function apply(t) {
+    root.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
+    document.querySelectorAll('.themebtn').forEach(function (btn) {
+      btn.setAttribute('aria-label', t === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
+    });
+  }
+  var saved = localStorage.getItem(key);
+  apply(saved === 'dark' ? 'dark' : 'light');
+  document.querySelectorAll('.themebtn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      localStorage.setItem(key, next);
+      apply(next);
+    });
+  });
+  document.querySelectorAll('.js-focus-search').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var el = document.querySelector('.toolbar input[type="search"]');
+      if (el) { el.focus(); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    });
+  });
+  document.querySelectorAll('.toolbar input[type="search"]').forEach(function (el) {
+    var t;
+    el.addEventListener('input', function () {
+      clearTimeout(t);
+      t = setTimeout(function () { el.form && el.form.submit(); }, 400);
+    });
+  });
+})();
+</script>
+{{end}}
