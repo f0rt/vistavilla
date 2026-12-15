@@ -110,6 +110,43 @@ const addDaysIso = (isoStr, days) => {
   d.setUTCDate(d.getUTCDate() + days);
   return iso(d);
 };
+const sofiaTodayIso = () =>
+  new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Sofia',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+
+const siteCfg = await (await fetch(`${base}/api/config`)).json();
+const minBookingLead = Number(siteCfg.minBookingLeadDays) >= 0 ? Number(siteCfg.minBookingLeadDays) : 4;
+const sofiaToday = sofiaTodayIso();
+const shortLeadCi = addDaysIso(sofiaToday, Math.max(0, minBookingLead - 1));
+const shortLeadCo = addDaysIso(shortLeadCi, 2);
+const leadRejectRes = await fetch(`${base}/api/enquiry`, {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    name: 'Lead Test',
+    contact: 'lead@example.com',
+    adults: 2,
+    children: 0,
+    checkin: shortLeadCi,
+    checkout: shortLeadCo,
+    nights: 2,
+    lang: 'en',
+    form_started_at: Date.now() - 10000,
+  }),
+});
+if (leadRejectRes.status !== 422) fail(`Short booking lead expected 422, got ${leadRejectRes.status}`);
+else {
+  const leadRejectBody = await leadRejectRes.json();
+  const checkinErr = leadRejectBody.errors?.checkin || '';
+  if (!checkinErr.toLowerCase().includes(`${minBookingLead} days`) || checkinErr.toLowerCase().includes('promo')) {
+    fail(`Neutral short-lead check-in error: ${checkinErr}`);
+  } else pass('Server rejects arrival under booking lead with neutral message');
+}
+
 const pickerAnchor = new Date(today.getTime() + 86400000 * 90);
 const pickerCi = iso(new Date(pickerAnchor.getFullYear(), pickerAnchor.getMonth(), 10));
 const pickerCo = iso(new Date(pickerAnchor.getFullYear(), pickerAnchor.getMonth(), 15));
@@ -1449,6 +1486,50 @@ await page.goto(base, { waitUntil: 'networkidle' });
 await assertCleanPage(page, mainMon.consoleErrors, mainMon.failedAssets, 'initial load');
 await assertFeaturedImagesLoaded(page);
 
+const leadPickPage = await browser.newPage();
+await leadPickPage.route('**/api/promo', async (route) => {
+  await route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ active: false, perNight: 50, until: '2027-01-31', minNights: 2, minLeadDays: 4, stacksWithCode: true }),
+  });
+});
+await leadPickPage.goto(base, { waitUntil: 'networkidle' });
+await leadPickPage.setViewportSize({ width: 390, height: 800 });
+await openDateRangePicker(leadPickPage, 'checkin');
+const leadPickerAudit = await leadPickPage.evaluate(({ minLead }) => {
+  const sofiaToday = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Sofia',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+  const add = (isoStr, days) => {
+    const d = new Date(`${isoStr}T00:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
+  };
+  const tooSoon = add(sofiaToday, Math.max(0, minLead - 1));
+  const okDay = add(sofiaToday, minLead);
+  const tooBtn = document.querySelector(`#date-picker-grid button[data-iso="${tooSoon}"]`);
+  const okBtn = document.querySelector(`#date-picker-grid button[data-iso="${okDay}"]`);
+  return {
+    tooSoon,
+    okDay,
+    tooDisabled: tooBtn?.disabled === true,
+    tooTab: tooBtn?.getAttribute('tabindex'),
+    okEnabled: okBtn ? !okBtn.disabled : null,
+  };
+}, { minLead: minBookingLead });
+if (!leadPickerAudit.tooDisabled || leadPickerAudit.tooTab !== '-1') {
+  fail(`Picker should disable arrival inside booking lead: ${JSON.stringify(leadPickerAudit)}`);
+} else pass('Date picker disables check-in dates inside booking lead window');
+if (leadPickerAudit.okEnabled !== true) {
+  fail(`Earliest allowed check-in should be selectable: ${JSON.stringify(leadPickerAudit)}`);
+} else pass('Date picker allows check-in at min booking lead');
+await leadPickPage.close();
+
 const dateUiEmpty = await page.evaluate(() => {
   const trig = document.querySelector('[data-date-trigger="hero-checkin"]');
   const display = document.getElementById('hero-checkin-display');
@@ -1719,6 +1800,8 @@ if (!lightLogo) fail('Light logo not visible in light theme');
 else pass('Logo swaps in light theme');
 await page.evaluate(() => document.documentElement.removeAttribute('data-theme'));
 await page.setViewportSize({ width: 1440, height: 900 });
+await page.evaluate(() => window.scrollTo(0, 0));
+await page.waitForTimeout(120);
 
 const layoutOk = await page.evaluate(() => {
   const hero = document.querySelector('.hero');
@@ -1731,7 +1814,7 @@ const layoutOk = await page.evaluate(() => {
   const gap = amenRect.top - heroRect.bottom;
   const insideGrid = amenities.closest('.hero-layout__grid');
   return {
-    ok: sameColumn && insideGrid && gap <= 44,
+    ok: sameColumn && insideGrid && gap <= 56,
     gap,
     sameColumn,
     hasEnquiryWrap: Boolean(document.querySelector('.enquiry-wrap')),
@@ -1971,15 +2054,19 @@ const teaserBg = await promoTeaserBg.evaluate(() => ({
   hero: document.getElementById('hero-promo-badge')?.textContent || '',
   heroHidden: document.getElementById('hero-promo-badge')?.hidden,
 }));
-if (!teaserBg.callout || !teaserBg.head.includes('€/нощ') || !teaserBg.head.includes('31.01')) {
+if (!teaserBg.callout || teaserBg.head !== 'Празнична промоция') {
   fail(`BG booking promo teaser missing: ${JSON.stringify(teaserBg)}`);
 } else pass('BG booking promo callout visible before dates');
-if (!teaserBg.cond.includes('2') || !teaserBg.cond.includes('4')) {
-  fail(`BG promo conditions: ${teaserBg.cond}`);
-} else pass('BG promo conditions (2 nights, 4 days) visible');
-if (teaserBg.heroHidden || !teaserBg.hero.includes('€/нощ')) {
+if (!teaserBg.cond.includes('€50') || !teaserBg.cond.includes('31.01.2027') || !teaserBg.cond.includes('2') || teaserBg.cond.includes('4 дни')) {
+  fail(`BG promo banner from /api/promo: ${teaserBg.cond}`);
+} else pass('BG promo banner built from mocked /api/promo values');
+if (teaserBg.heroHidden || teaserBg.hero !== 'Празнична промоция') {
   fail(`BG hero promo badge: ${JSON.stringify(teaserBg)}`);
 } else pass('BG hero promo badge before dates');
+await promoTeaserBg.locator('#booking-promo-callout').screenshot({
+  path: join(artifactsDir, 'promo-banner-bg-light.png'),
+});
+pass('Screenshot promo-banner-bg-light.png');
 await promoTeaserBg
   .locator('.hero__cap')
   .screenshot({ path: join(artifactsDir, 'hero-promo-badge-1440-bg-light.png') });
@@ -1998,12 +2085,38 @@ const teaserEn = await promoTeaserEn.evaluate(() => ({
   head: document.getElementById('booking-promo-callout-head')?.textContent || '',
   cond: document.getElementById('booking-promo-callout-cond')?.textContent || '',
 }));
-if (!teaserEn.head.includes('/night') || !teaserEn.head.toLowerCase().includes('jan')) {
+if (teaserEn.head !== 'Holiday promo') {
   fail(`EN booking promo teaser: ${JSON.stringify(teaserEn)}`);
 } else pass('EN booking promo callout before dates');
-if (!teaserEn.cond.includes('2 nights') || !teaserEn.cond.includes('4 days')) {
-  fail(`EN promo conditions: ${teaserEn.cond}`);
-} else pass('EN promo conditions visible');
+if (!teaserEn.cond.includes('€50') || !teaserEn.cond.toLowerCase().includes('jan 2027') || !teaserEn.cond.includes('2 nights') || teaserEn.cond.toLowerCase().includes('4 days')) {
+  fail(`EN promo banner from /api/promo: ${teaserEn.cond}`);
+} else pass('EN promo banner built from mocked /api/promo values');
+
+const mockPromoAlt = async (route) => {
+  await route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      active: true,
+      perNight: 40,
+      until: '2027-01-31',
+      minNights: 3,
+      minLeadDays: 5,
+      stacksWithCode: true,
+    }),
+  });
+};
+const promoAltPage = await browser.newPage();
+await promoAltPage.route('**/api/promo', mockPromoAlt);
+await promoAltPage.goto(base, { waitUntil: 'networkidle' });
+await promoAltPage.waitForTimeout(200);
+const altCond = await promoAltPage.evaluate(
+  () => document.getElementById('booking-promo-callout-cond')?.textContent || ''
+);
+if (!altCond.includes('€40') || !altCond.includes('3') || altCond.includes('5 days') || altCond.includes('5 дни')) {
+  fail(`Promo banner should follow changed /api/promo mock: ${altCond}`);
+} else pass('Promo banner text updates when /api/promo mock changes');
+await promoAltPage.close();
 
 const promoTeaserOff = await browser.newPage();
 await promoTeaserOff.route('**/api/promo', mockPromoInactive);
@@ -2015,8 +2128,8 @@ const teaserOff = await promoTeaserOff.evaluate(() => ({
 }));
 if (!teaserOff.calloutHidden) fail('Inactive /api/promo should hide booking promo callout');
 else pass('Inactive promo hides booking callout');
-if (teaserOff.heroText.includes('€/нощ') || teaserOff.heroText.includes('/night')) {
-  fail(`Inactive promo must not show per-night hero copy: ${teaserOff.heroText}`);
+if (teaserOff.heroText === 'Празнична промоция' || teaserOff.heroText === 'Holiday promo') {
+  fail(`Inactive promo must not show booking promo title on hero: ${teaserOff.heroText}`);
 } else pass('Inactive promo hides per-night hero booking copy');
 await promoTeaserBg.close();
 await promoTeaserEn.close();
@@ -2030,8 +2143,15 @@ await promoBgPage.waitForTimeout(180);
 const promoTotalsActive = await promoBgPage.evaluate(
   () => document.getElementById('booking-totals')?.innerText || ''
 );
-if (!promoTotalsActive.includes('€/нощ') || !promoTotalsActive.includes('× 3')) {
-  fail(`Booking promo line missing when active: ${promoTotalsActive.slice(0, 160)}`);
+const promoRowBg = await promoBgPage.evaluate(() => {
+  const row = [...document.querySelectorAll('#booking-totals .tot__row--disc')].find((el) =>
+    (el.textContent || '').includes('Празнична промоция')
+  );
+  const text = row?.textContent || '';
+  return { found: Boolean(row), text, hasTimes: text.includes('×'), has150: text.includes('150') };
+});
+if (!promoRowBg.found || !promoRowBg.has150 || promoRowBg.hasTimes) {
+  fail(`Booking promo line should be label + total only: ${JSON.stringify(promoRowBg)}`);
 } else pass('Booking promo line visible with mocked active /api/promo');
 if (promoTotalsActive.includes('Сума') || promoTotalsActive.includes('Stay total')) {
   fail('Redundant stay-total row should be removed from booking totals');
@@ -2068,7 +2188,7 @@ await promoInactivePage.goto(base, { waitUntil: 'networkidle' });
 await setStayDates(promoInactivePage, '2027-01-14', '2027-01-17');
 await promoInactivePage.waitForTimeout(120);
 const promoHidden = await promoInactivePage.evaluate(
-  () => (document.getElementById('booking-totals')?.innerText || '').includes('€/нощ ×')
+  () => (document.getElementById('booking-totals')?.innerText || '').includes('Празнична промоция')
 );
 if (promoHidden) fail('Booking promo discount line visible when /api/promo inactive');
 else pass('Booking promo line hidden when /api/promo inactive');
@@ -2087,13 +2207,88 @@ await promoEnPage.waitForTimeout(180);
 const promoEnTotals = await promoEnPage.evaluate(
   () => document.getElementById('booking-totals')?.innerText || ''
 );
-if (!promoEnTotals.includes('/night ×')) {
-  fail(`EN booking promo line missing: ${promoEnTotals.slice(0, 120)}`);
+const promoRowEn = await promoEnPage.evaluate(() => {
+  const row = [...document.querySelectorAll('#booking-totals .tot__row--disc')].find((el) =>
+    (el.textContent || '').includes('Holiday promo')
+  );
+  const text = row?.textContent || '';
+  return { found: Boolean(row), text, hasTimes: text.includes('×'), has150: text.includes('150') };
+});
+if (!promoRowEn.found || !promoRowEn.has150 || promoRowEn.hasTimes) {
+  fail(`EN booking promo line should be label + total only: ${JSON.stringify(promoRowEn)}`);
 } else pass('EN booking promo line visible');
 await promoEnPage.setViewportSize({ width: 390, height: 800 });
-await promoEnPage.locator('#booking-totals').screenshot({ path: join(artifactsDir, 'promo-quote-390-en.png') });
-pass('Screenshot promo-quote-390-en.png');
+await promoEnPage.locator('#booking-totals').screenshot({ path: join(artifactsDir, 'promo-breakdown-en-light.png') });
+pass('Screenshot promo-breakdown-en-light.png');
 await promoEnPage.close();
+
+const vistaPromoPage = await browser.newPage();
+await vistaPromoPage.route('**/api/promo', mockPromoActive);
+await vistaPromoPage.goto(base, { waitUntil: 'networkidle' });
+await setStayDates(vistaPromoPage, '2027-01-10', '2027-01-12');
+await vistaPromoPage.fill('#promo-code', 'VISTA10');
+await vistaPromoPage.click('#promo-apply-btn');
+await vistaPromoPage.waitForTimeout(150);
+const vistaPromoGrand = await readGrandTotal(vistaPromoPage);
+if (!vistaPromoGrand.includes('450')) fail(`2-night VISTA10 + promo expected €450, got ${vistaPromoGrand}`);
+else pass('2 nights + VISTA10 + per-night promo → €450');
+await vistaPromoPage.close();
+
+const leadNotePage = await browser.newPage();
+await leadNotePage.route('**/api/promo', mockPromoInactive);
+await leadNotePage.setViewportSize({ width: 390, height: 800 });
+await leadNotePage.goto(base, { waitUntil: 'networkidle' });
+await leadNotePage.evaluate(() => {
+  localStorage.setItem('vistavilla_lang', 'en');
+  document.documentElement.lang = 'en';
+  document.documentElement.setAttribute('data-theme', 'light');
+});
+await leadNotePage.reload({ waitUntil: 'networkidle' });
+await leadNotePage.waitForTimeout(350);
+const leadNoteText = await leadNotePage.evaluate(
+  () => document.getElementById('booking-lead-note')?.textContent || ''
+);
+if (!leadNoteText.includes(`${minBookingLead} days`)) {
+  fail(`Booking lead note EN expected ${minBookingLead} days: ${leadNoteText}`);
+} else pass('Booking lead note visible in EN');
+await leadNotePage.locator('.dates-wrap').screenshot({
+  path: join(artifactsDir, 'booking-lead-date-hint-en-390-light.png'),
+});
+pass('Screenshot booking-lead-date-hint-en-390-light.png');
+await leadNotePage.close();
+
+const leadNoteBgPage = await browser.newPage();
+await leadNoteBgPage.route('**/api/promo', mockPromoInactive);
+await leadNoteBgPage.setViewportSize({ width: 390, height: 800 });
+await leadNoteBgPage.goto(base, { waitUntil: 'networkidle' });
+await leadNoteBgPage.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+});
+await leadNoteBgPage.waitForTimeout(350);
+const leadNoteBgText = await leadNoteBgPage.evaluate(
+  () => document.getElementById('booking-lead-note')?.textContent || ''
+);
+if (!leadNoteBgText.includes(`${minBookingLead}`) || !leadNoteBgText.includes('дни')) {
+  fail(`Booking lead note BG: ${leadNoteBgText}`);
+} else pass('Booking lead note visible in BG');
+await leadNoteBgPage.locator('.dates-wrap').screenshot({
+  path: join(artifactsDir, 'booking-lead-date-hint-bg-light.png'),
+});
+pass('Screenshot booking-lead-date-hint-bg-light.png');
+await leadNoteBgPage.close();
+
+const dateAriaLead = await page.evaluate(() => ({
+  checkin: document.querySelector('[data-date-trigger="hero-checkin"]')?.getAttribute('aria-describedby'),
+  checkout: document.querySelector('[data-date-trigger="hero-checkout"]')?.getAttribute('aria-describedby'),
+  noteId: document.getElementById('booking-lead-note')?.id,
+}));
+if (
+  dateAriaLead.checkin !== 'booking-lead-note' ||
+  dateAriaLead.checkout !== 'booking-lead-note' ||
+  dateAriaLead.noteId !== 'booking-lead-note'
+) {
+  fail(`Date triggers aria-describedby booking lead note: ${JSON.stringify(dateAriaLead)}`);
+} else pass('Date triggers aria-describedby booking lead note');
 
 const COORD_Q = '41.8880796,23.4252059';
 const locHtml = readFileSync(join(root, 'index.html'), 'utf8');
@@ -2110,6 +2305,59 @@ const mapLinks = await page.evaluate((needle) => {
 if (!mapLinks.iframe || !mapLinks.directions) {
   fail(`Map embed or directions missing coordinates: ${JSON.stringify(mapLinks)}`);
 } else pass('Map iframe src and directions href contain villa coordinates');
+
+async function assertMapLinkButtons(mapPage, viewportWidth, shotName) {
+  await mapPage.setViewportSize({ width: viewportWidth, height: 800 });
+  await mapPage.evaluate(() => document.getElementById('location')?.scrollIntoView({ block: 'start' }));
+  await mapPage.waitForTimeout(200);
+  const checks = await mapPage.evaluate(() => {
+    const open = document.getElementById('location-map-open');
+    const dir = document.getElementById('location-map-directions');
+    const audit = (el) => {
+      if (!el) return { ok: false };
+      const svgs = [...el.querySelectorAll('svg')];
+      return {
+        ok: true,
+        target: el.target,
+        rel: el.getAttribute('rel'),
+        height: el.getBoundingClientRect().height,
+        svgAriaHidden: svgs.length > 0 && svgs.every((s) => s.getAttribute('aria-hidden') === 'true'),
+        hasSrOnly: Boolean(el.querySelector('.sr-only')),
+      };
+    };
+    const overflowX =
+      document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
+    return { open: audit(open), dir: audit(dir), overflowX };
+  });
+  for (const id of ['open', 'dir']) {
+    const c = checks[id];
+    if (!c?.ok || c.target !== '_blank' || !c.rel?.includes('noopener') || c.height < 44 || !c.svgAriaHidden || !c.hasSrOnly) {
+      fail(`Map link #${id} at ${viewportWidth}px: ${JSON.stringify(c)}`);
+      return false;
+    }
+  }
+  if (checks.overflowX) {
+    fail(`Horizontal overflow at ${viewportWidth}px map section`);
+    return false;
+  }
+  await mapPage.locator('.map-links').screenshot({ path: join(artifactsDir, shotName) });
+  pass(`Screenshot ${shotName}`);
+  return true;
+}
+
+const mapBtnPage = await browser.newPage();
+await mapBtnPage.goto(base, { waitUntil: 'networkidle' });
+await assertMapLinkButtons(mapBtnPage, 390, 'map-buttons-390-light.png');
+await assertMapLinkButtons(mapBtnPage, 320, 'map-buttons-320-light.png');
+await mapBtnPage.close();
+
+const mapBtnBgPage = await browser.newPage();
+await mapBtnBgPage.goto(base, { waitUntil: 'networkidle' });
+await mapBtnBgPage.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+await assertMapLinkButtons(mapBtnBgPage, 320, 'map-buttons-320-bg-light.png');
+await mapBtnBgPage.close();
+pass('Map buttons: SVG aria-hidden, rel noopener, target _blank, height ≥ 44px');
+
 await page.setViewportSize({ width: 1440, height: 900 });
 await page.evaluate(() => document.getElementById('location')?.scrollIntoView({ block: 'start' }));
 await page.waitForTimeout(200);

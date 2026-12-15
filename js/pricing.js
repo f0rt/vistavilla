@@ -264,18 +264,6 @@ export function reducedSubtotalWithPerNightPromo(checkinIso, checkoutIso, perNig
   return roundMoney(sum);
 }
 
-/** @returns {{ left: string, right: string }} */
-export function bookingPromoLineParts(perNightEur, nights, discountEur, lang = 'bg') {
-  const totalStr = formatEur(discountEur, lang);
-  const right = `−${totalStr}`;
-  if (lang === 'bg') {
-    const perWhole = Number.isInteger(perNightEur) ? String(perNightEur) : String(perNightEur).replace('.', ',');
-    return { left: `−${perWhole} €/нощ × ${nights} =`, right };
-  }
-  const perStr = formatEur(perNightEur, lang);
-  return { left: `−${perStr}/night × ${nights} =`, right };
-}
-
 /**
  * @param {{active?: boolean, amount?: number, until?: string, minNights?: number, minLeadDays?: number}|null} apiPromo
  * @param {string} checkinIso
@@ -286,24 +274,14 @@ export function evaluateBookingPromo(apiPromo, checkinIso, checkoutIso, nights, 
     return empty;
   }
   const minNights = apiPromo.minNights > 0 ? apiPromo.minNights : 2;
-  const minLead = apiPromo.minLeadDays >= 0 ? apiPromo.minLeadDays : 4;
-  const bookingIso = sofiaTodayIso();
-  const lead = promoLeadDays(bookingIso, checkinIso);
   const nightsFail = nights < minNights;
-  const leadFail = lead === null || lead < minLead;
   const vistaActive = vistaEntered && nights < 7;
   if (vistaActive && apiPromo.stacksWithCode === false) {
     return empty;
   }
 
-  if (nightsFail || leadFail) {
-    const notes = [];
-    if (leadFail && !nightsFail) notes.push('leadTime');
-    else if (nightsFail && !leadFail) notes.push('minNights');
-    else {
-      notes.push('leadTime', 'minNights');
-    }
-    return { ...empty, bookingPromoIneligibleNotes: notes };
+  if (nightsFail) {
+    return { ...empty, bookingPromoIneligibleNotes: ['minNights'] };
   }
 
   const reduced = reducedSubtotalWithPerNightPromo(checkinIso, checkoutIso, apiPromo.perNight);

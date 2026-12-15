@@ -57,6 +57,7 @@ type serverConfig struct {
 	StaticDir      string
 	EnquiryLogPath string
 	BookingPromo   bookingPromoConfig
+	BookingRules   bookingRulesConfig
 	SMTPHost       string
 	SMTPPort       string
 	SMTPUser       string
@@ -76,6 +77,7 @@ func loadConfig() serverConfig {
 		StaticDir:      envOr("STATIC_DIR", "."),
 		EnquiryLogPath: envOr("ENQUIRY_LOG_PATH", "/data/enquiries.jsonl"),
 		BookingPromo:   loadBookingPromoConfig(),
+		BookingRules:   loadBookingRulesConfig(),
 		SMTPHost:       envOr("SMTP_HOST", "smtp-relay.brevo.com"),
 		SMTPPort:       envOr("SMTP_PORT", "2525"),
 		SMTPUser:       os.Getenv("SMTP_USER"),
@@ -164,7 +166,7 @@ func handleEnquiry(cfg serverConfig) echo.HandlerFunc {
 			}
 		}
 
-		errs, pricing, validated := validateEnquiry(in, lang, cfg.BookingPromo, time.Now())
+		errs, pricing, validated := validateEnquiry(in, lang, cfg, time.Now())
 		if !validated {
 			return c.JSON(http.StatusOK, map[string]bool{"ok": true})
 		}

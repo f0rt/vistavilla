@@ -1,4 +1,4 @@
-import { addDaysIso, getTodayIso, parseIsoDate } from './pricing.js';
+import { addDaysIso, parseIsoDate, promoLeadDays, sofiaTodayIso } from './pricing.js';
 import { formatStayNightsLabel, TRANSLATIONS } from './i18n.js';
 
 const WEEKDAYS_BG = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
@@ -12,6 +12,7 @@ const WEEKDAYS_EN = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
  *   onCommit: (checkin: string, checkout: string) => void,
  *   onCheckinOnly: (checkin: string) => void,
  *   onClose: () => void,
+ *   getMinBookingLeadDays: () => number,
  * }} hooks
  */
 export function createDateRangePicker(hooks) {
@@ -44,7 +45,19 @@ export function createDateRangePicker(hooks) {
   }
 
   function todayIso() {
-    return getTodayIso();
+    return sofiaTodayIso();
+  }
+
+  function minBookingLeadDays() {
+    const n = hooks.getMinBookingLeadDays?.();
+    return typeof n === 'number' && n >= 0 ? n : 0;
+  }
+
+  function checkinTooSoon(iso) {
+    const minLead = minBookingLeadDays();
+    if (minLead <= 0) return false;
+    const lead = promoLeadDays(todayIso(), iso);
+    return lead === null || lead < minLead;
   }
 
   function isoFromParts(y, m, d) {
@@ -66,6 +79,7 @@ export function createDateRangePicker(hooks) {
   function isDisabled(iso) {
     if (!iso || !parseIsoDate(iso)) return true;
     if (iso < todayIso()) return true;
+    if (phase === 'checkin' && checkinTooSoon(iso)) return true;
     const ci = checkoutMinIso();
     if (phase === 'checkout' && ci && iso < ci) return true;
     return false;
