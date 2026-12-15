@@ -22,7 +22,8 @@ export function buildVerifyReservationsSeed() {
       { id: 'enq_a100000000000013', version: 1, received_at: t('2026-12-10T10:00:00Z'), status: 'approved', name: 'Test Guest Yankee', contact: 'yankee.fake@example.test', contact_kind: 'email', checkin: '2026-12-17', checkout: '2026-12-19', adults: 2, children: 0, nights: 2, total_eur_text: '500', lang: 'en', deposit_paid: true, deposit_paid_at: t('2026-12-10T11:00:00Z'), history: h([{ at: t('2026-12-10T10:00:00Z'), action: 'received' }, { at: t('2026-12-10T10:30:00Z'), action: 'api_state_set', actor: 'api', detail: 'received → approved' }, { at: t('2026-12-10T11:00:00Z'), action: 'deposit_paid', actor: 'api' }]) },
       { id: 'enq_a100000000000014', version: 1, received_at: t('2026-12-12T08:00:00Z'), status: 'approved', name: 'Test Guest Whisky', contact: 'whisky.fake@example.test', contact_kind: 'email', checkin: '2026-12-20', checkout: '2026-12-22', adults: 2, children: 0, nights: 2, total_eur_text: '500', lang: 'en', deposit_paid: true, cleaning_booked_at: t('2026-12-14T09:00:00Z'), history: h([{ at: t('2026-12-12T08:00:00Z'), action: 'received' }, { at: t('2026-12-12T09:00:00Z'), action: 'api_state_set', actor: 'api', detail: 'received → approved' }, { at: t('2026-12-12T10:00:00Z'), action: 'deposit_paid', actor: 'api' }, { at: t('2026-12-14T09:00:00Z'), action: 'cleaning_booked', actor: 'api' }]) },
       { id: 'enq_a100000000000015', version: 1, received_at: t('2026-12-14T18:40:00Z'), status: 'received', name: 'Test Guest Charlie', contact: 'charlie.fake@example.test', contact_kind: 'email', checkin: '2027-02-20', checkout: '2027-02-27', adults: 2, children: 0, nights: 7, total_eur_text: '1487.50', client_total_mismatch: true, client_total_eur_text: '1400', lang: 'en', history: h([{ at: t('2026-12-14T18:40:00Z'), action: 'received' }]) },
-      { id: 'enq_a100000000000020', version: 1, received_at: t('2026-12-15T10:00:00Z'), status: 'approved', name: 'Test Guest Sierra', contact: 'sierra.fake@example.test', contact_kind: 'email', checkin: '2026-12-18', checkout: '2026-12-20', adults: 2, children: 0, nights: 2, total_eur_text: '500', lang: 'en', deposit_paid: true, deposit_paid_at: t('2026-12-15T11:00:00Z'), decision: { action: 'approve', actor_email: 'admin@example.com', at: t('2026-12-15T12:00:00Z'), reply_channel: 'email', delivery: 'not_sent', delivery_detail: 'SMTP unavailable in verify.' }, history: h([{ at: t('2026-12-15T10:00:00Z'), action: 'received' }, { at: t('2026-12-15T10:30:00Z'), action: 'api_state_set', actor: 'api', detail: 'received → approved' }, { at: t('2026-12-15T11:00:00Z'), action: 'deposit_paid', actor: 'api' }]) },
+      { id: 'enq_a100000000000020', version: 1, received_at: t('2026-12-15T10:00:00Z'), status: 'approved', name: 'Test Guest Sierra', contact: 'sierra.fake@example.test', contact_kind: 'email', checkin: '2026-12-18', checkout: '2026-12-20', adults: 2, children: 0, nights: 2, total_eur_text: '500', lang: 'en', deposit_paid: true, deposit_paid_at: t('2026-12-15T11:00:00Z'), decision: { action: 'approve', actor_email: 'admin@example.com', at: t('2026-12-15T12:01:00Z'), reply_channel: 'email', delivery: 'not_sent', delivery_detail: 'SMTP unavailable in verify.' }, history: h([{ at: t('2026-12-15T10:00:00Z'), action: 'received' }, { at: t('2026-12-15T10:30:00Z'), action: 'api_state_set', actor: 'api', detail: 'received → approved' }, { at: t('2026-12-15T11:00:00Z'), action: 'deposit_paid', actor: 'api' }]) },
+      { id: 'enq_a100000000000023', version: 1, received_at: t('2026-12-13T09:45:00Z'), status: 'approved', name: 'Test Guest Echo', contact: 'echo.fake@example.test', contact_kind: 'email', checkin: '2027-03-26', checkout: '2027-03-28', adults: 2, children: 0, nights: 2, total_eur_text: '500', lang: 'en', decision: { action: 'approve', actor_email: 'admin@example.com', at: t('2026-12-13T10:00:00Z'), reply_channel: 'email', delivery: 'not_sent', delivery_detail: 'SMTP unavailable in verify.' }, history: h([{ at: t('2026-12-13T09:45:00Z'), action: 'received' }, { at: t('2026-12-13T10:00:00Z'), action: 'api_state_set', actor: 'api', detail: 'received → approved' }]) },
       { id: 'enq_a100000000000016', version: 1, received_at: t('2026-12-15T13:00:00Z'), status: 'received', name: 'Test Guest Tango', contact: 'tango.fake@example.test', contact_kind: 'email', checkin: '2027-02-10', checkout: '2027-02-12', adults: 2, children: 0, nights: 2, total_eur_text: '500', lang: 'en', history: h([{ at: t('2026-12-15T13:00:00Z'), action: 'received' }]) },
       { id: 'enq_a100000000000021', version: 1, received_at: t('2026-10-01T10:00:00Z'), status: 'received', name: 'Pager Guest One', contact: 'pager1.fake@example.test', contact_kind: 'email', checkin: '2027-04-01', checkout: '2027-04-03', adults: 2, children: 0, nights: 2, total_eur_text: '400', lang: 'en', history: h([{ at: t('2026-10-01T10:00:00Z'), action: 'received' }]) },
       { id: 'enq_a100000000000022', version: 1, received_at: t('2026-10-02T10:00:00Z'), status: 'received', name: 'Pager Guest Two', contact: 'pager2.fake@example.test', contact_kind: 'email', checkin: '2027-04-04', checkout: '2027-04-06', adults: 2, children: 0, nights: 2, total_eur_text: '400', lang: 'en', history: h([{ at: t('2026-10-02T10:00:00Z'), action: 'received' }]) },
@@ -73,9 +74,13 @@ export async function runAdminV3Verify(ctx) {
   const overdueHtml = await assertAdminHtmlPage({
     adminFetch, sessionCookie, path: '/admin?stage=overdue', fail, pass, label: 'Overdue list',
   });
-  if (!overdueHtml.includes('Test Guest Sierra') || !overdueHtml.includes('Reply not sent')) {
-    fail('Overdue list missing Sierra reply-not-sent');
-  } else pass('Overdue filter Sierra');
+  const sierraChunk = listHtml.split('Test Guest Sierra')[1]?.split('</tr>')[0] || '';
+  if (!listHtml.includes('Test Guest Sierra') || sierraChunk.includes('Reply not sent ·') || sierraChunk.includes('od-pill--item')) {
+    fail('Sierra on To do should have quiet reply waiting for (no red pill / lateness)');
+  } else pass('Sierra quiet reply on To do');
+  if (!overdueHtml.includes('Test Guest Echo') || !overdueHtml.includes('Reply not sent ·')) {
+    fail('Overdue list missing Echo reply-not-sent overdue');
+  } else pass('Overdue filter reply overdue');
 
   const allHtml = await assertAdminHtmlPage({
     adminFetch, sessionCookie, path: '/admin?stage=all', fail, pass, label: 'All list',
@@ -113,37 +118,77 @@ export async function runAdminV3Verify(ctx) {
   if (apiNo.status() !== 200) fail(`State API on Tango expected 200, got ${apiNo.status()}`);
   else pass('State API still works on fresh seed row');
 
-  const desk = await browser.newContext({ viewport: { width: 1400, height: 900 }, colorScheme: 'light' });
-  const page = await desk.newPage();
-  await page.goto(`${adminOrigin}/auth/login`, { waitUntil: 'networkidle' });
-  await page.fill('input[name="email"]', 'admin@example.com');
-  await page.locator('form[action="/auth/test-login"] button[type="submit"]').click();
-  await page.waitForURL('**/admin**');
+  const viewport1280 = { width: 1280, height: 900 };
+  const themeKey = 'vistavilla_admin_theme';
 
-  const saveShot = async (name, fullPage = true) => {
-    const p = join(artifactsDir, name);
-    await page.screenshot({ path: p, fullPage });
-    if (statSync(p).size < 5000) fail(`${name} too small`);
-    else pass(`Screenshot ${name}`);
-    return p;
+  const setLightTheme = async (p) => {
+    await p.evaluate((key) => {
+      localStorage.setItem(key, 'light');
+      document.documentElement.setAttribute('data-theme', 'light');
+    }, themeKey);
   };
 
+  const assertLightBody = async (p, label) => {
+    const ok = await p.evaluate(() => {
+      const theme = document.documentElement.getAttribute('data-theme');
+      const bg = getComputedStyle(document.body).backgroundColor;
+      return theme === 'light' && bg === 'rgb(245, 246, 248)';
+    });
+    if (!ok) {
+      const snap = await p.evaluate(() => ({
+        theme: document.documentElement.getAttribute('data-theme'),
+        bg: getComputedStyle(document.body).backgroundColor,
+      }));
+      fail(`${label} expected light theme body, got ${JSON.stringify(snap)}`);
+    } else pass(`${label} light theme body`);
+  };
+
+  const loginDesk = async () => {
+    const ctx = await browser.newContext({ viewport: viewport1280, colorScheme: 'light', deviceScaleFactor: 2 });
+    const p = await ctx.newPage();
+    await p.goto(`${adminOrigin}/auth/login`, { waitUntil: 'networkidle' });
+    await setLightTheme(p);
+    await p.fill('input[name="email"]', 'admin@example.com');
+    await p.locator('form[action="/auth/test-login"] button[type="submit"]').click();
+    await p.waitForURL('**/admin**');
+    await setLightTheme(p);
+    return { ctx, page: p };
+  };
+
+  const saveShot = async (p, name, fullPage = true) => {
+    const path = join(artifactsDir, name);
+    await p.screenshot({ path, fullPage });
+    if (statSync(path).size < 5000) fail(`${name} too small`);
+    else pass(`Screenshot ${name}`);
+    return path;
+  };
+
+  let { ctx: desk, page } = await loginDesk();
   await page.goto(`${adminOrigin}/admin`, { waitUntil: 'networkidle' });
-  const todoLight = await saveShot('todo-1280-light.png');
+  await setLightTheme(page);
+  await assertLightBody(page, 'todo-1280-light');
+  const todoLight = await saveShot(page, 'todo-1280-light.png');
   await page.locator('.topbar .top-actions .themebtn').click();
   await page.waitForTimeout(200);
-  const todoDark = await saveShot('todo-1280-dark.png');
+  const todoDark = await saveShot(page, 'todo-1280-dark.png');
   if (readFileSync(todoLight).equals(readFileSync(todoDark))) fail('todo light/dark screenshots must differ');
   else pass('todo light vs dark differ');
+  await desk.close();
 
+  ({ ctx: desk, page } = await loginDesk());
   await page.goto(`${adminOrigin}/admin?stage=overdue`, { waitUntil: 'networkidle' });
-  await saveShot('overdue-1280-light.png');
+  await setLightTheme(page);
+  await assertLightBody(page, 'overdue-1280-light');
+  await saveShot(page, 'overdue-1280-light.png');
+  await desk.close();
 
+  ({ ctx: desk, page } = await loginDesk());
   await page.goto(`${adminOrigin}/admin/reservations/enq_a100000000000004`, { waitUntil: 'networkidle' });
-  await saveShot('reservation-1280-light.png');
+  await setLightTheme(page);
+  await assertLightBody(page, 'reservation-1280-light');
+  await saveShot(page, 'reservation-1280-light.png');
 
   await page.goto(`${adminOrigin}/admin`, { waitUntil: 'networkidle' });
-  await page.setViewportSize({ width: 1280, height: 900 });
   const todoTableBox = await page.locator('table.todo-view').boundingBox();
   if (!todoTableBox || todoTableBox.width < 200) fail('todo table not visible at 1280');
   else {

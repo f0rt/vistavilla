@@ -97,3 +97,50 @@ func TestLatenessSamples(t *testing.T) {
 	require.Equal(t, "2d", formatLateness(48*time.Hour))
 	require.Equal(t, "5d", formatLateness(5*24*time.Hour))
 }
+
+func TestReplyNotSentOverdueBoundary(t *testing.T) {
+	decisionAt := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	r := reservation{
+		Status: "approved", DepositPaid: true,
+		Checkin: "2027-02-01", Checkout: "2027-02-04",
+		Decision: &decisionRecord{At: decisionAt, Delivery: "not_sent"},
+	}
+	at159 := decisionAt.Add(2*time.Hour - time.Nanosecond)
+	sv := deriveStay(r, at159)
+	require.False(t, sv.InOverdue, "1h59m before reply deadline not overdue")
+	require.True(t, sv.InTodo)
+	var reply waitView
+	for _, w := range sv.Waiting {
+		if w.Key == "reply" {
+			reply = w
+		}
+	}
+	require.False(t, reply.ShowAsPill)
+	require.Equal(t, "Reply not sent", reply.Label)
+
+	at2h := decisionAt.Add(2 * time.Hour)
+	sv2 := deriveStay(r, at2h)
+	require.True(t, sv2.InOverdue)
+	for _, w := range sv2.Waiting {
+		if w.Key == "reply" {
+			require.True(t, w.ShowAsPill)
+			require.Contains(t, w.Label, "Reply not sent · 1h")
+		}
+	}
+}
+
+func TestTodoVsAllReplyPillPlacement(t *testing.T) {
+	now := time.Date(2026, 12, 15, 14, 0, 0, 0, time.UTC)
+	r := reservation{
+		Status: "approved", DepositPaid: true,
+		Checkin: "2027-02-01", Checkout: "2027-02-04",
+		Decision: &decisionRecord{
+			At: time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC), Delivery: "not_sent",
+		},
+	}
+	sv := deriveStay(r, now)
+	pills := buildExtraPills(sv.Waiting)
+	require.Len(t, pills, 1)
+	quiet := buildWaitRows(sv.Waiting)
+	require.Empty(t, quiet)
+}

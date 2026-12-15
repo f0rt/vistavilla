@@ -39,6 +39,32 @@ func TestAdminV7PanelChrome(t *testing.T) {
 	require.NotContains(t, body, "€750.00")
 }
 
+func TestReplyPillTodoVsAllLayout(t *testing.T) {
+	e, art, _, store := newAdminTestEcho(t)
+	decAt := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)
+	now := time.Date(2026, 12, 15, 14, 0, 0, 0, time.UTC)
+	art.setNow(now)
+	seedRes(t, store, reservation{
+		ID: "enq_replylayout0001", Version: 1, ReceivedAt: now, Status: "approved", DepositPaid: true,
+		Checkin: "2027-04-01", Checkout: "2027-04-04", Name: "Reply Layout Guest", Contact: "rl.fake@example.test", ContactKind: "email",
+		TotalEurText: "500", Nights: 2,
+		Decision:  &decisionRecord{At: decAt, Delivery: "not_sent"},
+		History:   []historyEntry{{At: now, Action: "received"}, {At: now, Action: "api_state_set", Actor: "api", Detail: "received → approved"}},
+	})
+	cookie := loginAdmin(t, e)
+	todoBody := getAdminHTML(t, e, cookie, "/admin?q=Reply+Layout")
+	require.Contains(t, todoBody, "od-pill")
+	chunk := todoBody[strings.Index(todoBody, "Reply Layout Guest"):]
+	st := strings.Index(chunk, `<td><span class="stcell">`)
+	end := strings.Index(chunk[st:], "</td>")
+	require.NotContains(t, chunk[st:st+end], "od-pill")
+	allBody := getAdminHTML(t, e, cookie, "/admin?stage=all&q=Reply+Layout")
+	chunkAll := allBody[strings.Index(allBody, "Reply Layout Guest"):]
+	stAll := strings.Index(chunkAll, `<td><span class="stcell">`)
+	endAll := strings.Index(chunkAll[stAll:], "</td>")
+	require.Contains(t, chunkAll[stAll:stAll+endAll], "od-pill")
+}
+
 func TestAdminPanelPaginationEndsHTML(t *testing.T) {
 	e, _, _, store := newAdminTestEcho(t)
 	now := time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC)

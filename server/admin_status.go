@@ -31,7 +31,6 @@ type stayView struct {
 	InTodo          bool
 	InOverdue       bool
 	Waiting         []waitView
-	StCellPills     []waitView
 }
 
 func deriveStay(r reservation, now time.Time) stayView {
@@ -199,12 +198,6 @@ func (sv *stayView) fillTodoOverdue(r reservation, now time.Time, eff string) {
 	for _, w := range sv.Waiting {
 		if w.ShowAsPill && w.Overdue {
 			sv.InOverdue = true
-		}
-	}
-	// Non-todo stages: reply pill beside status
-	for _, w := range sv.Waiting {
-		if w.ShowAsPill {
-			sv.StCellPills = append(sv.StCellPills, w)
 		}
 	}
 }
