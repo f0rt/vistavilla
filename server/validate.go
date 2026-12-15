@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"net/mail"
 	"regexp"
 	"strings"
@@ -25,7 +26,13 @@ func msg(lang, bg, en string) string {
 	return bg
 }
 
-func validateEnquiry(in enquiryInput, lang string, promoCfg bookingPromoConfig, bookingTime time.Time) (fieldErrors, *pricingResult, bool) {
+func bookingLeadCheckinError(lang string, days int) string {
+	return msg(lang,
+		fmt.Sprintf("Резервации поне %d дни преди пристигане.", days),
+		fmt.Sprintf("Bookings at least %d days before arrival.", days))
+}
+
+func validateEnquiry(in enquiryInput, lang string, cfg serverConfig, bookingTime time.Time) (fieldErrors, *pricingResult, bool) {
 	errs := fieldErrors{}
 
 	name := strings.TrimSpace(in.Name)
@@ -77,6 +84,15 @@ func validateEnquiry(in enquiryInput, lang string, promoCfg bookingPromoConfig, 
 					"Check-out must be after check-in")
 			}
 		}
+		if in.Checkin != "" && errs["checkin"] == "" {
+			minLead := cfg.BookingRules.MinLeadDays
+			if minLead > 0 {
+				lead, ok := cfg.BookingRules.leadDaysSofia(bookingTime, in.Checkin)
+				if !ok || lead < minLead {
+					errs["checkin"] = bookingLeadCheckinError(lang, minLead)
+				}
+			}
+		}
 	}
 
 	if in.Adults < 1 || in.Adults > 8 {
@@ -97,7 +113,7 @@ func validateEnquiry(in enquiryInput, lang string, promoCfg bookingPromoConfig, 
 			clientTotal = &in.Total
 		}
 		var ok bool
-		pricing, ok = quoteStayPricing(in.Checkin, in.Checkout, in.Promo, promoCfg, bookingTime, clientTotal)
+		pricing, ok = quoteStayPricing(in.Checkin, in.Checkout, in.Promo, cfg.BookingPromo, bookingTime, clientTotal)
 		if !ok {
 			errs["nights"] = msg(lang,
 				"Невалиден брой нощувки (1–365).",

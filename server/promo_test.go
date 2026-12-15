@@ -83,8 +83,8 @@ func TestBookingPromoLeadDays(t *testing.T) {
 
 	p, ok = quoteStayPricing("2027-01-13", "2027-01-16", "", cfg, when, nil)
 	require.True(t, ok)
-	require.False(t, p.BookingPromoApplied)
-	require.InDelta(t, 900, p.GrandTotalEur, 0.01)
+	require.True(t, p.BookingPromoApplied)
+	require.InDelta(t, 750, p.GrandTotalEur, 0.01)
 }
 
 func TestBookingPromoMinTwoNights(t *testing.T) {

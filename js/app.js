@@ -1,7 +1,6 @@
 import { SITE_CONFIG } from './config.js';
 import {
   addDaysIso,
-  bookingPromoLineParts,
   calculateStayPrice,
   computeStayPricing,
   formatBgnFromEur,
@@ -10,6 +9,7 @@ import {
   getStartingNightlyRate,
   getTodayIso,
   parseIsoDate,
+  sofiaTodayIso,
   showsSeasonalPromoBadge,
   RATE_CARD_MONTHLY_JAN_EUR,
   RATE_CARD_WEEKLY_JAN_EUR,
@@ -23,8 +23,10 @@ import {
 import { initPhoneCTAs } from './phone.js';
 import { createDateRangePicker } from './date-picker.js';
 import {
-  formatBookingPromoConditions,
-  formatBookingPromoHeroLine,
+  formatBookingLeadNote,
+  formatBookingPromoDescription,
+  formatBookingPromoLineParts,
+  formatBookingPromoTitle,
   formatStayNightsLabel,
 } from './i18n.js';
 
@@ -58,6 +60,9 @@ let apiPromo = {
   minLeadDays: 4,
   stacksWithCode: true,
 };
+
+/** Minimum calendar days before arrival (from /api/config). */
+let bookingLeadDays = 4;
 
 const SVG_CHECK = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>`;
 const SVG_INFO = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>`;
@@ -177,6 +182,7 @@ function applyLanguage(lang) {
   renderGuestsUI();
   updateDateDisplays();
   renderPricingUI();
+  renderBookingLeadNote();
   dateRangePicker?.refreshA11y?.();
   initPhoneCTAs();
 
@@ -377,18 +383,32 @@ function buildDiscountRow(label, amountEur) {
 function buildBookingPromoIneligibleHtml(notes) {
   if (!notes?.length) return '';
   const dict = t();
-  const minLead = apiPromo.minLeadDays >= 0 ? apiPromo.minLeadDays : 4;
   const minNights = apiPromo.minNights > 0 ? apiPromo.minNights : 2;
   const parts = [];
-  if (notes.includes('leadTime')) {
-    parts.push(dict.bookingPromoNeedLeadDays.replace('{days}', String(minLead)));
-  }
   if (notes.includes('minNights')) {
     parts.push(dict.bookingPromoNeedMinNights.replace('{nights}', String(minNights)));
   }
   return parts
     .map((text) => `<div class="tot__note tot__note--promo-hint">${escapeHtml(text)}</div>`)
     .join('');
+}
+
+function earliestCheckinIso() {
+  const today = sofiaTodayIso();
+  if (bookingLeadDays <= 0) return today;
+  return addDaysIso(today, bookingLeadDays);
+}
+
+function renderBookingLeadNote() {
+  const el = document.getElementById('booking-lead-note');
+  if (!el) return;
+  if (bookingLeadDays <= 0) {
+    el.hidden = true;
+    el.textContent = '';
+    return;
+  }
+  el.hidden = false;
+  el.textContent = formatBookingLeadNote(bookingLeadDays, state.lang);
 }
 
 function buildBookingTotalsHtml(calc) {
@@ -428,12 +448,7 @@ function buildBookingTotalsHtml(calc) {
 
   let bookingPromoRow = '';
   if (pricing.bookingPromoApplied && pricing.bookingPromoDiscountEur > 0) {
-    const promoParts = bookingPromoLineParts(
-      pricing.bookingPromoPerNightEur,
-      pricing.nights,
-      pricing.bookingPromoDiscountEur,
-      state.lang
-    );
+    const promoParts = formatBookingPromoLineParts(pricing.bookingPromoDiscountEur, state.lang);
     bookingPromoRow = `<div class="tot__row tot__row--disc"><span>${escapeHtml(promoParts.left)}</span><span class="num">${escapeHtml(promoParts.right)}</span></div>`;
   }
 
@@ -457,17 +472,23 @@ function renderBookingPromoTeaser(pricing) {
   const apiActive = Boolean(apiPromo?.active && apiPromo.perNight > 0 && apiPromo.until);
 
   if (apiActive) {
-    const head = formatBookingPromoHeroLine(apiPromo.perNight, apiPromo.until, state.lang);
-    const cond = formatBookingPromoConditions(apiPromo.minNights, apiPromo.minLeadDays, state.lang);
+    const title = formatBookingPromoTitle(state.lang);
+    const desc = formatBookingPromoDescription(
+      apiPromo.perNight,
+      apiPromo.until,
+      apiPromo.minNights,
+      apiPromo.stacksWithCode,
+      state.lang
+    );
     if (callout && headEl && condEl) {
       callout.hidden = false;
-      headEl.textContent = head;
-      condEl.textContent = cond;
+      headEl.textContent = title;
+      condEl.textContent = desc;
     }
     if (heroBadge) {
       heroBadge.hidden = false;
-      heroBadge.textContent = head;
-      heroBadge.title = cond;
+      heroBadge.textContent = title;
+      heroBadge.title = desc;
     }
     return;
   }
@@ -567,6 +588,7 @@ function updateDateDisplays() {
 function initDateCellTriggers() {
   dateRangePicker = createDateRangePicker({
     getLang: () => state.lang,
+    getMinBookingLeadDays: () => bookingLeadDays,
     getCheckin: () => state.checkin,
     getCheckout: () => state.checkout,
     onCheckinOnly: (iso) => {
@@ -589,12 +611,12 @@ function initDateCellTriggers() {
 }
 
 function initDateConstraints() {
-  const today = getTodayIso();
+  const earliest = earliestCheckinIso();
   document.querySelectorAll('[data-sync-date="checkin"]').forEach((input) => {
-    input.min = today;
+    input.min = earliest;
   });
   document.querySelectorAll('[data-sync-date="checkout"]').forEach((input) => {
-    input.min = addDaysIso(today, 1);
+    input.min = addDaysIso(earliest, 1);
   });
 }
 
@@ -843,12 +865,7 @@ function buildSummaryBoxHtml(calc) {
 
   let bookingPromoRow = '';
   if (pricing.bookingPromoApplied && pricing.bookingPromoDiscountEur > 0) {
-    const promoParts = bookingPromoLineParts(
-      pricing.bookingPromoPerNightEur,
-      pricing.nights,
-      pricing.bookingPromoDiscountEur,
-      state.lang
-    );
+    const promoParts = formatBookingPromoLineParts(pricing.bookingPromoDiscountEur, state.lang);
     bookingPromoRow = `<div class="summary-box__row" style="color:var(--accent-label);"><span>${escapeHtml(promoParts.left)}</span><span class="tabular">${escapeHtml(promoParts.right)}</span></div>`;
   }
   const totalEur = pricing.grandTotalEur;
@@ -1781,23 +1798,41 @@ function initEvents() {
   document.getElementById('newsletter-form')?.addEventListener('submit', handleNewsletterSubmit);
 }
 
-async function loadApiPromo() {
-  try {
-    const res = await fetch('/api/promo');
-    if (res.ok) {
-      const data = await res.json();
-      apiPromo = {
-        active: Boolean(data.active),
-        perNight: Number(data.perNight) || 0,
-        until: typeof data.until === 'string' ? data.until : '',
-        minNights: Number(data.minNights) > 0 ? Number(data.minNights) : 2,
-        minLeadDays: Number(data.minLeadDays) >= 0 ? Number(data.minLeadDays) : 4,
-        stacksWithCode: data.stacksWithCode !== false,
-      };
+async function loadBookingApi() {
+  const loadPromo = (async () => {
+    try {
+      const res = await fetch('/api/promo');
+      if (res.ok) {
+        const data = await res.json();
+        apiPromo = {
+          active: Boolean(data.active),
+          perNight: Number(data.perNight) || 0,
+          until: typeof data.until === 'string' ? data.until : '',
+          minNights: Number(data.minNights) > 0 ? Number(data.minNights) : 2,
+          minLeadDays: Number(data.minLeadDays) >= 0 ? Number(data.minLeadDays) : 4,
+          stacksWithCode: data.stacksWithCode !== false,
+        };
+      }
+    } catch (_) {
+      // keep defaults — server quote is authoritative on submit
     }
-  } catch (_) {
-    // keep defaults — server quote is authoritative on submit
-  }
+  })();
+  const loadConfig = (async () => {
+    try {
+      const res = await fetch('/api/config');
+      if (res.ok) {
+        const data = await res.json();
+        if (Number(data.minBookingLeadDays) >= 0) {
+          bookingLeadDays = Number(data.minBookingLeadDays);
+        }
+      }
+    } catch (_) {
+      // default bookingLeadDays
+    }
+  })();
+  await Promise.all([loadPromo, loadConfig]);
+  initDateConstraints();
+  renderBookingLeadNote();
   renderPricingUI();
 }
 
@@ -1824,7 +1859,7 @@ function bootstrap() {
   initScrollSpy();
   initMobileBarScroll();
   initMobileMenu();
-  void loadApiPromo();
+  void loadBookingApi();
 
   // Determine initial language (default Bulgarian per review)
   let savedLang = 'bg';

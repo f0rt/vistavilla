@@ -107,14 +107,8 @@ func calendarDaysBetween(y1 int, m1 time.Month, d1, y2 int, m2 time.Month, d2 in
 }
 
 func promoLeadDaysSofia(cfg bookingPromoConfig, bookingTime time.Time, checkin string) (int, bool) {
-	arrival, ok := parseIsoDate(checkin)
-	if !ok {
-		return 0, false
-	}
-	bookLocal := bookingTime.In(cfg.sofia)
-	y1, m1, d1 := bookLocal.Date()
-	y2, m2, d2 := arrival.Date()
-	return calendarDaysBetween(y1, m1, d1, y2, m2, d2), true
+	rules := bookingRulesConfig{MinLeadDays: cfg.MinLeadDays, sofia: cfg.sofia}
+	return rules.leadDaysSofia(bookingTime, checkin)
 }
 
 func reducedSubtotalWithPerNightPromo(checkin, checkout string, perNightOff float64) (float64, bool) {
@@ -149,9 +143,6 @@ func reducedSubtotalWithPerNightPromo(checkin, checkout string, perNightOff floa
 
 func bookingPromoEligible(cfg bookingPromoConfig, bookingTime time.Time, checkin, checkout string, nights int, vistaEntered bool) bool {
 	if !cfg.activeAt(bookingTime) || nights < cfg.MinNights {
-		return false
-	}
-	if lead, ok := promoLeadDaysSofia(cfg, bookingTime, checkin); !ok || lead < cfg.MinLeadDays {
 		return false
 	}
 	vistaActive := vistaEntered && nights < 7
