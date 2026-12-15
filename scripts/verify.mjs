@@ -2251,13 +2251,44 @@ const leadNoteText = await leadNotePage.evaluate(
 if (!leadNoteText.includes(`${minBookingLead} days`)) {
   fail(`Booking lead note EN expected ${minBookingLead} days: ${leadNoteText}`);
 } else pass('Booking lead note visible in EN');
-await leadNotePage.click('[data-date-trigger="hero-checkin"]');
-await leadNotePage.waitForTimeout(250);
 await leadNotePage.locator('.dates-wrap').screenshot({
-  path: join(artifactsDir, 'booking-lead-note-en-light.png'),
+  path: join(artifactsDir, 'booking-lead-date-hint-en-390-light.png'),
 });
-pass('Screenshot booking-lead-note-en-light.png');
+pass('Screenshot booking-lead-date-hint-en-390-light.png');
 await leadNotePage.close();
+
+const leadNoteBgPage = await browser.newPage();
+await leadNoteBgPage.route('**/api/promo', mockPromoInactive);
+await leadNoteBgPage.setViewportSize({ width: 390, height: 800 });
+await leadNoteBgPage.goto(base, { waitUntil: 'networkidle' });
+await leadNoteBgPage.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+});
+await leadNoteBgPage.waitForTimeout(350);
+const leadNoteBgText = await leadNoteBgPage.evaluate(
+  () => document.getElementById('booking-lead-note')?.textContent || ''
+);
+if (!leadNoteBgText.includes(`${minBookingLead}`) || !leadNoteBgText.includes('дни')) {
+  fail(`Booking lead note BG: ${leadNoteBgText}`);
+} else pass('Booking lead note visible in BG');
+await leadNoteBgPage.locator('.dates-wrap').screenshot({
+  path: join(artifactsDir, 'booking-lead-date-hint-bg-light.png'),
+});
+pass('Screenshot booking-lead-date-hint-bg-light.png');
+await leadNoteBgPage.close();
+
+const dateAriaLead = await page.evaluate(() => ({
+  checkin: document.querySelector('[data-date-trigger="hero-checkin"]')?.getAttribute('aria-describedby'),
+  checkout: document.querySelector('[data-date-trigger="hero-checkout"]')?.getAttribute('aria-describedby'),
+  noteId: document.getElementById('booking-lead-note')?.id,
+}));
+if (
+  dateAriaLead.checkin !== 'booking-lead-note' ||
+  dateAriaLead.checkout !== 'booking-lead-note' ||
+  dateAriaLead.noteId !== 'booking-lead-note'
+) {
+  fail(`Date triggers aria-describedby booking lead note: ${JSON.stringify(dateAriaLead)}`);
+} else pass('Date triggers aria-describedby booking lead note');
 
 const COORD_Q = '41.8880796,23.4252059';
 const locHtml = readFileSync(join(root, 'index.html'), 'utf8');
@@ -2319,6 +2350,12 @@ await mapBtnPage.goto(base, { waitUntil: 'networkidle' });
 await assertMapLinkButtons(mapBtnPage, 390, 'map-buttons-390-light.png');
 await assertMapLinkButtons(mapBtnPage, 320, 'map-buttons-320-light.png');
 await mapBtnPage.close();
+
+const mapBtnBgPage = await browser.newPage();
+await mapBtnBgPage.goto(base, { waitUntil: 'networkidle' });
+await mapBtnBgPage.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+await assertMapLinkButtons(mapBtnBgPage, 320, 'map-buttons-320-bg-light.png');
+await mapBtnBgPage.close();
 pass('Map buttons: SVG aria-hidden, rel noopener, target _blank, height ≥ 44px');
 
 await page.setViewportSize({ width: 1440, height: 900 });

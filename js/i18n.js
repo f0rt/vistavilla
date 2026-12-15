@@ -394,7 +394,7 @@ export const TRANSLATIONS = {
     locationTitle: 'Локация',
     locationSubtitle: 'Адрес: к-с Катарино, общ. Разлог (на 9,5 км от Банско). Частна вила, разположена на територията на комплекса — отделен имот, не е част от официалния хотел.',
     openGoogleMaps: 'Отвори в Google Maps',
-    openGoogleDirections: 'Насоки',
+    openGoogleDirections: 'Упътване',
     opensInNewTab: 'отваря се в нов раздел',
     mapEmbedTitle: 'Vista Villa на картата — Катарино',
     nearbyHeading: 'В близост до вилата',
