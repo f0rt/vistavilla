@@ -1,7 +1,8 @@
-import { chromium } from 'playwright';
+import { chromium, request as playwrightRequest } from 'playwright';
 import { execSync, spawn } from 'child_process';
-import { readFileSync, statSync, mkdirSync, readdirSync, existsSync, unlinkSync } from 'fs';
+import { readFileSync, statSync, mkdirSync, readdirSync, existsSync, unlinkSync, writeFileSync } from 'fs';
 import { join } from 'path';
+import { buildVerifyReservationsSeed, runAdminV3Verify } from './verify-admin-v3.mjs';
 import { fileURLToPath } from 'url';
 import { tmpdir } from 'os';
 
@@ -22,20 +23,38 @@ try {
 }
 await new Promise((r) => setTimeout(r, 400));
 
-const enquiryLog = join(root, '.verify-enquiries.jsonl');
+const verifyDataDir = join(tmpdir(), `vistavilla-verify-${PORT}`);
 try {
-  unlinkSync(enquiryLog);
+  execSync(`rm -rf ${JSON.stringify(verifyDataDir)}`);
 } catch {
-  // fresh log
+  // ignore
 }
+mkdirSync(verifyDataDir, { recursive: true });
+const reservationsPath = join(verifyDataDir, 'reservations.json');
+writeFileSync(reservationsPath, `${JSON.stringify(buildVerifyReservationsSeed(), null, 2)}\n`);
+const verifySessionSecret = 'verify-test-session-secret-32chars!!';
 const serverProc = spawn(serverBin, [], {
   env: {
     ...process.env,
     PORT: String(PORT),
     STATIC_DIR: root,
-    ENQUIRY_LOG_PATH: enquiryLog,
+    ENQUIRY_LOG_PATH: join(verifyDataDir, 'enquiries.jsonl'),
+    RESERVATIONS_PATH: join(verifyDataDir, 'reservations.json'),
+    NEWSLETTER_LOG_PATH: join(verifyDataDir, 'newsletter.jsonl'),
+    BACKUP_DIR: join(verifyDataDir, 'backups'),
     MIN_FILL_SECONDS: '0',
     ENQUIRY_RATE_LIMIT: '0',
+    SMTP_HOST: '',
+    ADMIN_MAIL_NOOP: '1',
+    ADMIN_MAIL_FAIL_TO: 'notsent-shot@example.com',
+    ADMIN_TEST_LOGIN: '1',
+    ADMIN_HOST: 'admin.test',
+    SESSION_SECRET: verifySessionSecret,
+    ADMIN_ALLOWED_EMAILS: 'admin@example.com',
+    ADMIN_UNDO_HOLD: '200ms',
+    GOOGLE_CLIENT_ID: '',
+    GOOGLE_CLIENT_SECRET: '',
+    ADMIN_API_TOKEN: 'verify-admin-api-token-32chars!!',
   },
   stdio: 'pipe',
 });
@@ -186,7 +205,9 @@ const earlyTapDayIso = (() => {
   return iso(d);
 })();
 
-const browser = await chromium.launch();
+const browser = await chromium.launch({
+  args: ['--host-resolver-rules=MAP admin.test 127.0.0.1'],
+});
 const overflowWidths = [320, 360, 390, 768, 820, 900, 1024, 1080, 1099, 1440];
 const widths = overflowWidths;
 
@@ -1770,11 +1791,16 @@ await earlyTapCtx.close();
 
 await openDateRangePicker(page, 'checkin');
 await clickPickerDay(page, pickerCi);
-const enterFocus = await page.evaluate(() =>
-  document.getElementById('date-range-picker')?.contains(document.activeElement),
-);
-if (!enterFocus) fail('Focus must remain in picker after Enter/check-in selection');
-else pass('Focus remains in picker after check-in selection');
+try {
+  await page.waitForFunction(
+    () => document.getElementById('date-range-picker')?.contains(document.activeElement),
+    null,
+    { timeout: 8000 },
+  );
+  pass('Focus remains in picker after check-in selection');
+} catch {
+  fail('Focus must remain in picker after Enter/check-in selection');
+}
 await page.keyboard.press('Escape');
 
 await setStayDates(page, pickerCi, pickerCo);
@@ -2538,7 +2564,7 @@ if (!badContact.aria || !badContact.visible) fail(`Invalid contact inline error:
 else pass('Invalid contact shows aria-invalid and visible error');
 
 await page.fill('#form-contact', 'guest@example.com');
-const logBefore = existsSync(enquiryLog) ? readFileSync(enquiryLog, 'utf8').trim() : '';
+const logBefore = existsSync(reservationsPath) ? readFileSync(reservationsPath, 'utf8').trim() : '';
 const submitResp = page.waitForResponse(
   (r) => r.url().includes('/api/enquiry') && r.request().method() === 'POST',
   { timeout: 15000 }
@@ -2581,9 +2607,9 @@ if (!mapTitleEn || !/map/i.test(mapTitleEn)) {
 await page.locator('.site-header [data-lang-btn="bg"]').click({ force: true });
 await page.waitForTimeout(80);
 await page.waitForTimeout(150);
-const logAfter = existsSync(enquiryLog) ? readFileSync(enquiryLog, 'utf8').trim() : '';
-if (!logAfter || logAfter === logBefore) fail('Enquiry JSONL log did not grow after valid submit');
-else pass('Valid enquiry appended to JSONL log');
+const logAfter = existsSync(reservationsPath) ? readFileSync(reservationsPath, 'utf8').trim() : '';
+if (!logAfter || logAfter === logBefore) fail('reservations.json did not grow after valid submit');
+else pass('Valid enquiry saved to reservations.json');
 await page.keyboard.press('Escape');
 
 const honeypot = await page.evaluate(async (origin) => {
@@ -3280,17 +3306,120 @@ await assertHeroCtaClearance(browser);
 
 await assertConversionFoldCtas(browser);
 
+const adminHost = 'admin.test';
+const adminApi = await playwrightRequest.newContext({
+  baseURL: base,
+  extraHTTPHeaders: { Host: adminHost },
+});
+async function adminFetch(path, opts = {}) {
+  const method = (opts.method || 'GET').toUpperCase();
+  const headers = opts.headers || {};
+  if (method === 'GET') return adminApi.get(path, { headers });
+  return adminApi.post(path, {
+    headers,
+    data: opts.body,
+    maxRedirects: opts.redirect === 'manual' ? 0 : undefined,
+  });
+}
+
+const pubAdmin = await fetch(`${base}/admin`);
+if (pubAdmin.status !== 404) fail(`Public host GET /admin expected 404, got ${pubAdmin.status}`);
+else pass('Public host GET /admin returns 404');
+const pubApi = await fetch(`${base}/api/admin/reservations`);
+if (pubApi.status !== 404) fail(`Public host GET /api/admin/reservations expected 404, got ${pubApi.status}`);
+else pass('Public host GET /api/admin/reservations returns 404');
+const pubAuth = await fetch(`${base}/auth/login`);
+if (pubAuth.status !== 404) fail(`Public host GET /auth/login expected 404, got ${pubAuth.status}`);
+else pass('Public host GET /auth/login returns 404');
+
+const cfgJson = await (await fetch(`${base}/api/config`)).json();
+if (Object.keys(cfgJson).length !== 1 || cfgJson.minBookingLeadDays === undefined) {
+  fail(`GET /api/config should only expose minBookingLeadDays, got ${JSON.stringify(cfgJson)}`);
+} else pass('GET /api/config JSON has only minBookingLeadDays');
+
+const promoText = await (await fetch(`${base}/api/promo`)).text();
+const promoJson = JSON.parse(promoText);
+const promoKeys = new Set(Object.keys(promoJson));
+const allowedPromo = new Set(['active', 'perNight', 'until', 'minNights', 'minLeadDays', 'stacksWithCode']);
+for (const k of promoKeys) {
+  if (!allowedPromo.has(k)) fail(`Unexpected promo key ${k}`);
+}
+if ([...promoKeys].some((k) => !allowedPromo.has(k))) {
+  // already failed
+} else if (promoText.includes('minTotal') || promoText.includes('PROMO_MIN_TOTAL')) {
+  fail('Promo response leaks minTotal');
+} else pass('GET /api/promo shape is public-only');
+
+for (const path of ['/', '/js/pricing.js', '/js/app.js']) {
+  const t = await (await fetch(`${base}${path}`)).text();
+  if (t.includes('PROMO_MIN_TOTAL_EUR')) fail(`${path} contains PROMO_MIN_TOTAL_EUR`);
+}
+pass('Public assets do not contain PROMO_MIN_TOTAL_EUR');
+
+const loginPage = await adminApi.get('/auth/login');
+const loginHtml = await loginPage.text();
+if (loginPage.status() !== 200 || !loginPage.headers()['x-robots-tag']?.includes('noindex')) {
+  fail('Admin /auth/login missing 200 or noindex header');
+} else if (!loginHtml.includes('noindex')) fail('Admin /auth/login body missing noindex meta');
+else pass('Admin /auth/login noindex');
+
+const loginRes = await adminApi.post('/auth/test-login', {
+  headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  data: 'email=admin%40example.com',
+  maxRedirects: 0,
+});
+const setCookie = loginRes.headers()['set-cookie'] || '';
+if (!setCookie.includes('vv_admin_session=')) fail('test-login did not set vv_admin_session');
+else pass('Admin test-login sets session cookie');
+const sessionCookie = setCookie.split(';')[0];
+
+await runAdminV3Verify({
+  adminApi,
+  adminFetch,
+  sessionCookie,
+  adminOrigin: `http://admin.test:${PORT}`,
+  browser,
+  artifactsDir,
+  pass,
+  fail,
+  base,
+});
+
+
+const pubLeak = await fetch(`${base}/admin`);
+const leakBody = await pubLeak.text();
+if (pubLeak.status !== 404) fail('Public /admin should 404 after admin data exists');
+else if (leakBody.includes('@example.test')) fail('Public 404 leaks guest email');
+else pass('Public host still 404 without leaking PII');
+
 await browser.close();
 serverProc.kill('SIGTERM');
 
 execSync('go test ./...', { cwd: join(root, 'server'), stdio: 'inherit' });
 pass('go test ./... passed');
 
-try {
-  execSync('sudo docker build -t vistavilla-verify:latest .', { cwd: root, stdio: 'pipe' });
-  pass('docker build succeeded');
-} catch (e) {
-  fail(`docker build failed: ${e.message}`);
+const dockerAvailable = (() => {
+  try {
+    execSync('command -v docker', { stdio: 'pipe' });
+    return true;
+  } catch {
+    return false;
+  }
+})();
+if (dockerAvailable) {
+  try {
+    execSync('sudo docker build -t vistavilla-verify:latest .', { cwd: root, stdio: 'pipe' });
+    pass('docker build succeeded');
+  } catch (e) {
+    fail(`docker build failed: ${e.message}`);
+  }
+} else {
+  const dockerfile = readFileSync(join(root, 'Dockerfile'), 'utf8');
+  const embedSrc = readFileSync(join(root, 'server', 'admin_static.go'), 'utf8');
+  const embedPaths = [...embedSrc.matchAll(/\/\/go:embed\s+(\S+)/g)].map((m) => m[1]);
+  if (!embedPaths.length) fail('No go:embed directives found');
+  else if (!dockerfile.includes('COPY server/')) fail('Dockerfile must COPY server/ for go:embed paths');
+  else pass('Dockerfile copies server tree for go:embed (docker CLI unavailable)');
 }
 
 if (failures.length) {

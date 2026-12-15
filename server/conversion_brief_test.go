@@ -33,9 +33,8 @@ func TestConversionBriefLockedTotals(t *testing.T) {
 }
 
 func TestEnquiryWithoutDatesAccepted(t *testing.T) {
-	logPath := filepath.Join(t.TempDir(), "enquiries.jsonl")
-	cfg := serverConfig{EnquiryLogPath: logPath, MinFillSeconds: 0}
-	e := newTestEcho(cfg)
+	cfg := serverConfig{MinFillSeconds: 0}
+	e, store := newTestEcho(t, cfg)
 	started := time.Now().Add(-10 * time.Second).UnixMilli()
 	body := map[string]any{
 		"name": "Test Guest", "contact": "guest@example.com", "adults": 2, "children": 0,
@@ -47,17 +46,17 @@ func TestEnquiryWithoutDatesAccepted(t *testing.T) {
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
-	require.Len(t, readLogLines(logPath), 1)
+	store.mu.Lock()
+	require.Len(t, store.doc.Reservations, 1)
+	store.mu.Unlock()
 }
 
 func TestEnquiryLeadDays422(t *testing.T) {
-	logPath := filepath.Join(t.TempDir(), "enquiries.jsonl")
 	prev := os.Getenv("BOOKING_MIN_LEAD_DAYS")
 	t.Cleanup(func() { restoreEnv("BOOKING_MIN_LEAD_DAYS", prev) })
 	os.Setenv("BOOKING_MIN_LEAD_DAYS", "4")
 	rules := loadBookingRulesConfig()
 	cfg := serverConfig{
-		EnquiryLogPath: logPath,
 		MinFillSeconds: 0,
 		BookingRules:   rules,
 	}
@@ -65,7 +64,7 @@ func TestEnquiryLeadDays422(t *testing.T) {
 	now := time.Now().In(loc)
 	tooSoon := now.AddDate(0, 0, 2).Format("2006-01-02")
 	checkout := now.AddDate(0, 0, 5).Format("2006-01-02")
-	e := newTestEcho(cfg)
+	e, _ := newTestEcho(t, cfg)
 	started := time.Now().Add(-10 * time.Second).UnixMilli()
 	body := map[string]any{
 		"name": "Ana", "contact": "ana@example.com", "adults": 2, "children": 0,

@@ -45,6 +45,7 @@ type enquiryRecord struct {
 	Promo        string    `json:"promo,omitempty"`
 	Nights       int       `json:"nights,omitempty"`
 	TotalEur            float64 `json:"total_eur"`
+	ClientTotalEur      float64 `json:"client_total_eur,omitempty"`
 	PrePromoTotalEur    float64 `json:"pre_promo_total_eur,omitempty"`
 	BookingPromoApplied     bool    `json:"booking_promo_applied,omitempty"`
 	BookingPromoPerNightEur float64 `json:"booking_promo_per_night_eur,omitempty"`
@@ -54,9 +55,13 @@ type enquiryRecord struct {
 }
 
 type serverConfig struct {
-	StaticDir      string
-	EnquiryLogPath string
-	BookingPromo   bookingPromoConfig
+	StaticDir         string
+	EnquiryLogPath    string
+	NewsletterLogPath string
+	ReservationsPath  string
+	AdminPublicURL    string
+	AdminEnabled      bool
+	BookingPromo      bookingPromoConfig
 	BookingRules   bookingRulesConfig
 	SMTPHost       string
 	SMTPPort       string
@@ -74,9 +79,11 @@ type serverConfig struct {
 
 func loadConfig() serverConfig {
 	return serverConfig{
-		StaticDir:      envOr("STATIC_DIR", "."),
-		EnquiryLogPath: envOr("ENQUIRY_LOG_PATH", "/data/enquiries.jsonl"),
-		BookingPromo:   loadBookingPromoConfig(),
+		StaticDir:         envOr("STATIC_DIR", "."),
+		EnquiryLogPath:    envOr("ENQUIRY_LOG_PATH", "/data/enquiries.jsonl"),
+		NewsletterLogPath: envOr("NEWSLETTER_LOG_PATH", "/data/newsletter.jsonl"),
+		ReservationsPath:  envOr("RESERVATIONS_PATH", "/data/reservations.json"),
+		BookingPromo:      loadBookingPromoConfig(),
 		BookingRules:   loadBookingRulesConfig(),
 		SMTPHost:       envOr("SMTP_HOST", "smtp-relay.brevo.com"),
 		SMTPPort:       envOr("SMTP_PORT", "2525"),
@@ -139,7 +146,7 @@ func bindEnquiry(c echo.Context) (enquiryInput, error) {
 	return in, nil
 }
 
-func handleEnquiry(cfg serverConfig) echo.HandlerFunc {
+func handleEnquiry(cfg serverConfig, store *reservationStore) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		in, err := bindEnquiry(c)
 		if err != nil {
@@ -201,6 +208,7 @@ func handleEnquiry(cfg serverConfig) echo.HandlerFunc {
 			Promo:               strings.TrimSpace(in.Promo),
 			Nights:              nights,
 			TotalEur:            total,
+			ClientTotalEur:      in.Total,
 			Lang:                lang,
 			TotalMismatch:       pricing != nil && pricing.ClientTotalMismatch,
 			BookingPromoApplied: pricing != nil && pricing.BookingPromoApplied,
@@ -213,8 +221,9 @@ func handleEnquiry(cfg serverConfig) echo.HandlerFunc {
 			}
 		}
 
-		if err := appendEnquiryLog(cfg.EnquiryLogPath, rec); err != nil {
-			log.Printf("enquiry log failed: %v", err)
+		resID, err := store.insertFromEnquiry(rec)
+		if err != nil {
+			log.Printf("reservation save failed: %v", err)
 			return c.JSON(http.StatusServiceUnavailable, map[string]string{
 				"error": msg(lang,
 					"Възникна проблем при изпращането. Моля, опитайте отново.",
@@ -222,7 +231,7 @@ func handleEnquiry(cfg serverConfig) echo.HandlerFunc {
 			})
 		}
 
-		go deliverEnquiry(cfg, rec)
+		go deliverEnquiry(cfg, rec, resID)
 
 		return c.JSON(http.StatusOK, map[string]bool{"ok": true})
 	}
@@ -254,8 +263,8 @@ func filepathDir(path string) string {
 	return ""
 }
 
-func deliverEnquiry(cfg serverConfig, rec enquiryRecord) {
-	body := formatEnquiryEmail(rec)
+func deliverEnquiry(cfg serverConfig, rec enquiryRecord, resID string) {
+	body := formatEnquiryEmail(rec, cfg, resID)
 	subject := enquirySubject(rec)
 	replyTo := guestReplyTo(rec.Contact)
 	if cfg.SMTPHost != "" && cfg.EnquiryFrom != "" && len(cfg.EnquiryRecipients) > 0 {
@@ -270,7 +279,7 @@ func deliverEnquiry(cfg serverConfig, rec enquiryRecord) {
 	}
 }
 
-func formatEnquiryEmail(rec enquiryRecord) string {
+func formatEnquiryEmail(rec enquiryRecord, cfg serverConfig, resID string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Име / Name: %s\n", rec.Name)
 	fmt.Fprintf(&b, "Контакт / Contact: %s\n", rec.Contact)
@@ -291,5 +300,9 @@ func formatEnquiryEmail(rec enquiryRecord) string {
 	}
 	fmt.Fprintf(&b, "Opt-in: %v\n", rec.Optin)
 	fmt.Fprintf(&b, "Lang: %s\n", rec.Lang)
+	if cfg.AdminEnabled && resID != "" {
+		url := strings.TrimRight(cfg.AdminPublicURL, "/") + "/admin/reservations/" + resID
+		fmt.Fprintf(&b, "Admin: %s\n", url)
+	}
 	return b.String()
 }

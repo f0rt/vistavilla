@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+{{template "panel-head" .}}
+<title>Sign in — Vista Villa admin</title>
+</head>
+<body class="panel-page signin-page">
+<div class="signin-wrap">
+  <a class="brand signin-brand" href="/admin" aria-label="Vista Villa reservations admin">
+    <img class="lg-dark" src="/img/logo-gold.png" width="48" height="48" alt="">
+    <img class="lg-light" src="/img/logo-espresso.png" width="48" height="48" alt="">
+    <span class="brand__text"><span class="brand__name">Vista Villa</span><span class="brand__loc">Reservations admin</span></span>
+  </a>
+  <div class="signin-card box">
+    <h1>Sign in</h1>
+    <p class="signin-sub">View reservations and contacts (read-only panel).</p>
+    {{if .GoogleConfigured}}
+    <p><a class="signin-btn" href="/auth/google">Sign in with Google</a></p>
+    {{else}}
+    <p class="signin-muted">Google sign-in is not configured.</p>
+    {{if .TestLogin}}
+    <form method="post" action="/auth/test-login" class="signin-form">
+      <input type="hidden" name="csrf" value="">
+      <label>Test login email <input type="email" name="email" required placeholder="admin@example.com"></label>
+      <button type="submit" class="signin-btn">Sign in</button>
+    </form>
+    {{end}}
+    {{end}}
+  </div>
+  <div class="signin-top-actions">
+    <button type="button" class="iconbtn themebtn" aria-label="Switch theme"><span class="ic-sun" aria-hidden="true">☀</span><span class="ic-moon" aria-hidden="true">☾</span></button>
+  </div>
+</div>
+{{template "panel-theme-script" .}}
+</body>
+</html>

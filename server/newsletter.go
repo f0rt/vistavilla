@@ -43,7 +43,7 @@ func handleNewsletter(cfg serverConfig) echo.HandlerFunc {
 			"ip":          c.RealIP(),
 		}
 		line, _ := json.Marshal(rec)
-		if err := appendRawLog(cfg.EnquiryLogPath, line); err != nil {
+		if err := appendRawLog(cfg.NewsletterLogPath, line); err != nil {
 			return c.JSON(http.StatusServiceUnavailable, map[string]string{"error": "log failed"})
 		}
 		return c.JSON(http.StatusOK, map[string]bool{"ok": true})

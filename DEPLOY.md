@@ -65,3 +65,13 @@ docker compose up --build -d
 ```
 
 Compose maps **8090:8080**, mounts **`./data:/data`**, loads **`.env`**, and restarts the container **`unless-stopped`**.
+
+## Admin host
+
+Phone-first reservations admin for allowlisted Google accounts. Implementation spec: **`docs/admin-v1-plan.md`**.
+
+1. DNS: `admin.vistavilla.estate` → the droplet running Caddy (not GitHub Pages).
+2. Caddy site block proxying to the `vistavilla` container with `header_up Host {host}` (see plan).
+3. In root-owned `chmod 600 .env`: set `SESSION_SECRET` (32+ bytes), `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `ADMIN_ALLOWED_EMAILS`, and keep `ADMIN_HOST=admin.vistavilla.estate`. Do **not** set `ADMIN_TEST_LOGIN` in production.
+4. First boot migrates `data/enquiries.jsonl` → `data/reservations.json` + `data/newsletter.jsonl` when present.
+5. Smoke: public `https://vistavilla.estate/admin` → 404; `https://admin.vistavilla.estate/auth/login` → 200 with `noindex`.
