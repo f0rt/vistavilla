@@ -117,6 +117,8 @@ func (sv *stayView) fillStatusPill(r reservation, now time.Time, eff string) {
 		sv.setPill("Awaiting deposit", "s7-deposit", "wallet", "awaiting_deposit", depositDeadline(r), true, now, true)
 	case eff == "approved" && r.DepositPaid:
 		sv.setPill("Deposit paid", "s7-paid", "badge-check", "deposit_paid", time.Time{}, false, now, false)
+	case (eff == "approved" || eff == "upcoming") && r.DepositPaid && replyNotSentActive(r):
+		sv.setPill("Deposit paid", "s7-paid", "badge-check", "deposit_paid", time.Time{}, false, now, false)
 	case eff == "upcoming" && r.DepositPaid && r.CleaningBookedAt.IsZero() && r.CleaningDoneAt.IsZero():
 		if dl, ok := cleaningBookDeadline(r); ok {
 			sv.setPill("Cleaning not booked", "s7-cleanopen", "spray-can", "cleaning_not_booked", dl, true, now, true)
@@ -144,7 +146,7 @@ func (sv *stayView) fillWaiting(r reservation, now time.Time, eff string) {
 	if (eff == "approved" || eff == "upcoming") && !r.DepositPaid {
 		sv.Waiting = append(sv.Waiting, quietWait("deposit", "Deposit payment", "Guest", "w6-deposit"))
 	}
-	if eff == "upcoming" && r.CleaningBookedAt.IsZero() && r.CleaningDoneAt.IsZero() {
+	if eff == "upcoming" && r.CleaningBookedAt.IsZero() && r.CleaningDoneAt.IsZero() && !(r.DepositPaid && replyNotSentActive(r)) {
 		w := quietWait("clean_book", "Cleaning to be booked", "Ryan's agent", "w6-cleanopen")
 		dl, ok := cleaningBookDeadline(r)
 		if ok && !r.DepositPaid && statusOverdue(now, dl) {
@@ -209,6 +211,10 @@ func (sv *stayView) fillTodoOverdue(r reservation, now time.Time, eff string) {
 
 func quietWait(key, label, whom, class string) waitView {
 	return waitView{Key: key, Label: label, Whom: whom, WaitClass: class}
+}
+
+func replyNotSentActive(r reservation) bool {
+	return r.Decision != nil && r.Decision.Delivery == "not_sent"
 }
 
 func statusOverdue(now, deadline time.Time) bool {
