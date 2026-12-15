@@ -71,6 +71,8 @@ type reservation struct {
 	Lang                       string           `json:"lang"`
 	ClientTotalMismatch        bool             `json:"client_total_mismatch,omitempty"`
 	ClientTotalEurText         string           `json:"client_total_eur_text,omitempty"`
+	Reopened                   bool             `json:"reopened,omitempty"`
+	GuestConfirmed             bool             `json:"guest_confirmed,omitempty"`
 	History                    []historyEntry   `json:"history"`
 	Pending                    *pendingAction   `json:"pending"`
 	Decision                   *decisionRecord  `json:"decision,omitempty"`
@@ -127,8 +129,20 @@ func (s *reservationStore) load() error {
 	if doc.Reservations == nil {
 		doc.Reservations = []reservation{}
 	}
+	changed := migrateReservationStatuses(&doc)
 	s.doc = doc
+	if changed {
+		return s.saveLocked()
+	}
 	return nil
+}
+
+func (s *reservationStore) all() []reservation {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]reservation, len(s.doc.Reservations))
+	copy(out, s.doc.Reservations)
+	return out
 }
 
 func (s *reservationStore) saveLocked() error {
@@ -186,8 +200,9 @@ func (s *reservationStore) countByStatus(status string) int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	n := 0
+	want := normalizeStoredStatus(status)
 	for _, r := range s.doc.Reservations {
-		if r.Status == status {
+		if normalizeStoredStatus(r.Status) == want {
 			n++
 		}
 	}
@@ -198,8 +213,9 @@ func (s *reservationStore) listByStatus(status string) []reservation {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var out []reservation
+	want := normalizeStoredStatus(status)
 	for _, r := range s.doc.Reservations {
-		if r.Status == status {
+		if normalizeStoredStatus(r.Status) == want {
 			out = append(out, r)
 		}
 	}
@@ -248,7 +264,7 @@ func reservationFromEnquiry(rec enquiryRecord) (reservation, error) {
 		ID:          id,
 		Version:     1,
 		ReceivedAt:  rec.ReceivedAt,
-		Status:      "new",
+		Status:      "received",
 		Name:        rec.Name,
 		Contact:     contact,
 		Note:        rec.Note,
@@ -305,7 +321,11 @@ func (s *reservationStore) findIndex(doc *reservationsDoc, id string) (int, erro
 func (s *reservationStore) approvedOverlap(exceptID, checkin, checkout string) (*reservation, error) {
 	for i := range s.doc.Reservations {
 		r := &s.doc.Reservations[i]
-		if r.ID == exceptID || r.Status != "approved" {
+		if r.ID == exceptID {
+			continue
+		}
+		eff := effectiveState(*r, time.Now().UTC())
+		if !statusOccupiesDates(normalizeStoredStatus(r.Status), eff) {
 			continue
 		}
 		if r.Checkin == "" || r.Checkout == "" {
@@ -325,7 +345,7 @@ func (s *reservationStore) approvedOverlap(exceptID, checkin, checkout string) (
 
 func (s *reservationStore) hasOverlappingNew(exceptID, checkin, checkout string) bool {
 	for _, r := range s.doc.Reservations {
-		if r.ID == exceptID || r.Status != "new" {
+		if r.ID == exceptID || normalizeStoredStatus(r.Status) != "received" {
 			continue
 		}
 		if r.Checkin == "" || r.Checkout == "" {

@@ -21,7 +21,7 @@ func TestLateUndoRendersAdminMessage(t *testing.T) {
 	flowConfirmEmail(t, e, cookie, id, "Late undo test body", "approve")
 	art.setNow(time.Now().UTC().Add(80 * time.Millisecond))
 	art.processDueSends(art.nowTime())
-	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	html := getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
 	require.NotContains(t, html, "undo-panel")
 	got, _ := store.get(id)
 	require.NotNil(t, got.Decision)

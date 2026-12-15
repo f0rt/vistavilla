@@ -11,12 +11,12 @@ import (
 
 func statusBadge(status string) string {
 	switch status {
-	case "new":
-		return "New"
+	case "received", "new":
+		return "Received"
 	case "approved":
 		return "Approved"
-	case "denied":
-		return "Denied"
+	case "declined", "denied":
+		return "Declined"
 	default:
 		return status
 	}
@@ -60,7 +60,7 @@ func guestsLabel(adults, children int) string {
 }
 
 func overlapApprovedWarning(a *adminRuntime, r reservation) (line string, blocked bool) {
-	if r.Status != "new" || r.Checkin == "" || r.Checkout == "" {
+	if normalizeStoredStatus(r.Status) != "received" || r.Checkin == "" || r.Checkout == "" {
 		return "", false
 	}
 	other, err := a.store.approvedOverlap(r.ID, r.Checkin, r.Checkout)

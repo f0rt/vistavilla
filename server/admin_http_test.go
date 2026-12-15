@@ -26,7 +26,7 @@ func seedRes(t *testing.T, store *reservationStore, r reservation) {
 
 func baseRes(id string) reservation {
 	return reservation{
-		ID: id, Version: 1, ReceivedAt: time.Now().UTC(), Status: "new",
+		ID: id, Version: 1, ReceivedAt: time.Now().UTC(), Status: "received",
 		Name: "Guest", Contact: "guest@example.com", ContactKind: "email",
 		Checkin: "2027-04-10", Checkout: "2027-04-13", Nights: 3,
 		Adults: 2, Children: 0,
@@ -48,25 +48,31 @@ func TestHoldThenSendRecordsSMTPOK(t *testing.T) {
 	require.Equal(t, "approved", got.Status)
 	require.Equal(t, "sent", got.Decision.Delivery)
 	require.Equal(t, 1, fake.count())
-	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	html := getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
 	require.Contains(t, html, "Sent")
 	require.NotContains(t, html, "Approve and send this reply")
 }
 
 func flowConfirm(t *testing.T, e *echo.Echo, cookie *http.Cookie, id string) {
 	t.Helper()
-	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	html := getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
 	csrf := extractCSRF(t, html)
-	form := "csrf=" + csrf + "&version=1&reply_text=Confirmed+stay&draft_action=approve"
+	ver := extractVer(t, html)
+	form := "csrf=" + csrf + "&version=" + ver + "&reply_text=Confirmed+stay&draft_action=approve"
 	req := adminRequest(http.MethodPost, "/admin/reservations/"+id+"/preview", form)
 	req.AddCookie(cookie)
-	e.ServeHTTP(httptest.NewRecorder(), req)
-	html = getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusFound, rec.Code, rec.Body.String())
+	html = getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
 	csrf = extractCSRF(t, html)
-	form = "csrf=" + csrf + "&version=2&draft_action=approve&confirm=primary"
+	ver = extractVer(t, html)
+	form = "csrf=" + csrf + "&version=" + ver + "&draft_action=approve&confirm=primary"
 	req = adminRequest(http.MethodPost, "/admin/reservations/"+id+"/confirm", form)
 	req.AddCookie(cookie)
-	e.ServeHTTP(httptest.NewRecorder(), req)
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusFound, rec.Code, rec.Body.String())
 }
 
 func TestConfirmThenUndoSendsNothing(t *testing.T) {
@@ -79,7 +85,7 @@ func TestConfirmThenUndoSendsNothing(t *testing.T) {
 	require.NotNil(t, got.Pending)
 	sendAfter := got.Pending.SendAfter
 	req := adminRequest(http.MethodPost, "/admin/reservations/"+id+"/undo",
-		"csrf="+extractCSRF(t, getAdminHTML(t, e, cookie, "/admin/reservations/"+id))+
+		"csrf="+extractCSRF(t, getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id))+
 			"&version=3&pending_token="+got.Pending.Token)
 	req.AddCookie(cookie)
 	e.ServeHTTP(httptest.NewRecorder(), req)
@@ -104,7 +110,7 @@ func TestSMTPFailureRecordsNotSent(t *testing.T) {
 	require.Equal(t, "not_sent", got.Decision.Delivery)
 	require.Contains(t, got.Decision.DeliveryDetail, "dial refused")
 	require.Equal(t, 1, fake.count())
-	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	html := getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
 	require.Contains(t, html, "The reply was not sent")
 }
 
@@ -135,7 +141,7 @@ func TestEnquiryPhoneContactAdminApproveFlow(t *testing.T) {
 	cookie := loginAdmin(t, e)
 	flowConfirmPhone(t, e, cookie, id)
 	time.Sleep(300 * time.Millisecond)
-	getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
 	got, _ := store.get(id)
 	require.Equal(t, "approved", got.Status)
 	require.Equal(t, "not_applicable", got.Decision.Delivery)
@@ -153,7 +159,7 @@ func TestPhoneApproveCompletesAfterUndoHoldRealClock(t *testing.T) {
 	cookie := loginAdmin(t, e)
 	flowConfirmPhone(t, e, cookie, id)
 	time.Sleep(120 * time.Millisecond)
-	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	html := getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
 	got, _ := store.get(id)
 	require.Equal(t, "approved", got.Status)
 	require.NotNil(t, got.Decision)
@@ -170,7 +176,7 @@ func TestPhoneOnlySendsNothing(t *testing.T) {
 	r.ContactKind = "phone"
 	seedRes(t, store, r)
 	cookie := loginAdmin(t, e)
-	detail := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	detail := getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
 	require.Contains(t, detail, "Continue to confirm (approve)")
 	flowConfirmPhone(t, e, cookie, id)
 	now := time.Now().UTC().Add(80 * time.Millisecond)
@@ -179,19 +185,19 @@ func TestPhoneOnlySendsNothing(t *testing.T) {
 	require.Equal(t, 0, fake.count())
 	got, _ := store.get(id)
 	require.Equal(t, "not_applicable", got.Decision.Delivery)
-	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	html := getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
 	require.Contains(t, html, "Reply recorded by phone")
 }
 
 func flowConfirmPhone(t *testing.T, e *echo.Echo, cookie *http.Cookie, id string) {
 	t.Helper()
-	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	html := getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
 	csrf := extractCSRF(t, html)
 	form := "csrf=" + csrf + "&version=1&reply_text=Phone+note&draft_action=approve"
 	req := adminRequest(http.MethodPost, "/admin/reservations/"+id+"/preview", form)
 	req.AddCookie(cookie)
 	e.ServeHTTP(httptest.NewRecorder(), req)
-	html = getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	html = getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
 	csrf = extractCSRF(t, html)
 	form = "csrf=" + csrf + "&version=2&draft_action=approve&confirm=primary"
 	req = adminRequest(http.MethodPost, "/admin/reservations/"+id+"/confirm", form)
@@ -204,7 +210,7 @@ func TestButtonsUseExactBilingualLabels(t *testing.T) {
 	id := "enq_1111111111111111"
 	seedRes(t, store, baseRes(id))
 	cookie := loginAdmin(t, e)
-	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	html := getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
 	require.Contains(t, html, "Continue to confirm (approve)")
 	require.Contains(t, html, "Continue to confirm (deny)")
 }
@@ -214,14 +220,14 @@ func TestConfirmPageShowsFullReply(t *testing.T) {
 	id := "enq_2222222222222222"
 	seedRes(t, store, baseRes(id))
 	cookie := loginAdmin(t, e)
-	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	html := getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
 	csrf := extractCSRF(t, html)
 	sentence := "UNIQUE-REPLY-SENTENCE"
 	form := "csrf=" + csrf + "&version=1&reply_text=" + sentence + "&draft_action=approve"
 	req := adminRequest(http.MethodPost, "/admin/reservations/"+id+"/preview", form)
 	req.AddCookie(cookie)
 	e.ServeHTTP(httptest.NewRecorder(), req)
-	html = getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	html = getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
 	require.Contains(t, html, sentence)
 	require.Contains(t, html, "Guest")
 }
@@ -230,18 +236,18 @@ func TestListNewFirstAndFilters(t *testing.T) {
 	e, _, _, store := newAdminTestEcho(t)
 	t1 := time.Now().UTC().Add(-2 * time.Hour)
 	t2 := time.Now().UTC().Add(-1 * time.Hour)
-	seedRes(t, store, reservation{ID: "enq_3333333333333331", Version: 1, ReceivedAt: t1, Status: "new", Name: "Older", TotalEurText: "1", Nights: 1, Checkin: "2027-05-01", Checkout: "2027-05-02", History: []historyEntry{{At: t1, Action: "received"}}})
-	seedRes(t, store, reservation{ID: "enq_3333333333333332", Version: 1, ReceivedAt: t2, Status: "new", Name: "Newer", TotalEurText: "2", Nights: 2, Checkin: "2027-05-03", Checkout: "2027-05-05", History: []historyEntry{{At: t2, Action: "received"}}})
+	seedRes(t, store, reservation{ID: "enq_3333333333333331", Version: 1, ReceivedAt: t1, Status: "received", Name: "Older", TotalEurText: "1", Nights: 1, Checkin: "2027-05-01", Checkout: "2027-05-02", History: []historyEntry{{At: t1, Action: "received"}}})
+	seedRes(t, store, reservation{ID: "enq_3333333333333332", Version: 1, ReceivedAt: t2, Status: "received", Name: "Newer", TotalEurText: "2", Nights: 2, Checkin: "2027-05-03", Checkout: "2027-05-05", History: []historyEntry{{At: t2, Action: "received"}}})
 	seedRes(t, store, reservation{ID: "enq_3333333333333333", Version: 1, ReceivedAt: t2, Status: "approved", Name: "ApprovedOne", TotalEurText: "3", Nights: 1, History: []historyEntry{{At: t2, Action: "received"}}})
 	cookie := loginAdmin(t, e)
-	html := getAdminHTML(t, e, cookie, "/admin")
+	html := getAdminHTML(t, e, cookie, "/admin?state=received")
 	require.Contains(t, html, "Older")
 	require.Contains(t, html, "Newer")
 	require.NotContains(t, html, "ApprovedOne")
-	require.Less(t, strings.Index(html, "Older"), strings.Index(html, "Newer"))
-	html = getAdminHTML(t, e, cookie, "/admin?status=approved")
+	require.Less(t, strings.Index(html, "Newer"), strings.Index(html, "Older"))
+	html = getAdminHTML(t, e, cookie, "/admin/legacy?status=approved")
 	require.Contains(t, html, "ApprovedOne")
-	html = getAdminHTML(t, e, cookie, "/admin?status=denied")
+	html = getAdminHTML(t, e, cookie, "/admin/legacy?status=declined")
 	require.Contains(t, html, "Nothing in this list.")
 }
 
@@ -254,13 +260,13 @@ func TestApproveBlockedWhenOverlapRecheckedAtConfirm(t *testing.T) {
 	r.Checkout = "2027-01-15"
 	seedRes(t, store, r)
 	cookie := loginAdmin(t, e)
-	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	html := getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
 	csrf := extractCSRF(t, html)
 	form := "csrf=" + csrf + "&version=1&reply_text=Hi&draft_action=approve"
 	req := adminRequest(http.MethodPost, "/admin/reservations/"+id+"/preview", form)
 	req.AddCookie(cookie)
 	e.ServeHTTP(httptest.NewRecorder(), req)
-	html = getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	html = getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
 	csrf = extractCSRF(t, html)
 	form = "csrf=" + csrf + "&version=2&draft_action=approve&confirm=primary"
 	req = adminRequest(http.MethodPost, "/admin/reservations/"+id+"/confirm", form)
@@ -271,7 +277,7 @@ func TestApproveBlockedWhenOverlapRecheckedAtConfirm(t *testing.T) {
 	require.Contains(t, strings.ToLower(rec.Body.String()), "overlap")
 	require.Equal(t, 0, fake.count())
 	got, _ := store.get(id)
-	require.Equal(t, "new", got.Status)
+	require.Equal(t, "received", got.Status)
 	require.Nil(t, got.Pending)
 }
 
@@ -282,7 +288,7 @@ func TestGuestNoteIsEscaped(t *testing.T) {
 	r.Note = "<script>alert(1)</script>"
 	seedRes(t, store, r)
 	cookie := loginAdmin(t, e)
-	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	html := getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
 	require.Contains(t, html, "&lt;script&gt;")
 	require.NotContains(t, html, "<script>alert")
 }

@@ -54,7 +54,7 @@ func (a *adminRuntime) completePendingLocked(r *reservation, now time.Time) {
 
 	newStatus := "approved"
 	if action == "deny" {
-		newStatus = "denied"
+		newStatus = "declined"
 	}
 	r.Status = newStatus
 	dec := decisionRecord{

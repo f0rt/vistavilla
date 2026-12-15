@@ -190,7 +190,7 @@ func enquiryLineToReservation(rawLine []byte) (reservation, error) {
 		ID:          id,
 		Version:     1,
 		ReceivedAt:  recv,
-		Status:      "new",
+		Status:      "received",
 		Name:        getStr("name"),
 		Contact:     contact,
 		Note:        getStr("note"),

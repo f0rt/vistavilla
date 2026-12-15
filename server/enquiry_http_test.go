@@ -99,7 +99,7 @@ func TestValidEnquiryLogs(t *testing.T) {
 	require.Len(t, store.doc.Reservations, 1)
 	r := store.doc.Reservations[0]
 	store.mu.Unlock()
-	require.Equal(t, "new", r.Status)
+	require.Equal(t, "received", r.Status)
 	require.Regexp(t, regexp.MustCompile(`^enq_[0-9a-f]{16}$`), r.ID)
 	require.NotEmpty(t, r.TotalEurText)
 }

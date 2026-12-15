@@ -23,6 +23,7 @@ func newAdminTestEcho(t *testing.T) (*echo.Echo, *adminRuntime, *fakeMailer, *re
 	t.Setenv("SESSION_SECRET", testSessionSecret)
 	t.Setenv("ADMIN_ALLOWED_EMAILS", "admin@example.com")
 	t.Setenv("ADMIN_TEST_LOGIN", "1")
+	t.Setenv("ADMIN_ACTIONS_ENABLED", "1")
 	t.Setenv("ADMIN_UNDO_HOLD", "50ms")
 	t.Setenv("RESERVATIONS_PATH", filepath.Join(dir, "reservations.json"))
 	t.Setenv("NEWSLETTER_LOG_PATH", filepath.Join(dir, "newsletter.jsonl"))
@@ -33,6 +34,7 @@ func newAdminTestEcho(t *testing.T) (*echo.Echo, *adminRuntime, *fakeMailer, *re
 	cfg := loadConfig()
 	adminCfg := loadAdminConfig()
 	require.True(t, adminCfg.Enabled)
+	require.True(t, adminCfg.ActionsEnabled)
 
 	backup := newBackupManager(adminCfg.BackupDir, filepath.Join(dir, "backup_status.json"), adminCfg.BackupKeep)
 	store := newReservationStore(adminCfg.ReservationsPath, func() {

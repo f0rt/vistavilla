@@ -22,7 +22,7 @@ func TestMigrateSeparatesNewsletterAndPreservesTotalToken(t *testing.T) {
 	r := store.doc.Reservations[0]
 	require.Equal(t, "1487.50", r.TotalEurText)
 	require.Equal(t, "1750", r.PrePromoTotalEurText)
-	require.Equal(t, "new", r.Status)
+	require.Equal(t, "received", r.Status)
 	require.Regexp(t, enqIDRe, r.ID)
 	nl, _ := os.ReadFile(cfg.NewsletterLogPath)
 	require.Contains(t, string(nl), `"type":"newsletter"`)

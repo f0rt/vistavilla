@@ -27,14 +27,13 @@ type adminRuntime struct {
 }
 
 func newAdminRuntime(cfg serverConfig, admin adminConfig, store *reservationStore, backup *backupManager, mailer mailSender, trusted []*net.IPNet) *adminRuntime {
-	tmpl := template.Must(template.New("").Funcs(template.FuncMap{
-		"eq": func(a, b string) bool { return a == b },
-		"ne": func(a, b string) bool { return a != b },
-	}).ParseFS(adminHTMLFS(), "*.html"))
-	return &adminRuntime{
+	art := &adminRuntime{
 		cfg: cfg, admin: admin, store: store, backup: backup, mailer: mailer,
-		trusted: trusted, templates: tmpl,
+		trusted: trusted,
 	}
+	tmpl := template.Must(template.New("").Funcs(art.panelTemplateFuncs()).ParseFS(adminHTMLFS(), "*.html"))
+	art.templates = tmpl
+	return art
 }
 
 func registerAdminRoutes(e *echo.Echo, a *adminRuntime, oauthLimiter echo.MiddlewareFunc) {
@@ -46,6 +45,7 @@ func registerAdminRoutes(e *echo.Echo, a *adminRuntime, oauthLimiter echo.Middle
 	sess := requireSession(a.admin, a.trusted)
 
 	e.GET("/admin/static/admin.css", handleAdminCSS, gate, noindex)
+	e.GET("/admin/static/panel.css", handlePanelCSS, gate, noindex)
 	e.GET("/auth/login", a.handleAuthLogin, gate, noindex)
 	e.GET("/auth/denied", a.handleAuthDenied, gate, noindex)
 	e.GET("/auth/google", a.handleAuthGoogle, gate, noindex, oauthLimiter)
@@ -55,18 +55,25 @@ func registerAdminRoutes(e *echo.Echo, a *adminRuntime, oauthLimiter echo.Middle
 		e.POST("/auth/test-login", a.handleTestLogin, gate, noindex)
 	}
 
-	e.GET("/admin", a.handleAdminList, gate, noindex, sess)
-	e.GET("/admin/reservations/:id", a.handleAdminDetail, gate, noindex, sess)
-	e.POST("/admin/reservations/:id/preview", a.handlePreview, gate, noindex, sess)
-	e.POST("/admin/reservations/:id/confirm", a.handleConfirm, gate, noindex, sess)
-	e.POST("/admin/reservations/:id/undo", a.handleUndo, gate, noindex, sess)
-	e.POST("/admin/reservations/:id/retry-send", a.handleRetrySend, gate, noindex, sess)
-	e.POST("/admin/reservations/:id/mark-phone-replied", a.handleMarkPhoneReplied, gate, noindex, sess)
-	e.POST("/admin/reservations/:id/reset-draft", a.handleResetDraft, gate, noindex, sess)
+	legacy := actionsEnabledMiddleware(a)
+	e.GET("/admin", a.handlePanelReservations, gate, noindex, sess)
+	e.GET("/admin/contacts", a.handlePanelContacts, gate, noindex, sess)
+	e.GET("/admin/contacts/:key", a.handlePanelContact, gate, noindex, sess)
+	e.GET("/admin/reservations/:id", a.handlePanelReservation, gate, noindex, sess)
+
+	e.GET("/admin/legacy", a.handleAdminList, gate, noindex, sess, legacy)
+	e.GET("/admin/legacy/reservations/:id", a.handleAdminDetail, gate, noindex, sess, legacy)
+	e.POST("/admin/reservations/:id/preview", a.handlePreview, gate, noindex, sess, legacy)
+	e.POST("/admin/reservations/:id/confirm", a.handleConfirm, gate, noindex, sess, legacy)
+	e.POST("/admin/reservations/:id/undo", a.handleUndo, gate, noindex, sess, legacy)
+	e.POST("/admin/reservations/:id/retry-send", a.handleRetrySend, gate, noindex, sess, legacy)
+	e.POST("/admin/reservations/:id/mark-phone-replied", a.handleMarkPhoneReplied, gate, noindex, sess, legacy)
+	e.POST("/admin/reservations/:id/reset-draft", a.handleResetDraft, gate, noindex, sess, legacy)
 
 	e.GET("/api/admin/reservations", a.handleAPIList, gate, noindex, sess)
 	e.GET("/api/admin/reservations/:id", a.handleAPIGet, gate, noindex, sess)
 	e.GET("/api/admin/backup", a.handleAPIBackup, gate, noindex, sess)
+	a.registerStateAPI(e, gate, noindex)
 
 	e.GET("/robots.txt", a.handleAdminRobots, gate, adminHostOnlyMiddleware(a.admin))
 }
@@ -153,6 +160,13 @@ func (a *adminRuntime) handleTestLogin(c echo.Context) error {
 	return c.Redirect(http.StatusFound, "/admin")
 }
 
+func (a *adminRuntime) adminDetailURL(id string) string {
+	if a.admin.ActionsEnabled {
+		return "/admin/legacy/reservations/" + id
+	}
+	return "/admin/reservations/" + id
+}
+
 func (a *adminRuntime) handleAuthLogout(c echo.Context) error {
 	sess, ok := getSession(c, a.admin)
 	if !ok || !csrfOK(c, sess) {
@@ -163,12 +177,12 @@ func (a *adminRuntime) handleAuthLogout(c echo.Context) error {
 }
 
 func (a *adminRuntime) handleAdminList(c echo.Context) error {
-	status := c.QueryParam("status")
+	status := normalizeStoredStatus(c.QueryParam("status"))
 	if status == "" {
-		status = "new"
+		status = "received"
 	}
-	if status != "new" && status != "approved" && status != "denied" {
-		return c.Redirect(http.StatusFound, "/admin?status=new")
+	if status != "received" && status != "approved" && status != "declined" {
+		return c.Redirect(http.StatusFound, "/admin/legacy?status=received")
 	}
 	rs := a.store.listByStatus(status)
 	type item struct {
@@ -191,7 +205,7 @@ func (a *adminRuntime) handleAdminList(c echo.Context) error {
 			it.BadgeOverlap = true
 			it.OverlapLine = ol
 		}
-		if status == "new" && r.Checkin != "" && a.store.hasOverlappingNew(r.ID, r.Checkin, r.Checkout) {
+		if status == "received" && r.Checkin != "" && a.store.hasOverlappingNew(r.ID, r.Checkin, r.Checkout) {
 			it.BadgeOverlapNew = true
 		}
 		if r.Checkin == "" || r.Checkout == "" {
@@ -203,8 +217,8 @@ func (a *adminRuntime) handleAdminList(c echo.Context) error {
 	return a.render(c, "list.html", map[string]any{
 		"BackupLine": a.backup.statusLine(), "CSRF": sess.CSRF,
 		"StatusFilter": status, "Items": items,
-		"CountNew": a.store.countByStatus("new"), "CountApproved": a.store.countByStatus("approved"),
-		"CountDenied": a.store.countByStatus("denied"),
+		"CountNew": a.store.countByStatus("received"), "CountApproved": a.store.countByStatus("approved"),
+		"CountDenied": a.store.countByStatus("declined"),
 	})
 }
 
@@ -230,7 +244,7 @@ func (a *adminRuntime) handleAdminDetail(c echo.Context) error {
 			doc.Reservations[i].DraftStep = ""
 			return nil
 		})
-		return c.Redirect(http.StatusFound, "/admin/reservations/"+id)
+		return c.Redirect(http.StatusFound, a.adminDetailURL(id))
 	}
 	r, err := a.loadReservation(id)
 	if err != nil {
@@ -244,14 +258,14 @@ func (a *adminRuntime) handleAdminDetail(c echo.Context) error {
 func (a *adminRuntime) renderDetail(c echo.Context, r reservation) error {
 	sess := adminSession(c)
 	_ = seedDraftTemplates(&r)
-	showConfirm := r.DraftStep == "confirm" && r.Status == "new" && r.Pending == nil
+	showConfirm := r.DraftStep == "confirm" && normalizeStoredStatus(r.Status) == "received" && r.Pending == nil
 	draftEdit := r.DraftApprove
 	promo := r.Promo
 	if promo == "" {
 		promo = "No code"
 	}
 	overlapNew := ""
-	if r.Status == "new" && r.Checkin != "" {
+	if normalizeStoredStatus(r.Status) == "received" && r.Checkin != "" {
 		if a.store.hasOverlappingNew(r.ID, r.Checkin, r.Checkout) {
 			overlapNew = "Another new enquiry asks for overlapping dates."
 		}
@@ -353,7 +367,7 @@ func (a *adminRuntime) handlePreview(c echo.Context) error {
 			return err
 		}
 		r := &doc.Reservations[i]
-		if r.Version != ver || r.Status != "new" || r.Pending != nil {
+		if r.Version != ver || normalizeStoredStatus(r.Status) != "received" || r.Pending != nil {
 			return errVersionConflict
 		}
 		if err := seedDraftTemplates(r); err != nil {
@@ -376,7 +390,7 @@ func (a *adminRuntime) handlePreview(c echo.Context) error {
 	if err != nil {
 		return serveNotFound(c)
 	}
-	return c.Redirect(http.StatusFound, "/admin/reservations/"+id)
+	return c.Redirect(http.StatusFound, a.adminDetailURL(id))
 }
 
 func (a *adminRuntime) handleConfirm(c echo.Context) error {
@@ -433,7 +447,7 @@ func (a *adminRuntime) handleConfirm(c echo.Context) error {
 			return err
 		}
 		r := &doc.Reservations[i]
-		if r.Version != ver || r.Status != "new" || r.Pending != nil {
+		if r.Version != ver || normalizeStoredStatus(r.Status) != "received" || r.Pending != nil {
 			return errVersionConflict
 		}
 		if action == "approve" {
@@ -480,7 +494,7 @@ func (a *adminRuntime) handleConfirm(c echo.Context) error {
 		return serveNotFound(c)
 	}
 	a.processDueSends(a.nowTime())
-	return c.Redirect(http.StatusFound, "/admin/reservations/"+id)
+	return c.Redirect(http.StatusFound, a.adminDetailURL(id))
 }
 
 func parseConfirmButton(v string) (action, channel string) {
@@ -534,7 +548,7 @@ func (a *adminRuntime) handleUndo(c echo.Context) error {
 		return c.String(http.StatusConflict, conflictMsg)
 	}
 	a.processDueSends(a.nowTime())
-	return c.Redirect(http.StatusFound, "/admin/reservations/"+id)
+	return c.Redirect(http.StatusFound, a.adminDetailURL(id))
 }
 
 func (a *adminRuntime) handleResetDraft(c echo.Context) error {
@@ -554,7 +568,7 @@ func (a *adminRuntime) handleResetDraft(c echo.Context) error {
 			return err
 		}
 		r := &doc.Reservations[i]
-		if r.Version != ver || r.Status != "new" {
+		if r.Version != ver || normalizeStoredStatus(r.Status) != "received" {
 			return errVersionConflict
 		}
 		if err := resetDraftToTemplate(r, action); err != nil {
@@ -570,13 +584,13 @@ func (a *adminRuntime) handleResetDraft(c echo.Context) error {
 	if err != nil {
 		return serveNotFound(c)
 	}
-	return c.Redirect(http.StatusFound, "/admin/reservations/"+id)
+	return c.Redirect(http.StatusFound, a.adminDetailURL(id))
 }
 
 func (a *adminRuntime) handleAPIList(c echo.Context) error {
-	status := c.QueryParam("status")
+	status := normalizeStoredStatus(c.QueryParam("status"))
 	if status == "" {
-		status = "new"
+		status = "received"
 	}
 	rs := a.store.listByStatus(status)
 	now := a.nowTime()
@@ -640,21 +654,7 @@ func docFind(doc *reservationsDoc, id string) (int, error) {
 }
 
 func approvedOverlapDoc(doc *reservationsDoc, exceptID, checkin, checkout string) (*reservation, error) {
-	for i := range doc.Reservations {
-		r := &doc.Reservations[i]
-		if r.ID == exceptID || r.Status != "approved" {
-			continue
-		}
-		ov, err := staysOverlap(checkin, checkout, r.Checkin, r.Checkout)
-		if err != nil {
-			return nil, err
-		}
-		if ov {
-			cp := *r
-			return &cp, nil
-		}
-	}
-	return nil, nil
+	return overlapBlockingDoc(doc, exceptID, checkin, checkout, time.Now().UTC())
 }
 
 func parseVer(s string) int {

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+{{template "panel-head" .}}
+<title>Vista Villa admin — Contacts</title>
+</head>
+<body class="panel-page">
+<div class="shell">
+{{template "panel-side" .}}
+<div class="content">
+{{template "panel-mbar" .}}
+{{template "panel-seg" .}}
+<div class="topbar">
+  <div><h1>Contacts</h1><p class="subtitle">Derived from reservation contact details.</p></div>
+</div>
+<nav class="crumb" aria-label="Breadcrumb"><a href="/admin">Admin</a><span aria-hidden="true">›</span><span class="cur" aria-current="page">Contacts</span></nav>
+<nav class="tabs" aria-label="Sections"><a href="/admin">Reservations <span class="n">({{.ResCount}})</span></a><a href="/admin/contacts" aria-current="page">Contacts <span class="n">({{.ContactCount}})</span></a></nav>
+<div class="main">
+<div class="panel"><table>
+<thead><tr><th scope="col">Name</th><th scope="col">Contact</th><th scope="col">Kind</th><th scope="col">Reservations</th><th scope="col">Last updated</th></tr></thead>
+<tbody>
+{{range .Rows}}
+<tr><td class="guest"><a href="/admin/contacts/{{.Key}}"><span class="gn"><span class="gn__n">{{.Name}}</span>{{if .FakeTag}}<small class="gn__f">{{.FakeTag}}</small>{{end}}</span></a></td>
+<td class="contact">{{.Contact}}</td><td>{{.KindLabel}}</td><td class="num">{{.ResCount}}</td><td class="num">{{.LastUpdated}}</td></tr>
+{{end}}
+</tbody></table></div>
+<ul class="cards">
+{{range .Rows}}
+<li class="card"><div class="card__top"><span class="card__name"><a href="/admin/contacts/{{.Key}}"><span class="gn"><span class="gn__n">{{.Name}}</span>{{if .FakeTag}}<small class="gn__f">{{.FakeTag}}</small>{{end}}</span></a></span></div>
+<dl><dt>{{.KindLabel}}</dt><dd>{{.Contact}}</dd><dt>Reservations</dt><dd class="num">{{.ResCount}}</dd></dl>
+<p class="card__when">Updated {{.LastUpdated}}</p></li>
+{{end}}
+</ul>
+</div>
+</div>
+</div>
+{{template "panel-theme-script" .}}
+</body>
+</html>

@@ -27,3 +27,12 @@ func handleAdminCSS(c echo.Context) error {
 	c.Response().Header().Set("Cache-Control", "no-store")
 	return c.Blob(http.StatusOK, "text/css", data)
 }
+
+func handlePanelCSS(c echo.Context) error {
+	data, err := adminHTML.ReadFile("adminhtml/panel.css")
+	if err != nil {
+		return serveNotFound(c)
+	}
+	c.Response().Header().Set("Cache-Control", "no-store")
+	return c.Blob(http.StatusOK, "text/css", data)
+}

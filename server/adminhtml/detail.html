@@ -60,7 +60,7 @@ document.addEventListener('DOMContentLoaded', function () {
 <header>
 <p class="backup-line">{{.BackupLine}}</p>
 <p class="header-row">
-<span><a href="/admin?status=new">← Reservations list</a></span>
+<span><a href="/admin/legacy?status=received">← Reservations list</a></span>
 <form method="post" action="/auth/logout" class="logout-form">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <button type="submit" class="link-button">Log out</button>
@@ -172,7 +172,7 @@ document.addEventListener('DOMContentLoaded', function () {
 {{end}}
 {{end}}
 <p><a href="/admin/reservations/{{.R.ID}}?back=1">Back</a></p>
-{{else if and (eq .R.Status "new") (not .Pending) (not .ShowConfirm)}}
+{{else if and (eq .R.Status "received") (not .Pending) (not .ShowConfirm)}}
 {{if eq .R.ContactKind "email"}}
 <form method="post" action="/admin/reservations/{{.R.ID}}/preview">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -204,7 +204,7 @@ document.addEventListener('DOMContentLoaded', function () {
 </div>
 </form>
 {{end}}
-{{else if and (not .ShowConfirm) (not .Pending) (ne .R.Status "new")}}
+{{else if and (not .ShowConfirm) (not .Pending) (ne .R.Status "received")}}
 {{if .R.Decision}}
 <h2>Final reply</h2>
 <pre class="reply-preview">{{.R.Decision.ReplyText}}</pre>

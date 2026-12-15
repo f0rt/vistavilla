@@ -33,14 +33,14 @@ func TestOverlapRecheckedAgainBeforeSend(t *testing.T) {
 	art.setNow(now)
 	art.processDueSends(now)
 	got, _ := store.get(idA)
-	require.Equal(t, "new", got.Status)
+	require.Equal(t, "received", got.Status)
 	require.Equal(t, 0, fake.count())
 }
 
 func TestDenyDoesNotBlockDates(t *testing.T) {
 	e, art, fake, store := newAdminTestEcho(t)
 	denied := baseRes("enq_cccccccccccccccc")
-	denied.Status = "denied"
+	denied.Status = "declined"
 	seedRes(t, store, denied)
 	id := "enq_dddddddddddddddd"
 	seedRes(t, store, baseRes(id))
@@ -66,13 +66,13 @@ func TestNewDoesNotBlockDates(t *testing.T) {
 	art.setNow(now)
 	art.processDueSends(now)
 	require.Equal(t, 1, fake.count())
-	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+idB)
+	html := getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+idB)
 	csrf := extractCSRF(t, html)
 	form := "csrf=" + csrf + "&version=1&reply_text=Second&draft_action=approve"
 	req := adminRequest(http.MethodPost, "/admin/reservations/"+idB+"/preview", form)
 	req.AddCookie(cookie)
 	e.ServeHTTP(httptest.NewRecorder(), req)
-	html = getAdminHTML(t, e, cookie, "/admin/reservations/"+idB)
+	html = getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+idB)
 	csrf = extractCSRF(t, html)
 	form = "csrf=" + csrf + "&version=2&draft_action=approve&confirm=primary"
 	req = adminRequest(http.MethodPost, "/admin/reservations/"+idB+"/confirm", form)

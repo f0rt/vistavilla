@@ -67,7 +67,7 @@ func (a *adminRuntime) handleRetrySend(c echo.Context) error {
 	if err != nil {
 		return serveNotFound(c)
 	}
-	return c.Redirect(http.StatusFound, "/admin/reservations/"+id)
+	return c.Redirect(http.StatusFound, a.adminDetailURL(id))
 }
 
 func (a *adminRuntime) handleMarkPhoneReplied(c echo.Context) error {
@@ -98,5 +98,5 @@ func (a *adminRuntime) handleMarkPhoneReplied(c echo.Context) error {
 	if err != nil {
 		return c.String(http.StatusConflict, conflictMsg)
 	}
-	return c.Redirect(http.StatusFound, "/admin/reservations/"+id)
+	return c.Redirect(http.StatusFound, a.adminDetailURL(id))
 }

@@ -16,7 +16,7 @@ func TestBackupOnEachChangeKeepsLastN(t *testing.T) {
 	for _, id := range ids {
 		require.NoError(t, store.mutate(func(doc *reservationsDoc) error {
 			doc.Reservations = append(doc.Reservations, reservation{
-				ID: id, Version: 1, Status: "new", TotalEurText: "1",
+				ID: id, Version: 1, Status: "received", TotalEurText: "1",
 			})
 			return nil
 		}))

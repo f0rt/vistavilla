@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+{{template "panel-head" .}}
+<title>Vista Villa admin — Contact</title>
+</head>
+<body class="panel-page">
+<div class="shell">
+{{template "panel-side" .}}
+<div class="content">
+{{template "panel-mbar" .}}
+{{template "panel-seg" .}}
+<div class="topbar">
+  <div><h1>Contact</h1><p class="subtitle">Reservations linked to this contact.</p></div>
+</div>
+<nav class="crumb" aria-label="Breadcrumb"><a href="/admin">Admin</a><span aria-hidden="true">›</span><a href="/admin/contacts">Contacts</a><span aria-hidden="true">›</span><span class="cur" aria-current="page">{{.Name}}{{if .FakeTag}} {{.FakeTag}}{{end}}</span></nav>
+<div class="main">
+<div class="detail-head"><h2>{{.Name}}{{if .FakeTag}} {{.FakeTag}}{{end}}</h2></div>
+<dl class="facts">
+<dt>{{.Kind}}</dt><dd>{{.Contact}}</dd>
+</dl>
+<div class="panel"><table>
+<thead><tr><th scope="col">Guest</th><th scope="col">Dates</th><th scope="col">Nights</th><th scope="col">Total</th><th scope="col">State</th><th scope="col">Updated</th></tr></thead>
+<tbody>
+{{range .Reservations}}
+<tr><td class="guest"><a href="/admin/reservations/{{.ID}}">{{.GuestName}}</a></td>
+<td class="num">{{.DateRange}}</td><td class="num">{{.Nights}}</td><td class="num">{{.Total}}</td>
+<td><span class="st {{.StateClass}}"><span class="ic" aria-hidden="true">{{.StateIcon}}</span>{{.StateLabel}}</span></td>
+<td class="when">{{.UpdatedDate}}</td></tr>
+{{end}}
+</tbody></table></div>
+</div>
+</div>
+</div>
+{{template "panel-theme-script" .}}
+</body>
+</html>

@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+{{template "panel-head" .}}
+<title>Vista Villa admin — Reservation</title>
+</head>
+<body class="panel-page">
+<div class="shell">
+{{template "panel-side" .}}
+<div class="content">
+{{template "panel-mbar" .}}
+{{template "panel-seg" .}}
+<div class="topbar">
+  <div><h1>Reservation</h1><p class="subtitle">Read-only detail with the full timeline.</p></div>
+</div>
+<nav class="crumb" aria-label="Breadcrumb"><a href="/admin">Admin</a><span aria-hidden="true">›</span><a href="/admin">Reservations</a><span aria-hidden="true">›</span><span class="cur" aria-current="page">{{.GuestName}}{{if .FakeTag}} {{.FakeTag}}{{end}}</span></nav>
+<div class="main">
+<div class="detail-head"><h2>{{.GuestName}}{{if .FakeTag}} {{.FakeTag}}{{end}}</h2><span class="st {{.StateClass}}"><span class="ic" aria-hidden="true">{{.StateIcon}}</span>{{.StateLabel}}</span>
+{{range .Flags}}<span class="fl {{.Class}}"><span aria-hidden="true">{{.Icon}}</span>{{.Label}}</span>{{end}}
+</div>
+<div class="grid2">
+<section class="box" aria-labelledby="h-stay"><h3 id="h-stay">Stay</h3>
+<dl class="facts">
+<dt>Dates</dt><dd class="num">{{.DateRange}}</dd>
+<dt>Nights</dt><dd class="num">{{.R.Nights}}</dd>
+<dt>Guests</dt><dd>{{.Guests}}</dd>
+<dt>Quoted total</dt><dd class="num">{{.Total}}</dd>
+<dt>{{if eq .R.ContactKind "phone"}}Phone{{else}}Email{{end}}</dt><dd>{{if .ContactURL}}<a href="{{.ContactURL}}" style="text-decoration:underline">{{.R.Contact}}</a>{{else}}{{.R.Contact}}{{end}}</dd>
+<dt>Language</dt><dd>{{.Lang}}</dd>
+{{if .R.Note}}<dt>Note</dt><dd>{{.R.Note}}</dd>{{end}}
+<dt>Created</dt><dd class="num">{{.Created}}</dd>
+<dt>Updated</dt><dd class="num">{{.Updated}}</dd>
+</dl>
+<p class="ro-note">Read-only. Changes are made by Ryan's agent.</p>
+</section>
+<section class="box" aria-labelledby="h-tl"><h3 id="h-tl">Timeline</h3>
+<ol class="tl">
+{{range .Timeline}}
+<li class="{{if .Done}}done{{end}}{{if .Future}} future{{end}}"><span class="dot" aria-hidden="true">{{.Dot}}</span>
+<div class="tl-title">{{.Title}}</div>
+<div class="tl-meta">{{.MetaDate}} · <span class="actor">{{.Actor}}</span></div>
+{{if .Note}}<div class="tl-note">{{.Note}}</div>{{end}}
+</li>
+{{end}}
+</ol>
+</section>
+</div>
+</div>
+</div>
+</div>
+{{template "panel-theme-script" .}}
+</body>
+</html>

@@ -28,7 +28,7 @@ func TestAtomicWriteReplacesWholeFile(t *testing.T) {
 
 	var many []reservation
 	for i := 0; i < 50; i++ {
-		many = append(many, reservation{ID: "enq_0000000000000001", Version: 1, Status: "new", TotalEurText: "1", ReceivedAt: time.Now().UTC()})
+		many = append(many, reservation{ID: "enq_0000000000000001", Version: 1, Status: "received", TotalEurText: "1", ReceivedAt: time.Now().UTC()})
 	}
 	store := newReservationStore(path, nil)
 	require.NoError(t, store.load())
@@ -43,7 +43,7 @@ func TestAtomicWriteReplacesWholeFile(t *testing.T) {
 func TestQuotedTotalUnchangedOnApprove(t *testing.T) {
 	e, art, fake, store := newAdminTestEcho(t)
 	r := reservation{
-		ID: "enq_aaaaaaaaaaaaaaaa", Version: 1, ReceivedAt: time.Now().UTC(), Status: "new",
+		ID: "enq_aaaaaaaaaaaaaaaa", Version: 1, ReceivedAt: time.Now().UTC(), Status: "received",
 		Name: "Guest", Contact: "guest@example.com", ContactKind: "email",
 		Checkin: "2027-02-01", Checkout: "2027-02-04", Nights: 3,
 		TotalEurText: "1487.50", Lang: "en", History: []historyEntry{{At: time.Now().UTC(), Action: "received"}},
@@ -53,14 +53,14 @@ func TestQuotedTotalUnchangedOnApprove(t *testing.T) {
 		return nil
 	}))
 	cookie := loginAdmin(t, e)
-	csrf := extractCSRF(t, getAdminHTML(t, e, cookie, "/admin/reservations/enq_aaaaaaaaaaaaaaaa"))
+	csrf := extractCSRF(t, getAdminHTML(t, e, cookie, "/admin/legacy/reservations/enq_aaaaaaaaaaaaaaaa"))
 	replyBody := "Hello — quoted total €1487.50 shown in mail."
 	form := "csrf=" + csrf + "&version=1&reply_text=" + urlQueryBody(replyBody) + "&draft_action=approve"
 	req := adminRequest(http.MethodPost, "/admin/reservations/enq_aaaaaaaaaaaaaaaa/preview", form)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
-	csrf = extractCSRF(t, getAdminHTML(t, e, cookie, "/admin/reservations/enq_aaaaaaaaaaaaaaaa"))
+	csrf = extractCSRF(t, getAdminHTML(t, e, cookie, "/admin/legacy/reservations/enq_aaaaaaaaaaaaaaaa"))
 	form = "csrf=" + csrf + "&version=2&draft_action=approve&confirm=primary"
 	req = adminRequest(http.MethodPost, "/admin/reservations/enq_aaaaaaaaaaaaaaaa/confirm", form)
 	req.AddCookie(cookie)

@@ -20,6 +20,8 @@ type adminConfig struct {
 	BackupKeep      int
 	UndoHold        time.Duration
 	TestLogin       bool
+	ActionsEnabled  bool
+	APIToken        string
 	Enabled         bool
 	GoogleTokenURL  string
 	GoogleAuthURL   string
@@ -74,6 +76,8 @@ func loadAdminConfig() adminConfig {
 		BackupKeep:        keep,
 		UndoHold:          undoHold,
 		TestLogin:         testLogin,
+		ActionsEnabled:    os.Getenv("ADMIN_ACTIONS_ENABLED") == "1",
+		APIToken:          strings.TrimSpace(os.Getenv("ADMIN_API_TOKEN")),
 		Enabled:           enabled,
 		GoogleTokenURL:    "https://oauth2.googleapis.com/token",
 		GoogleAuthURL:     "https://accounts.google.com/o/oauth2/v2/auth",

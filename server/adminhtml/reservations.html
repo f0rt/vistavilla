@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+{{template "panel-head" .}}
+<title>Vista Villa admin — Reservations</title>
+</head>
+<body class="panel-page">
+<div class="shell">
+{{template "panel-side" .}}
+<div class="content">
+{{template "panel-mbar" .}}
+{{template "panel-seg" .}}
+<div class="topbar">
+  <div><h1>Reservations</h1><p class="subtitle">Read-only. Ryan's agent approves, declines, cancels, reopens and records cleaning.</p></div>
+</div>
+<nav class="crumb" aria-label="Breadcrumb"><a href="/admin">Admin</a><span aria-hidden="true">›</span><span class="cur" aria-current="page">Reservations</span></nav>
+<nav class="tabs" aria-label="Sections"><a href="/admin" aria-current="page">Reservations <span class="n">({{.ResCount}})</span></a><a href="/admin/contacts">Contacts <span class="n">({{.ContactCount}})</span></a></nav>
+<div class="main">
+<form class="toolbar" method="get" action="/admin">
+<input type="hidden" name="stage" value="{{.Stage}}">
+<label class="search"><span class="mag" aria-hidden="true">⌕</span><input type="search" name="q" value="{{.Query}}" placeholder="Search guest, email or phone" aria-label="Search reservations"></label>
+<span class="sel"><select name="state" aria-label="Filter by state" onchange="this.form.submit()">
+<option value="">All states</option>
+<option value="received" {{if eq .StateFilter "received"}}selected{{end}}>Received</option>
+<option value="approved" {{if eq .StateFilter "approved"}}selected{{end}}>Approved</option>
+<option value="upcoming" {{if eq .StateFilter "upcoming"}}selected{{end}}>Upcoming</option>
+<option value="in_house" {{if eq .StateFilter "in_house"}}selected{{end}}>In the house</option>
+<option value="completed" {{if eq .StateFilter "completed"}}selected{{end}}>Completed</option>
+<option value="cleaning_notified" {{if eq .StateFilter "cleaning_notified"}}selected{{end}}>Cleaning company notified</option>
+<option value="cleaned" {{if eq .StateFilter "cleaned"}}selected{{end}}>Cleaned</option>
+<option value="declined" {{if eq .StateFilter "declined"}}selected{{end}}>Declined</option>
+<option value="cancelled_guest" {{if eq .StateFilter "cancelled_guest"}}selected{{end}}>Cancelled by guest</option>
+<option value="cancelled_host" {{if eq .StateFilter "cancelled_host"}}selected{{end}}>Cancelled by host</option>
+<option value="no_show" {{if eq .StateFilter "no_show"}}selected{{end}}>No-show</option>
+</select></span>
+<span class="sel sortsel"><span class="sortlab" aria-hidden="true">Sort by:</span><select name="sort" aria-label="Sort by" onchange="this.form.submit()">
+<option value="" {{if eq .Sort ""}}selected{{end}}>Updated (newest)</option>
+<option value="updated_asc" {{if eq .Sort "updated_asc"}}selected{{end}}>Updated (oldest)</option>
+<option value="arrival" {{if eq .Sort "arrival"}}selected{{end}}>Arrival date</option>
+<option value="name" {{if eq .Sort "name"}}selected{{end}}>Guest name</option>
+</select></span>
+<button type="submit" class="sr-only">Apply</button>
+</form>
+<div class="stages" role="group" aria-label="Filter by stage"><span class="lbl">Stage:</span>
+<a class="chip {{if eq .Stage ""}}active{{end}}" href="{{panelQS 1 .Query .StateFilter "" .Sort}}" aria-pressed="{{if eq .Stage ""}}true{{else}}false{{end}}">All <span class="n">({{index .StageCounts "all"}})</span></a>
+<a class="chip {{if eq .Stage "active"}}active{{end}}" href="{{panelQS 1 .Query .StateFilter "active" .Sort}}" aria-pressed="{{if eq .Stage "active"}}true{{else}}false{{end}}">Active <span class="n">({{index .StageCounts "active"}})</span></a>
+<a class="chip {{if eq .Stage "upcoming"}}active{{end}}" href="{{panelQS 1 .Query .StateFilter "upcoming" .Sort}}" aria-pressed="{{if eq .Stage "upcoming"}}true{{else}}false{{end}}">Upcoming <span class="n">({{index .StageCounts "upcoming"}})</span></a>
+<a class="chip {{if eq .Stage "inhouse"}}active{{end}}" href="{{panelQS 1 .Query .StateFilter "inhouse" .Sort}}" aria-pressed="{{if eq .Stage "inhouse"}}true{{else}}false{{end}}">In house <span class="n">({{index .StageCounts "inhouse"}})</span></a>
+<a class="chip {{if eq .Stage "turnover"}}active{{end}}" href="{{panelQS 1 .Query .StateFilter "turnover" .Sort}}" aria-pressed="{{if eq .Stage "turnover"}}true{{else}}false{{end}}">Turnover <span class="n">({{index .StageCounts "turnover"}})</span></a>
+<a class="chip {{if eq .Stage "past"}}active{{end}}" href="{{panelQS 1 .Query .StateFilter "past" .Sort}}" aria-pressed="{{if eq .Stage "past"}}true{{else}}false{{end}}">Past <span class="n">({{index .StageCounts "past"}})</span></a>
+<a class="chip {{if eq .Stage "closed"}}active{{end}}" href="{{panelQS 1 .Query .StateFilter "closed" .Sort}}" aria-pressed="{{if eq .Stage "closed"}}true{{else}}false{{end}}">Closed <span class="n">({{index .StageCounts "closed"}})</span></a>
+</div>
+<div class="panel"><table>
+<thead><tr><th scope="col">Guest</th><th scope="col">Dates</th><th scope="col">Nights</th><th scope="col">Total</th><th scope="col">Contact</th><th scope="col">State</th><th scope="col" aria-sort="descending">Updated</th></tr></thead>
+<tbody>
+{{range .Rows}}
+<tr><td class="guest"><a href="/admin/reservations/{{.ID}}"><span class="gn"><span class="gn__n">{{.GuestName}}</span>{{if .FakeTag}}<small class="gn__f">{{.FakeTag}}</small>{{end}}</span></a></td>
+<td class="num">{{.DateRange}}</td><td class="num">{{.Nights}}</td><td class="num">{{.Total}}</td>
+<td class="contact">{{.Contact}}<small>{{.ContactSub}}</small></td>
+<td><span class="st {{.StateClass}}"><span class="ic" aria-hidden="true">{{.StateIcon}}</span>{{.StateLabel}}</span>
+{{if .Flags}}<div class="flags">{{range .Flags}}<span class="fl {{.Class}}"><span aria-hidden="true">{{.Icon}}</span>{{.Label}}</span>{{end}}</div>{{end}}</td>
+<td class="when">{{.UpdatedDate}}<br>{{.UpdatedTime}}</td></tr>
+{{end}}
+</tbody></table></div>
+<ul class="cards">
+{{range .Rows}}
+<li class="card"><div class="card__top"><span class="card__name"><a href="/admin/reservations/{{.ID}}"><span class="gn"><span class="gn__n">{{.GuestName}}</span>{{if .FakeTag}}<small class="gn__f">{{.FakeTag}}</small>{{end}}</span></a></span><span><span class="st {{.StateClass}}"><span class="ic" aria-hidden="true">{{.StateIcon}}</span>{{.StateLabel}}</span></span></div>
+{{if .Flags}}<div class="flags">{{range .Flags}}<span class="fl {{.Class}}"><span aria-hidden="true">{{.Icon}}</span>{{.Label}}</span>{{end}}</div>{{end}}
+<dl><dt>Dates</dt><dd class="num">{{.DateRange}}</dd><dt>Nights</dt><dd class="num">{{.Nights}}</dd><dt>Total</dt><dd class="num">{{.Total}}</dd><dt>{{.ContactSub}}</dt><dd>{{.Contact}}</dd></dl>
+<p class="card__when">Updated {{.UpdatedDate}} {{.UpdatedTime}}</p></li>
+{{end}}
+</ul>
+<div class="pager"><span>Showing {{.Start}}–{{.End}} of {{.Total}} reservations</span>
+<nav class="pages" aria-label="Pagination">
+{{if gt .Page 1}}<a href="{{panelQS (minus .Page 1) .Query .StateFilter .Stage .Sort}}">‹ Prev</a>{{else}}<span class="pg dis" aria-disabled="true">‹ Prev</span>{{end}}
+{{range .Pages}}{{if eq . $.Page}}<a href="{{panelQS . $.Query $.StateFilter $.Stage $.Sort}}" aria-current="page">{{.}}</a>{{else}}<a href="{{panelQS . $.Query $.StateFilter $.Stage $.Sort}}">{{.}}</a>{{end}}{{end}}
+{{if lt .End .Total}}<a href="{{panelQS (plus .Page 1) .Query .StateFilter .Stage .Sort}}">Next ›</a>{{else}}<span class="pg dis" aria-disabled="true">Next ›</span>{{end}}
+</nav></div>
+</div>
+</div>
+</div>
+{{template "panel-theme-script" .}}
+</body>
+</html>
