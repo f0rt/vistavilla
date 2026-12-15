@@ -279,19 +279,19 @@
         <h2 id="mosaic-heading" class="section__title" data-i18n="mosaicTitle">Усетете вилата</h2>
         <div class="mosaic">
           <button type="button" class="mosaic__tile" data-open-lightbox="1">
-            <img src="img/thumbs/balcony.webp" alt="Балкон с гледка към Пирин" width="800" height="600" loading="lazy" decoding="async">
+            <img src="img/thumbs/balcony.webp" alt="" data-i18n-alt="mosaicBalconyAlt" width="800" height="600" loading="lazy" decoding="async">
             <span class="mosaic__label" data-i18n="mosaicBalcony">Балконът към Пирин</span>
           </button>
           <button type="button" class="mosaic__tile" data-open-lightbox="4">
-            <img src="img/thumbs/bedroom-2.webp" alt="Топла спалня" width="800" height="600" loading="lazy" decoding="async">
+            <img src="img/thumbs/bedroom-2.webp" alt="" data-i18n-alt="mosaicBedroomAlt" width="800" height="600" loading="lazy" decoding="async">
             <span class="mosaic__label" data-i18n="mosaicBedroom">Топла спалня</span>
           </button>
           <button type="button" class="mosaic__tile" data-open-lightbox="6">
-            <img src="img/thumbs/kitchen.webp" alt="Кухня" width="800" height="600" loading="lazy" decoding="async">
+            <img src="img/thumbs/kitchen.webp" alt="" data-i18n-alt="mosaicKitchenAlt" width="800" height="600" loading="lazy" decoding="async">
             <span class="mosaic__label" data-i18n="mosaicKitchen">Кухня</span>
           </button>
           <button type="button" class="mosaic__tile" data-open-lightbox="11">
-            <img src="img/thumbs/pirin-winter-morning.webp" alt="Зимен Пирин" width="800" height="600" loading="lazy" decoding="async">
+            <img src="img/thumbs/pirin-winter-morning.webp" alt="" data-i18n-alt="mosaicWinterAlt" width="800" height="600" loading="lazy" decoding="async">
             <span class="mosaic__label" data-i18n="mosaicWinter">Зимен Пирин</span>
           </button>
         </div>
@@ -323,11 +323,11 @@
           <div class="host-layout">
             <article class="host-card">
               <img id="host-card-photo" class="host-card__photo" src="img/host-miriana.webp" alt="" data-i18n-alt="hostImageAlt" width="96" height="96" loading="lazy" decoding="async">
-              <div class="host-card__main">
+              <div class="host-card__head">
                 <div class="host-card__name" data-i18n="hostCardRole">Миряна, домакин</div>
                 <p class="host-card__sub" data-i18n="hostCardSub">Отговаря лично · на български и английски</p>
-                <p class="host-card__bio" data-i18n="hostBio"></p>
               </div>
+              <p class="host-card__bio" data-i18n="hostBio"></p>
               <button type="button" class="phone-cta host-call host-card__phone tabular" data-phone-cta>
                 <span class="phone-cta__icon" aria-hidden="true"><i data-i="phone" class="s"></i></span><span class="phone-cta__text" data-i18n="phoneShowBtn">Покажи телефона</span>
               </button>
@@ -451,7 +451,7 @@
     <div class="dialog-card enquiry-modal" id="enquiry-dialog" role="dialog" aria-modal="true" aria-labelledby="enquiry-modal-heading" tabindex="-1">
       <div class="dialog-card__head">
         <h2 id="enquiry-modal-heading" data-i18n="formTitle">Запитване</h2>
-        <button type="button" class="icon-btn" id="enquiry-close" aria-label="Затвори"><span class="icon-btn__glyph" aria-hidden="true"><svg class="i" focusable="false"><use href="#i-close"/></svg></span></button>
+        <button type="button" class="icon-btn" id="enquiry-close" aria-label="Затвори" data-i18n-aria-label="modalClose"><span class="icon-btn__glyph" aria-hidden="true"><svg class="i" focusable="false"><use href="#i-close"/></svg></span></button>
       </div>
       <p class="enquiry-modal__summary num" id="enquiry-booking-summary" aria-live="polite"></p>
       <p class="field__hint" id="enquiry-required-hint" data-i18n="formRequiredHint">* задължително поле</p>
@@ -517,7 +517,7 @@
     <div class="dialog-card" id="privacy-dialog" role="dialog" aria-modal="true" tabindex="-1">
       <div class="dialog-card__head">
         <h2 id="privacy-heading" data-i18n="privacyTitle">Поверителност и лични данни</h2>
-        <button type="button" class="icon-btn" id="privacy-close" aria-label="Затвори"><span class="icon-btn__glyph" aria-hidden="true"><svg class="i" focusable="false"><use href="#i-close"/></svg></span></button>
+        <button type="button" class="icon-btn" id="privacy-close" aria-label="Затвори" data-i18n-aria-label="modalClose"><span class="icon-btn__glyph" aria-hidden="true"><svg class="i" focusable="false"><use href="#i-close"/></svg></span></button>
       </div>
       <div id="privacy-body"></div>
       <button type="button" class="btn-secondary" id="privacy-close-bottom" data-i18n="modalClose">Затвори</button>

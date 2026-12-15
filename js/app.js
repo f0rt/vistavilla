@@ -512,16 +512,9 @@ function renderBookingPromoTeaser(pricing) {
   if (condEl) condEl.textContent = '';
 
   if (heroBadge) {
-    const showSeasonal = pricing
-      ? pricing.showSeasonalBadge
-      : showsSeasonalPromoBadge(state.checkin, state.checkout);
-    if (showSeasonal) {
-      heroBadge.hidden = false;
-      setHeroPromoBadgeText(heroBadge, dict);
-    } else {
-      heroBadge.hidden = true;
-      heroBadge.textContent = '';
-    }
+    heroBadge.hidden = true;
+    heroBadge.textContent = '';
+    heroBadge.removeAttribute('title');
   }
 }
 
@@ -807,7 +800,7 @@ function updateEnquiryModalSummary() {
 }
 
 function heroPromoBadgeLabel(dict) {
-  if (typeof window !== 'undefined' && window.matchMedia('(max-width: 360px)').matches) {
+  if (typeof window !== 'undefined' && window.matchMedia('(max-width: 479px)').matches) {
     return dict.heroPromoBadgeShort || dict.heroPromoBadge;
   }
   return dict.heroPromoBadge;
@@ -1994,9 +1987,25 @@ async function loadBookingApi() {
           minLeadDays: Number(data.minLeadDays) >= 0 ? Number(data.minLeadDays) : 4,
           stacksWithCode: data.stacksWithCode !== false,
         };
+      } else {
+        apiPromo = {
+          active: false,
+          perNight: 0,
+          until: '',
+          minNights: 2,
+          minLeadDays: 4,
+          stacksWithCode: true,
+        };
       }
     } catch (_) {
-      // keep defaults — server quote is authoritative on submit
+      apiPromo = {
+        active: false,
+        perNight: 0,
+        until: '',
+        minNights: 2,
+        minLeadDays: 4,
+        stacksWithCode: true,
+      };
     }
   })();
   const loadConfig = (async () => {

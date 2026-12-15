@@ -435,9 +435,9 @@ svg.i.l {
 }
 .hero__badge {
   position: static;
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
-  max-width: calc(100% - 8rem);
+  max-width: calc(100% - 5.5rem);
   min-height: 34px;
   padding: 0 12px;
   border-radius: 999px;
@@ -477,14 +477,34 @@ svg.i.l {
   color: var(--scrim-ink);
 }
 .hero__cap-loc {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 8px;
-  color: var(--cta-bg);
+  align-self: flex-start;
+  max-width: 100%;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(11, 15, 19, 0.78);
+  color: #f5e6a8;
   font-size: 12px;
   font-weight: 650;
   letter-spacing: 0.14em;
   text-transform: uppercase;
+  text-shadow: 0 1px 2px rgba(11, 15, 19, 0.85);
+  box-shadow: 0 1px 8px rgba(11, 15, 19, 0.35);
+}
+@media (max-width: 767px) {
+  .hero__scrim {
+    height: 88%;
+    background: linear-gradient(
+      to top,
+      rgba(11, 15, 19, 0.98),
+      rgba(11, 15, 19, 0.92) 50%,
+      rgba(11, 15, 19, 0.55) 78%,
+      rgba(11, 15, 19, 0.15) 92%,
+      rgba(11, 15, 19, 0)
+    );
+  }
 }
 .hero__headline {
   margin: 8px 0 0;
@@ -618,6 +638,9 @@ svg.i.l {
   margin-top: 5px;
   font-size: 13.5px;
   color: var(--muted);
+}
+.booking-promo-callout[hidden] {
+  display: none !important;
 }
 .booking-promo-callout {
   display: flex;
@@ -1038,6 +1061,9 @@ body.date-picker-open .sel {
   font-size: 13px;
   line-height: 1.35;
 }
+.promo-notice[hidden] {
+  display: none !important;
+}
 .promo-notice:not([hidden]) {
   display: block;
 }
@@ -1276,8 +1302,9 @@ body.date-picker-open .sel {
 .host-layout {
   display: grid;
   gap: 14px;
+  grid-template-columns: 1fr;
 }
-@media (min-width: 768px) {
+@media (min-width: 1280px) {
   .host-layout {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: start;
@@ -1286,7 +1313,11 @@ body.date-picker-open .sel {
 .host-card {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);
-  gap: 16px;
+  grid-template-areas:
+    'photo head'
+    'bio bio'
+    'call call';
+  gap: 12px 16px;
   align-items: start;
   min-width: 0;
   background: var(--card);
@@ -1296,26 +1327,26 @@ body.date-picker-open .sel {
   box-shadow: var(--shadow);
 }
 .host-card__photo {
+  grid-area: photo;
   width: 96px;
   height: 96px;
   border-radius: 50%;
   object-fit: cover;
 }
-.host-card__main {
+.host-card__head {
+  grid-area: head;
   min-width: 0;
 }
-.host-card__phone {
-  grid-column: 1 / -1;
-  display: inline-flex;
-  width: 100%;
-  margin-top: 4px;
+.host-card__bio {
+  grid-area: bio;
 }
-@media (min-width: 520px) {
-  .host-card__phone {
-    grid-column: 2;
-    width: auto;
-    justify-self: start;
-  }
+.host-card__phone {
+  grid-area: call;
+  display: flex;
+  width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+  justify-content: center;
 }
 .house-rules-card {
   min-width: 0;
@@ -1334,7 +1365,8 @@ body.date-picker-open .sel {
   margin-top: 0;
 }
 .host-card__bio {
-  margin: 8px 0 0;
+  margin: 0;
+  min-width: 0;
   font-size: 14px;
   line-height: 1.45;
   color: var(--ink);
@@ -1966,6 +1998,22 @@ body.date-picker-open .sel {
 
 /* Tablet / small desktop */
 @media (min-width: 768px) and (max-width: 1099px) {
+  .hero-layout__grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(260px, 340px);
+    gap: 20px;
+    align-items: start;
+  }
+  .hero-layout__left {
+    grid-column: 1;
+  }
+  .booking-card {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: calc(var(--header-h) + 12px);
+    align-self: start;
+  }
   .site-header .header-actions > .phone-cta.call-link {
     display: inline-flex;
     position: relative;

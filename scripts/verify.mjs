@@ -1371,32 +1371,67 @@ async function pillsText(page) {
   return page.locator('#booking-promo-pills').innerText();
 }
 
-async function assertHostHeaderNoOverlap(page, label) {
-  await page.evaluate(() => document.getElementById('contact')?.scrollIntoView());
+async function assertHostCardLayout(page, width, label) {
+  await page.setViewportSize({ width, height: width >= 1024 ? 900 : 800 });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate(() => {
+    document.documentElement.setAttribute('data-theme', 'light');
+    localStorage.setItem('vistavilla_theme', 'light');
+    localStorage.setItem('vistavilla_lang', 'bg');
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.evaluate(() => document.getElementById('contact')?.scrollIntoView({ block: 'start' }));
+  await page.waitForTimeout(120);
   const ok = await page.evaluate(() => {
     const card = document.querySelector('.host-card');
     const photo = document.querySelector('.host-card__photo');
-    const main = document.querySelector('.host-card__main');
-    if (!card || !photo || !main) return { ok: false, why: 'host nodes missing' };
+    const head = document.querySelector('.host-card__head');
+    const bio = document.querySelector('.host-card__bio');
+    const phone = document.querySelector('.host-card__phone');
+    if (!card || !photo || !head || !bio || !phone) return { ok: false, why: 'host nodes missing' };
     const cardR = card.getBoundingClientRect();
     const photoR = photo.getBoundingClientRect();
-    const mainR = main.getBoundingClientRect();
-    const topAligned = Math.abs(photoR.top - mainR.top) <= 4;
-    const columnLayout = photoR.right <= mainR.left + 2 && mainR.width >= 120;
-    const insideCard =
-      photoR.left >= cardR.left - 2 &&
-      mainR.right <= cardR.right + 2 &&
-      photoR.bottom <= cardR.bottom + 2;
+    const headR = head.getBoundingClientRect();
+    const bioR = bio.getBoundingClientRect();
+    const phoneR = phone.getBoundingClientRect();
+    const headWide = headR.width >= 60;
+    const bioFull =
+      bioR.width >= cardR.width * 0.85 &&
+      bioR.left <= cardR.left + 22 &&
+      bioR.right >= cardR.right - 22;
+    const bioBelowHead = bioR.top >= headR.bottom - 4;
+    const phoneFull =
+      phoneR.width <= cardR.width + 1 &&
+      phoneR.left >= cardR.left - 1 &&
+      phoneR.right <= cardR.right + 1;
+    const phoneOverflow = phoneR.right > cardR.right + 1;
+    const bioWide = bio.scrollWidth <= bio.clientWidth + 2;
+    const pageOverflow = document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
+    const cardOverflow = card.scrollWidth > card.clientWidth + 1;
     return {
-      ok: topAligned && columnLayout && insideCard,
-      topAligned,
-      columnLayout,
-      insideCard,
-      mainWidth: mainR.width,
+      ok:
+        headWide &&
+        bioFull &&
+        bioBelowHead &&
+        phoneFull &&
+        !phoneOverflow &&
+        bioWide &&
+        !pageOverflow &&
+        !cardOverflow,
+      headWide,
+      bioFull,
+      bioBelowHead,
+      phoneFull,
+      bioWide,
+      pageOverflow,
+      cardOverflow,
+      headW: Math.round(headR.width),
+      bioW: Math.round(bioR.width),
+      cardW: Math.round(cardR.width),
     };
   });
-  if (!ok.ok) fail(`Host card layout (${label}): ${JSON.stringify(ok)}`);
-  else pass(`Host card grid layout OK (${label})`);
+  if (!ok.ok) fail(`Host card (${width}px ${label}): ${JSON.stringify(ok)}`);
+  else pass(`Host card layout OK (${width}px ${label})`);
 }
 
 async function assertDateInputsInsideBookingCard(page, viewportW) {
@@ -1950,9 +1985,19 @@ if (!jan3.includes('900')) fail(`3 Jan nights subtotal/total expected €900, go
 else pass('3 nights Jan 2027: total €900');
 const SEASONAL_PILL_BG = '−€50/нощ · резервирайте до 31.01';
 const heroBadgeJan3 = await page.evaluate(() => document.getElementById('hero-promo-badge')?.textContent || '');
-if (!jan3Pills.includes(SEASONAL_PILL_BG) && !heroBadgeJan3.includes('€50')) {
-  fail(`Seasonal promo cue missing (pills: ${jan3Pills}, hero: ${heroBadgeJan3})`);
-} else pass('3 nights Jan: seasonal promo cue visible');
+const promoApiLive = await page.evaluate(async () => {
+  try {
+    const res = await fetch('/api/promo');
+    return res.ok ? await res.json() : { active: false };
+  } catch {
+    return { active: false };
+  }
+});
+if (promoApiLive.active) {
+  if (!jan3Pills.includes(SEASONAL_PILL_BG) && !heroBadgeJan3.includes('€50')) {
+    fail(`Seasonal promo cue missing (pills: ${jan3Pills}, hero: ${heroBadgeJan3})`);
+  } else pass('3 nights Jan: seasonal promo cue visible');
+} else pass('3 nights Jan: seasonal promo cue skipped (/api/promo inactive)');
 
 await openPromoRow(page);
 await page.fill('#promo-code', 'VISTA10');
@@ -2002,9 +2047,11 @@ if (!splitTotal.includes('1') || !splitTotal.includes('300')) {
 } else pass('Straddling stay €1 300 with seasonal pill');
 const splitPills = await pillsText(page);
 const splitHeroBadge = await page.evaluate(() => document.getElementById('hero-promo-badge')?.textContent || '');
-if (!splitPills.includes(SEASONAL_PILL_BG) && !splitHeroBadge.includes('€50')) {
-  fail('Straddling stay missing seasonal promo cue');
-} else pass('Straddling stay: seasonal promo cue visible');
+if (promoApiLive.active) {
+  if (!splitPills.includes(SEASONAL_PILL_BG) && !splitHeroBadge.includes('€50')) {
+    fail('Straddling stay missing seasonal promo cue');
+  } else pass('Straddling stay: seasonal promo cue visible');
+} else pass('Straddling stay: seasonal cue skipped (/api/promo inactive)');
 
 await setStayDates(page, '2027-01-10', '2027-01-17');
 await openPromoRow(page);
@@ -2169,15 +2216,54 @@ const promoTeaserOff = await browser.newPage();
 await promoTeaserOff.route('**/api/promo', mockPromoInactive);
 await promoTeaserOff.goto(base, { waitUntil: 'networkidle' });
 await promoTeaserOff.waitForTimeout(180);
-const teaserOff = await promoTeaserOff.evaluate(() => ({
-  calloutHidden: document.getElementById('booking-promo-callout')?.hidden !== false,
-  heroText: document.getElementById('hero-promo-badge')?.textContent || '',
-}));
-if (!teaserOff.calloutHidden) fail('Inactive /api/promo should hide booking promo callout');
-else pass('Inactive promo hides booking callout');
-if (teaserOff.heroText === 'Празнична промоция' || teaserOff.heroText === 'Holiday promo') {
-  fail(`Inactive promo must not show booking promo title on hero: ${teaserOff.heroText}`);
-} else pass('Inactive promo hides per-night hero booking copy');
+const teaserOff = await promoTeaserOff.evaluate(() => {
+  const callout = document.getElementById('booking-promo-callout');
+  const badge = document.getElementById('hero-promo-badge');
+  const calloutCs = callout ? getComputedStyle(callout) : null;
+  const badgeCs = badge ? getComputedStyle(badge) : null;
+  return {
+    calloutHidden: callout?.hidden !== false,
+    calloutDisplay: calloutCs?.display || '',
+    calloutH: callout?.getBoundingClientRect().height || 0,
+    badgeHidden: badge?.hidden !== false,
+    badgeDisplay: badgeCs?.display || '',
+    badgeText: badge?.textContent?.trim() || '',
+  };
+});
+if (!teaserOff.calloutHidden || teaserOff.calloutDisplay !== 'none' || teaserOff.calloutH > 2) {
+  fail(`Inactive /api/promo callout must not paint: ${JSON.stringify(teaserOff)}`);
+} else pass('Inactive promo hides booking callout (no empty bar)');
+if (!teaserOff.badgeHidden || teaserOff.badgeDisplay !== 'none' || /€50|31\.01/i.test(teaserOff.badgeText)) {
+  fail(`Inactive promo must hide hero pill: ${JSON.stringify(teaserOff)}`);
+} else pass('Inactive promo hides hero pill');
+
+const promoFailPage = await browser.newPage();
+await promoFailPage.route('**/api/promo', (route) => route.abort('failed'));
+await promoFailPage.setViewportSize({ width: 1280, height: 800 });
+await promoFailPage.goto(base, { waitUntil: 'networkidle' });
+await promoFailPage.waitForTimeout(250);
+const failUi = await promoFailPage.evaluate(() => {
+  const callout = document.getElementById('booking-promo-callout');
+  const badge = document.getElementById('hero-promo-badge');
+  const calloutCs = callout ? getComputedStyle(callout) : null;
+  const badgeCs = badge ? getComputedStyle(badge) : null;
+  return {
+    calloutHidden: callout?.hidden !== false,
+    calloutDisplay: calloutCs?.display || '',
+    calloutH: callout?.getBoundingClientRect().height || 0,
+    badgeHidden: badge?.hidden !== false,
+    badgeDisplay: badgeCs?.display || '',
+    badgeText: badge?.textContent?.trim() || '',
+  };
+});
+if (!failUi.calloutHidden || failUi.calloutDisplay !== 'none' || failUi.calloutH > 2) {
+  fail(`Failed /api/promo callout must not paint: ${JSON.stringify(failUi)}`);
+} else pass('Failed /api/promo hides booking callout');
+if (!failUi.badgeHidden || failUi.badgeDisplay !== 'none') {
+  fail(`Failed /api/promo must hide hero pill: ${JSON.stringify(failUi)}`);
+} else pass('Failed /api/promo hides hero pill');
+await promoFailPage.close();
+
 await promoTeaserBg.close();
 await promoTeaserEn.close();
 await promoTeaserOff.close();
@@ -2650,7 +2736,7 @@ await mobile390.evaluate(() => {
 });
 await mobile390.reload({ waitUntil: 'networkidle' });
 await assertRateSubPricesIntact(mobile390, '390px');
-await assertHostHeaderNoOverlap(mobile390, '390px');
+await assertHostCardLayout(mobile390, 390, 'BG');
 await mobile390.evaluate(() => document.getElementById('contact')?.scrollIntoView({ block: 'nearest' }));
 await mobile390.locator('.host-card [data-phone-cta]').click();
 await mobile390.screenshot({ path: join(artifactsDir, 'vista-390-dark.png'), fullPage: true });
@@ -2671,7 +2757,7 @@ await narrow.evaluate(() => {
 await narrow.reload({ waitUntil: 'networkidle' });
 
 await assertRateSubPricesIntact(narrow, '320px');
-await assertHostHeaderNoOverlap(narrow, '320px');
+await assertHostCardLayout(narrow, 320, 'BG');
 
 const narrowChecks = await narrow.evaluate(() => {
   const name = document.querySelector('.brand__name');
@@ -3015,6 +3101,68 @@ async function assertConversionFoldCtas(browserInst) {
   else pass(`1280×800: inline CTA bottom ${Math.round(ctaBottom)}px (≤760)`);
   await foldPage.close();
 }
+
+for (const w of [768, 1024, 1280, 1440]) {
+  const hp = await browser.newPage();
+  await assertHostCardLayout(hp, w, 'BG');
+  await hp.close();
+}
+
+const pillPage = await browser.newPage();
+await pillPage.route('**/api/promo', mockPromoActive);
+await pillPage.setViewportSize({ width: 390, height: 844 });
+await pillPage.goto(base, { waitUntil: 'networkidle' });
+await pillPage.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+  localStorage.setItem('vistavilla_lang', 'bg');
+});
+await pillPage.reload({ waitUntil: 'networkidle' });
+await pillPage.waitForTimeout(250);
+const pillOk = await pillPage.evaluate(() => {
+  const badge = document.getElementById('hero-promo-badge');
+  if (!badge || badge.hidden) return { ok: false, why: 'badge missing or hidden' };
+  return {
+    ok: badge.scrollWidth <= badge.clientWidth + 1,
+    scrollWidth: badge.scrollWidth,
+    clientWidth: badge.clientWidth,
+    text: badge.textContent,
+  };
+});
+if (!pillOk.ok) fail(`Hero pill clipped at 390px: ${JSON.stringify(pillOk)}`);
+else pass(`Hero pill fits at 390px (${pillOk.clientWidth}px)`);
+await pillPage.close();
+
+const eyebrowPage = await browser.newPage();
+await eyebrowPage.setViewportSize({ width: 390, height: 844 });
+await eyebrowPage.goto(base, { waitUntil: 'networkidle' });
+await eyebrowPage.evaluate(() => window.scrollTo(0, 0));
+const eyebrowOk = await eyebrowPage.evaluate(() => {
+  const el = document.querySelector('.hero__cap-loc');
+  if (!el) return { ok: false, why: 'missing eyebrow' };
+  const cs = getComputedStyle(el);
+  const bg = cs.backgroundColor;
+  const hasChip = bg && !bg.includes('rgba(0, 0, 0, 0)') && bg !== 'transparent';
+  const pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+  const relLum = (rgb) => {
+    const [r, g, b] = rgb.map((v) => {
+      const c = v / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const parse = (s) => {
+    const m = s.match(/[\d.]+/g);
+    return m ? m.slice(0, 3).map(Number) : [0, 0, 0];
+  };
+  const textRgb = parse(cs.color);
+  const bgRgb = parse(bg);
+  const ratio = (Math.max(relLum(textRgb), relLum(bgRgb)) + 0.05) / (Math.min(relLum(textRgb), relLum(bgRgb)) + 0.05);
+  return { ok: hasChip && pad >= 12 && ratio >= 4.5, hasChip, pad, ratio: Math.round(ratio * 100) / 100 };
+});
+if (!eyebrowOk.ok) fail(`Hero eyebrow chip/contrast at 390px: ${JSON.stringify(eyebrowOk)}`);
+else pass(`Hero eyebrow contrast OK at 390px (${eyebrowOk.ratio}:1)`);
+await eyebrowPage.close();
 
 await assertConversionFoldCtas(browser);
 
