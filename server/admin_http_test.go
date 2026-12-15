@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -103,6 +105,60 @@ func TestSMTPFailureRecordsNotSent(t *testing.T) {
 	require.Equal(t, 1, fake.count())
 	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
 	require.Contains(t, html, "NOT sent")
+}
+
+func TestEnquiryPhoneContactAdminApproveFlow(t *testing.T) {
+	e, art, fake, store := newAdminTestEcho(t)
+	art.now = nil
+	art.admin.UndoHold = 200 * time.Millisecond
+	started := time.Now().Add(-10 * time.Second).UnixMilli()
+	body := map[string]any{
+		"name": "Phone Guest", "contact": "+359 00 000 000", "adults": 2, "children": 0,
+		"checkin": "2027-09-10", "checkout": "2027-09-13", "nights": 3, "total": 900,
+		"lang": "en", "form_started_at": started,
+	}
+	b, _ := json.Marshal(body)
+	req := httptest.NewRequest(http.MethodPost, "/api/enquiry", bytes.NewReader(b))
+	req.Host = "vistavilla.test"
+	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+
+	var id string
+	store.mu.Lock()
+	require.Len(t, store.doc.Reservations, 1)
+	id = store.doc.Reservations[0].ID
+	store.mu.Unlock()
+
+	cookie := loginAdmin(t, e)
+	flowConfirmPhone(t, e, cookie, id)
+	time.Sleep(300 * time.Millisecond)
+	getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	got, _ := store.get(id)
+	require.Equal(t, "approved", got.Status)
+	require.Equal(t, "not_applicable", got.Decision.Delivery)
+	require.Equal(t, 0, fake.count())
+}
+
+func TestPhoneApproveCompletesAfterUndoHoldRealClock(t *testing.T) {
+	e, art, fake, store := newAdminTestEcho(t)
+	art.now = nil
+	id := "enq_cccccccccccccccc"
+	r := baseRes(id)
+	r.Contact = "+359 00 000 000"
+	r.ContactKind = "phone"
+	seedRes(t, store, r)
+	cookie := loginAdmin(t, e)
+	flowConfirmPhone(t, e, cookie, id)
+	time.Sleep(120 * time.Millisecond)
+	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	got, _ := store.get(id)
+	require.Equal(t, "approved", got.Status)
+	require.NotNil(t, got.Decision)
+	require.Equal(t, "not_applicable", got.Decision.Delivery)
+	require.Equal(t, 0, fake.count())
+	require.Contains(t, html, "Reply by phone — nothing was emailed.")
 }
 
 func TestPhoneOnlySendsNothing(t *testing.T) {

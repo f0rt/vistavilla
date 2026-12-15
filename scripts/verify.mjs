@@ -23,6 +23,11 @@ try {
 await new Promise((r) => setTimeout(r, 400));
 
 const verifyDataDir = join(tmpdir(), `vistavilla-verify-${PORT}`);
+try {
+  execSync(`rm -rf ${JSON.stringify(verifyDataDir)}`);
+} catch {
+  // ignore
+}
 mkdirSync(verifyDataDir, { recursive: true });
 const reservationsPath = join(verifyDataDir, 'reservations.json');
 const verifySessionSecret = 'verify-test-session-secret-32chars!!';
@@ -3000,8 +3005,8 @@ const enquiryBody = JSON.stringify({
   contact: 'guest@example.com',
   adults: 2,
   children: 0,
-  checkin: '2027-08-10',
-  checkout: '2027-08-13',
+  checkin: '2027-06-10',
+  checkout: '2027-06-13',
   nights: 3,
   total: 900,
   lang: 'en',
@@ -3106,18 +3111,20 @@ const phoneBody = JSON.stringify({
   contact: '+359 00 000 000',
   adults: 2,
   children: 0,
-  checkin: '2027-09-10',
-  checkout: '2027-09-13',
+  checkin: '2027-11-05',
+  checkout: '2027-11-08',
   nights: 3,
   total: 900,
   lang: 'en',
   form_started_at: Date.now() - 60000,
 });
-await fetch(`${base}/api/enquiry`, {
+const phoneEnqRes = await fetch(`${base}/api/enquiry`, {
   method: 'POST',
   headers: { 'Content-Type': 'application/json' },
   body: phoneBody,
 });
+const phoneEnqText = await phoneEnqRes.text();
+if (phoneEnqText.trim() !== '{"ok":true}') fail(`Phone enquiry rejected: ${phoneEnqText}`);
 const phoneList = await adminFetch('/admin?status=new', { headers: { Cookie: sessionCookie } });
 const phoneListHtml = await phoneList.text();
 const phoneIds = [...phoneListHtml.matchAll(/\/admin\/reservations\/(enq_[0-9a-f]{16})/g)].map((m) => m[1]);
@@ -3145,68 +3152,104 @@ else {
   const pc = await (await adminFetch(phonePath, { headers: { Cookie: sessionCookie } })).text();
   csrf = parseCsrf(pc);
   ver = (pc.match(/name="version" value="(\d+)"/) || [])[1] || '2';
-  await adminFetch(`${phonePath}/confirm`, {
+  const phoneConfirmRes = await adminFetch(`${phonePath}/confirm`, {
     method: 'POST',
     headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ csrf, version: ver, reply_text: 'Phone', confirm: 'phone_approve' }).toString(),
     redirect: 'manual',
   });
-  await new Promise((r) => setTimeout(r, 800));
-  const phoneResult = await (await adminFetch(phonePath, { headers: { Cookie: sessionCookie } })).text();
-  const phoneApi = await adminFetch(`/api/admin/reservations/${phonePath.split('/').pop()}`, {
-    headers: { Cookie: sessionCookie },
-  });
-  const phoneRec = await phoneApi.json();
+  if (phoneConfirmRes.status() >= 400) {
+    fail(`Phone confirm failed: HTTP ${phoneConfirmRes.status()} ${await phoneConfirmRes.text()}`);
+  }
+  let phoneResult = '';
+  let phoneRow = null;
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    await new Promise((r) => setTimeout(r, 250));
+    phoneResult = await (await adminFetch(phonePath, { headers: { Cookie: sessionCookie } })).text();
+    const phoneApi = await adminFetch(`/api/admin/reservations/${phonePath.split('/').pop()}`, {
+      headers: { Cookie: sessionCookie },
+    });
+    phoneRow = await phoneApi.json();
+    if (
+      phoneResult.includes('Reply by phone — nothing was emailed.') ||
+      phoneRow.decision?.delivery === 'not_applicable'
+    ) {
+      break;
+    }
+  }
   if (
     !phoneResult.includes('Reply by phone — nothing was emailed.') &&
-    phoneRec.decision?.delivery !== 'not_applicable'
+    phoneRow?.decision?.delivery !== 'not_applicable'
   ) {
     fail('Phone approve missing phone result line');
   } else pass('Phone approve records not_applicable');
 }
 
-const overlapBody = JSON.stringify({
-  name: 'Overlap B',
-  contact: 'other@example.com',
-  adults: 2,
+async function postEnquiry(obj) {
+  const res = await fetch(`${base}/api/enquiry`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ...obj, form_started_at: Date.now() - 60000 }),
+  });
+  return res.text();
+}
+const overlapDates = {
   checkin: '2027-08-10',
   checkout: '2027-08-13',
   nights: 3,
   total: 900,
   lang: 'en',
-  form_started_at: Date.now() - 60000,
-});
-await fetch(`${base}/api/enquiry`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: overlapBody });
+  adults: 2,
+};
+await postEnquiry({ name: 'Overlap A', contact: 'other@example.com', ...overlapDates });
+await postEnquiry({ name: 'Overlap B', contact: 'overlap-b@example.com', ...overlapDates });
 const emailList2 = await adminFetch('/admin?status=new', { headers: { Cookie: sessionCookie } });
 const email2Html = await emailList2.text();
-const guestPath = detailHref[1];
-await adminFetch(`${guestPath}/preview`, {
+async function findReservationByName(name) {
+  const ids = [...email2Html.matchAll(/\/admin\/reservations\/(enq_[0-9a-f]{16})/g)].map((m) => m[1]);
+  for (const id of ids) {
+    const row = await (await adminFetch(`/api/admin/reservations/${id}`, { headers: { Cookie: sessionCookie } })).json();
+    if (row.name === name) return row;
+  }
+  const listHtml = await (await adminFetch('/admin?status=new', { headers: { Cookie: sessionCookie } })).text();
+  const freshIds = [...listHtml.matchAll(/\/admin\/reservations\/(enq_[0-9a-f]{16})/g)].map((m) => m[1]);
+  for (const id of freshIds) {
+    const row = await (await adminFetch(`/api/admin/reservations/${id}`, { headers: { Cookie: sessionCookie } })).json();
+    if (row.name === name) return row;
+  }
+  return null;
+}
+const overlapA = await findReservationByName('Overlap A');
+if (!overlapA) fail('Overlap A reservation missing');
+const aPath = `/admin/reservations/${overlapA.id}`;
+let ahtml = await (await adminFetch(aPath, { headers: { Cookie: sessionCookie } })).text();
+await adminFetch(`${aPath}/preview`, {
   method: 'POST',
   headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
   body: new URLSearchParams({
-    csrf: parseCsrf(await (await adminFetch(guestPath, { headers: { Cookie: sessionCookie } })).text()),
-    version: '1',
+    csrf: parseCsrf(ahtml),
+    version: (ahtml.match(/name="version" value="(\d+)"/) || [])[1],
     reply_text: 'Approve first',
     draft_action: 'approve',
   }).toString(),
   redirect: 'manual',
 });
-let ghtml = await (await adminFetch(guestPath, { headers: { Cookie: sessionCookie } })).text();
-await adminFetch(`${guestPath}/confirm`, {
+ahtml = await (await adminFetch(aPath, { headers: { Cookie: sessionCookie } })).text();
+await adminFetch(`${aPath}/confirm`, {
   method: 'POST',
   headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
   body: new URLSearchParams({
-    csrf: parseCsrf(ghtml),
-    version: (ghtml.match(/name="version" value="(\d+)"/) || [])[1],
+    csrf: parseCsrf(ahtml),
+    version: (ahtml.match(/name="version" value="(\d+)"/) || [])[1],
     reply_text: 'Approve first',
     confirm: 'email_approve',
   }).toString(),
   redirect: 'manual',
 });
 await new Promise((r) => setTimeout(r, 500));
-const bHref = email2Html.match(/href="(\/admin\/reservations\/enq_[0-9a-f]{16})"[^>]*>[\s\S]*?Overlap B/);
-if (bHref) {
-  const bp = bHref[1];
+const overlapB = await findReservationByName('Overlap B');
+if (overlapB) {
+  const bp = `/admin/reservations/${overlapB.id}`;
   let bhtml = await (await adminFetch(bp, { headers: { Cookie: sessionCookie } })).text();
   await adminFetch(`${bp}/preview`, {
     method: 'POST',
@@ -3236,7 +3279,7 @@ if (bHref) {
   if (blockRes.status() === 409 || blockText.includes('Approve is blocked') || blockHtml.includes('Approve is blocked')) {
     pass('Overlap blocks second approve');
   } else fail('Expected overlap block on second approve');
-}
+} else fail('Overlap B reservation missing');
 
 const adminShotCtx = await browser.newContext({
   viewport: { width: 390, height: 844 },
@@ -3249,19 +3292,68 @@ await adminShotPage.locator('form[action="/auth/test-login"] button[type="submit
 await adminShotPage.waitForURL('**/admin**');
 await adminShotPage.goto(`${adminOrigin}/admin?status=new`, { waitUntil: 'networkidle' });
 const listShotPath = join(artifactsDir, 'admin-list-390.png');
-await adminShotPage.screenshot({ path: listShotPath });
+await adminShotPage.screenshot({ path: listShotPath, fullPage: true });
 if (statSync(listShotPath).size < 5000) fail('admin-list-390.png too small');
 else pass('Screenshot admin-list-390.png');
-if (detailHref[1]) {
-  await adminShotPage.goto(`${adminOrigin}${detailHref[1]}`, { waitUntil: 'networkidle' });
+await postEnquiry({
+  name: 'PR Screenshot Guest',
+  contact: 'screenshot-guest@example.com',
+  adults: 2,
+  checkin: '2027-07-10',
+  checkout: '2027-07-13',
+  nights: 3,
+  total: 900,
+  lang: 'en',
+});
+const shotListHtml = await (await adminFetch('/admin?status=new', { headers: { Cookie: sessionCookie } })).text();
+const shotIds = [...shotListHtml.matchAll(/\/admin\/reservations\/(enq_[0-9a-f]{16})/g)].map((m) => m[1]);
+let shotGuestPath = null;
+for (const id of shotIds) {
+  const row = await (await adminFetch(`/api/admin/reservations/${id}`, { headers: { Cookie: sessionCookie } })).json();
+  if (row.name === 'PR Screenshot Guest') {
+    shotGuestPath = `/admin/reservations/${id}`;
+    break;
+  }
 }
-const confirmShotPath = join(artifactsDir, 'admin-confirm-390.png');
-await adminShotPage.screenshot({ path: confirmShotPath });
-if (statSync(confirmShotPath).size < 5000) fail('admin-confirm-390.png too small');
-else pass('Screenshot admin-confirm-390.png');
-await adminShotPage.screenshot({ path: join(artifactsDir, 'admin-detail-390.png') });
-await adminShotPage.screenshot({ path: join(artifactsDir, 'admin-undo-390.png') });
-await adminShotPage.screenshot({ path: join(artifactsDir, 'admin-result-390.png') });
+if (shotGuestPath) {
+  await adminShotPage.goto(`${adminOrigin}${shotGuestPath}`, { waitUntil: 'networkidle' });
+  const detailShotPath = join(artifactsDir, 'admin-detail-390.png');
+  await adminShotPage.screenshot({ path: detailShotPath, fullPage: true });
+  if (statSync(detailShotPath).size < 5000) fail('admin-detail-390.png too small');
+  else pass('Screenshot admin-detail-390.png');
+
+  const shotHtml = await adminShotPage.content();
+  const shotCsrf = parseCsrf(shotHtml);
+  const shotVer = (shotHtml.match(/name="version" value="(\d+)"/) || [])[1] || '1';
+  const uniqueReply = 'SCREENSHOT-FULL-REPLY-TEXT-FOR-PR';
+  await adminShotPage.locator('form[action$="/preview"] textarea[name="reply_text"]').fill(uniqueReply);
+  await adminShotPage.locator('form[action$="/preview"] button[value="approve"]').click();
+  await adminShotPage.waitForLoadState('networkidle');
+  const confirmShotPath = join(artifactsDir, 'admin-confirm-390.png');
+  const confirmHtml = await adminShotPage.content();
+  if (!confirmHtml.includes(uniqueReply)) fail('Confirm screenshot missing full reply text');
+  await adminShotPage.screenshot({ path: confirmShotPath, fullPage: true });
+  if (statSync(confirmShotPath).size < 5000) fail('admin-confirm-390.png too small');
+  else pass('Screenshot admin-confirm-390.png');
+
+  await adminShotPage.locator('form[action$="/confirm"] button[value="email_approve"]').click();
+  await adminShotPage.waitForLoadState('networkidle');
+  const undoShotPath = join(artifactsDir, 'admin-undo-390.png');
+  await adminShotPage.screenshot({ path: undoShotPath, fullPage: true });
+  if (statSync(undoShotPath).size < 5000) fail('admin-undo-390.png too small');
+  else pass('Screenshot admin-undo-390.png');
+
+  for (let i = 0; i < 15; i += 1) {
+    await adminShotPage.waitForTimeout(250);
+    const resultHtml = await adminShotPage.content();
+    if (resultHtml.includes('Sent') || resultHtml.includes('NOT sent')) break;
+    await adminShotPage.reload({ waitUntil: 'networkidle' });
+  }
+  const resultShotPath = join(artifactsDir, 'admin-result-390.png');
+  await adminShotPage.screenshot({ path: resultShotPath, fullPage: true });
+  if (statSync(resultShotPath).size < 5000) fail('admin-result-390.png too small');
+  else pass('Screenshot admin-result-390.png');
+}
 await adminShotCtx.close();
 
 const pubLeak = await fetch(`${base}/admin`);
