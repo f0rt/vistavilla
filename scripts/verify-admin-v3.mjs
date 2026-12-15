@@ -81,6 +81,9 @@ export async function runAdminV3Verify(ctx) {
   if (!overdueHtml.includes('Test Guest Echo') || !overdueHtml.includes('Reply not sent ·')) {
     fail('Overdue list missing Echo reply-not-sent overdue');
   } else pass('Overdue filter reply overdue');
+  if (overdueHtml.includes('Waiting for ·') || !overdueHtml.includes('class="res-view all-view"')) {
+    fail('Overdue stage should use All-style table without Waiting-for column');
+  } else pass('Overdue All-style layout');
 
   const allHtml = await assertAdminHtmlPage({
     adminFetch, sessionCookie, path: '/admin?stage=all', fail, pass, label: 'All list',
@@ -208,8 +211,16 @@ export async function runAdminV3Verify(ctx) {
       if (!dates || !total) return null;
       return textLeft(total) - textRight(dates);
     });
-    if (todoGap == null || todoGap < 16) fail(`To do dates gap ${todoGap}`);
+    if (todoGap == null || todoGap < 19) fail(`To do dates gap ${todoGap}`);
     else pass('To do dates column spacing at 1280');
+    const tableFit = await page.evaluate(() => {
+      const panel = document.querySelector('.panel');
+      const table = document.querySelector('table.todo-view');
+      if (!panel || !table) return null;
+      return table.scrollWidth <= panel.clientWidth + 1;
+    });
+    if (tableFit !== true) fail('To do table wider than panel at 1280');
+    else pass('To do table fits panel at 1280');
   }
   await page.goto(`${adminOrigin}/admin?stage=all`, { waitUntil: 'networkidle' });
   const allGap = await page.evaluate(() => {
@@ -245,6 +256,26 @@ export async function runAdminV3Verify(ctx) {
   if (!segVisible || !sideHidden) fail('390 layout: seg visible and side hidden');
   else pass('390 phone shell');
   await mobile.close();
+
+  for (const w of [1280, 1440]) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, colorScheme: 'light' });
+    const p = await ctx.newPage();
+    await p.goto(`${adminOrigin}/auth/login`, { waitUntil: 'networkidle' });
+    await p.fill('input[name="email"]', 'admin@example.com');
+    await p.locator('form[action="/auth/test-login"] button[type="submit"]').click();
+    await p.waitForURL('**/admin**');
+    await p.goto(`${adminOrigin}/admin`, { waitUntil: 'networkidle' });
+    const fits = await p.evaluate(() => {
+      const panel = document.querySelector('.panel');
+      const table = document.querySelector('table.todo-view');
+      if (!panel || !table || getComputedStyle(table).display === 'none') return { skip: true };
+      return { ok: table.scrollWidth <= panel.clientWidth + 1 };
+    });
+    if (fits.skip) fail(`Width ${w}: expected visible todo table`);
+    else if (!fits.ok) fail(`Width ${w}: todo table wider than panel`);
+    else pass(`To do table fits panel at ${w}px`);
+    await ctx.close();
+  }
 
   for (const w of [1100, 1279]) {
     const ctx = await browser.newContext({ viewport: { width: w, height: 900 } });
@@ -285,5 +316,13 @@ export async function runAdminV3Verify(ctx) {
   pass('Screenshot in-house-reduced-motion.png');
   await rm.close();
 
+  ({ ctx: desk, page } = await loginDesk());
+  await page.goto(`${adminOrigin}/admin/contacts`, { waitUntil: 'networkidle' });
+  await setLightTheme(page);
+  await assertLightBody(page, 'contacts-1280-light');
+  const contactsHtml = await page.content();
+  if (contactsHtml.includes('&lt;svg')) fail('Contacts list escaped SVG in state pills');
+  else pass('Contacts state icons not escaped');
+  await saveShot(page, 'contacts-1280-light.png');
   await desk.close();
 }

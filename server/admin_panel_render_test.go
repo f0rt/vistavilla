@@ -11,6 +11,42 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestContactsPagesRenderStateIcons(t *testing.T) {
+	e, _, _, store := newAdminTestEcho(t)
+	now := time.Date(2026, 12, 15, 14, 0, 0, 0, time.UTC)
+	seedRes(t, store, reservation{
+		ID: "enq_contacts00000001", Version: 1, ReceivedAt: now, Status: "received",
+		Name: "SVG Contact Guest", Contact: "svg.fake@example.test", ContactKind: "email",
+		Checkin: "2027-02-01", Checkout: "2027-02-03", Nights: 2, TotalEurText: "500", Lang: "en",
+		History: []historyEntry{{At: now, Action: "received"}},
+	})
+	cookie := loginAdmin(t, e)
+	listBody := getAdminHTML(t, e, cookie, "/admin/contacts?q=SVG+Contact")
+	require.NotContains(t, listBody, "&lt;svg")
+	require.Contains(t, listBody, `<svg class="si"`)
+	key := contactKey("svg.fake@example.test", "email")
+	detailBody := getAdminHTML(t, e, cookie, "/admin/contacts/"+key)
+	require.NotContains(t, detailBody, "&lt;svg")
+	require.Contains(t, detailBody, `<svg class="si"`)
+}
+
+func TestOverdueStageUsesAllStyleTable(t *testing.T) {
+	e, art, _, store := newAdminTestEcho(t)
+	now := time.Date(2026, 12, 15, 14, 0, 0, 0, time.UTC)
+	art.setNow(now)
+	seedRes(t, store, reservation{
+		ID: "enq_overdue00000001", Version: 1, ReceivedAt: now, Status: "received",
+		Name: "Overdue Layout Guest", Contact: "od.fake@example.test", ContactKind: "email",
+		Checkin: "2027-01-01", Checkout: "2027-01-03", Nights: 2, TotalEurText: "500", Lang: "en",
+		History: []historyEntry{{At: now.Add(-72 * time.Hour), Action: "received"}},
+	})
+	cookie := loginAdmin(t, e)
+	body := getAdminHTML(t, e, cookie, "/admin?stage=overdue&q=Overdue+Layout")
+	require.Contains(t, body, `class="res-view all-view"`)
+	require.NotContains(t, body, "Waiting for ·")
+	require.Contains(t, body, `<th scope="col">Nights</th>`)
+}
+
 func TestAdminV7PanelChrome(t *testing.T) {
 	e, _, _, store := newAdminTestEcho(t)
 	now := time.Date(2026, 12, 15, 14, 0, 0, 0, time.UTC)

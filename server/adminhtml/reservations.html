@@ -52,8 +52,8 @@
 <a class="chip {{if eq .Stage "closed"}}active{{end}}" href="{{panelQS 1 .Query .StateFilter "closed" .Sort}}" aria-pressed="{{if eq .Stage "closed"}}true{{else}}false{{end}}">Closed <span class="n">({{index .StageCounts "closed"}})</span></a>
 </div>
 {{if .TodoCols}}<p class="todo-note">Everything waiting on someone: awaiting approval, awaiting deposit, cleaning not booked, cleaning booked but not done, or a reply not sent. Read-only.</p>{{end}}
-<div class="panel"><table class="res-view{{if .TodoCols}} todo-view{{end}}">
-{{if .TodoCols}}<colgroup><col class="c-guest"><col class="c-dates"><col class="c-total"><col class="c-contact"><col class="c-status"><col class="c-wait"><col class="c-updated"></colgroup>{{end}}
+<div class="panel"><table class="res-view {{.ResViewClass}}">
+{{if .TodoCols}}<colgroup><col class="c-guest"><col class="c-dates"><col class="c-total"><col class="c-contact"><col class="c-status"><col class="c-wait"><col class="c-updated"></colgroup>{{else}}<colgroup><col class="c-guest"><col class="c-dates"><col class="c-nights"><col class="c-total"><col class="c-contact"><col class="c-status"><col class="c-updated"></colgroup>{{end}}
 <thead><tr>
 <th scope="col">Guest</th><th scope="col">Dates</th>{{if not .TodoCols}}<th scope="col">Nights</th>{{end}}<th scope="col">Total</th><th scope="col">Contact</th>
 <th scope="col">Status</th>{{if .TodoCols}}<th scope="col">Waiting for ·<br>on whom</th>{{end}}<th scope="col" aria-sort="descending">Updated</th>
@@ -73,7 +73,7 @@
 <ul class="cards">
 {{range .Rows}}
 <li class="card"><div class="card__top"><span class="card__name"><a href="/admin/reservations/{{.ID}}"><span class="gn"><span class="gn__n">{{.GuestName}}</span>{{if .FakeTag}}<small class="gn__f">{{.FakeTag}}</small>{{end}}</span></a></span><span class="stcell"><span class="st {{.StatusClass}}">{{.StatusIcon}}{{.StatusLabel}}</span>{{if not $.TodoCols}}{{range .ExtraPills}}<span class="od-pill od-pill--item">{{.Icon}}{{.Label}}</span>{{end}}{{end}}</span></div>
-{{if $.TodoCols}}{{if or .WaitItems .ExtraPills}}<p class="card__wait">Waiting for: {{range $i, $w := .WaitItems}}{{if $i}}<br>{{end}}<span class="wait__item"><span class="wait__a {{$w.WaitClass}}">{{$w.Icon}}<span>{{$w.Label}}</span></span> — {{$w.Whom}}</span>{{end}}{{range .ExtraPills}}<br><span class="od-pill od-pill--item">{{.Icon}}{{.Label}}</span>{{end}}</p>{{end}}{{end}}
+{{if $.TodoCols}}{{if or .WaitItems .ExtraPills}}<p class="card__wait">Waiting for:<br>{{range $i, $w := .WaitItems}}<span class="wait__item"><span class="wait__a {{$w.WaitClass}}">{{$w.Icon}}<span>{{$w.Label}}</span></span><br><span class="wait__b">{{$w.Whom}}</span></span>{{end}}{{range .ExtraPills}}<span class="wait__item"><span class="od-pill od-pill--item">{{.Icon}}{{.Label}}</span><br><span class="wait__b wait__b--pill">{{.Whom}}</span></span>{{end}}</p>{{end}}{{end}}
 <dl><dt>Dates</dt><dd class="num">{{.CardDateRange}}</dd><dt>Nights</dt><dd class="num">{{.Nights}}</dd><dt>Total</dt><dd class="num">{{.Total}}</dd><dt>{{.ContactSub}}</dt><dd>{{.Contact}}</dd></dl>
 <p class="card__when">Updated {{.UpdatedDate}} {{.UpdatedTime}}</p></li>
 {{end}}

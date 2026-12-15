@@ -2,14 +2,17 @@ package main
 
 import (
 	"fmt"
+	"html/template"
 	"strings"
 	"time"
+
+	"github.com/f0rt/vistavilla/server/adminhtml"
 )
 
 type timelineItem struct {
 	Done, Future     bool
 	TlClass          string
-	DotHTML          string
+	DotHTML          template.HTML
 	Title            string
 	MetaDate         string
 	Actor            string
@@ -36,8 +39,8 @@ func buildReservationTimeline(r reservation, now time.Time) []timelineItem {
 		case "deposit_paid":
 			items = append(items, timelineItem{
 				Done: true, TlClass: "tl6-paid", Title: "Deposit paid",
-				MetaDate: adminTimeFormat(h.At), Actor: "Ryan's agent",
-				Note: "The deposit counts as the guest's confirmation.",
+				MetaDate: adminTimeFormat(h.At), Actor: "Guest",
+				Note: "Paid by the guest and recorded by Ryan's agent. The deposit counts as the guest's confirmation.",
 			})
 		case "cleaning_booked":
 			note := strings.TrimSpace(h.Detail)
@@ -55,6 +58,14 @@ func buildReservationTimeline(r reservation, now time.Time) []timelineItem {
 			})
 		case "api_state_set":
 			title := apiHistoryTitle(h.Detail, r.Status)
+			if strings.EqualFold(title, "Approved") {
+				items = append(items, timelineItem{
+					Done: true, TlClass: "tl6-done", Title: "Approved",
+					MetaDate: adminTimeFormat(h.At), Actor: "Ryan's agent",
+					Note: approvedTimelineNote(r),
+				})
+				continue
+			}
 			items = append(items, timelineItem{
 				Done: true, TlClass: timelineClassForTitle(title), Title: title,
 				MetaDate: adminTimeFormat(h.At), Actor: timelineActorLabel(h.Actor),
@@ -62,9 +73,9 @@ func buildReservationTimeline(r reservation, now time.Time) []timelineItem {
 			})
 		case "approved", "approve":
 			items = append(items, timelineItem{
-				Done: true, TlClass: "tl6-paid", Title: "Approved",
-				MetaDate: adminTimeFormat(h.At), Actor: timelineActorLabel(h.Actor),
-				Note: strings.TrimSpace(h.Detail),
+				Done: true, TlClass: "tl6-done", Title: "Approved",
+				MetaDate: adminTimeFormat(h.At), Actor: "Ryan's agent",
+				Note: approvedTimelineNote(r),
 			})
 		case "denied", "deny", "declined":
 			items = append(items, timelineItem{
@@ -105,7 +116,39 @@ func buildReservationTimeline(r reservation, now time.Time) []timelineItem {
 		appendArrivalTimeline(&items, r, now, ci, co, eff)
 	}
 
-	return dedupeTimeline(items)
+	return applyTimelineDots(dedupeTimeline(items))
+}
+
+func approvedTimelineNote(r reservation) string {
+	dl := depositDeadline(r)
+	return fmt.Sprintf("Approved by Ryan's agent. Deposit requested; due by %s or 7 days before arrival, whichever is first.", adminTimeFormat(dl))
+}
+
+func applyTimelineDots(items []timelineItem) []timelineItem {
+	for i := range items {
+		items[i].DotHTML = timelineDotHTML(items[i])
+	}
+	return items
+}
+
+func timelineDotHTML(it timelineItem) template.HTML {
+	switch it.Title {
+	case "Received":
+		return adminhtml.LucideIconClass("inbox", "si si--tl", 16)
+	case "Approved":
+		return adminhtml.LucideIconClass("check", "si si--tl", 16)
+	case "Deposit paid":
+		return adminhtml.LucideIconClass("badge-check", "si si--tl", 16)
+	case "Cleaning booked", "Cleaning done":
+		return adminhtml.LucideIconClass("calendar-check", "si si--tl", 16)
+	case "Arrival":
+		return adminhtml.LucideIconClass("palm", "si si--tl", 16)
+	default:
+		if strings.Contains(strings.ToLower(it.Title), "declin") {
+			return adminhtml.LucideIconClass("circle-x", "si si--tl", 16)
+		}
+		return adminhtml.LucideIconClass("circle-check", "si si--tl", 16)
+	}
 }
 
 func appendArrivalTimeline(items *[]timelineItem, r reservation, now, ci, co time.Time, eff string) {
@@ -120,8 +163,7 @@ func appendArrivalTimeline(items *[]timelineItem, r reservation, now, ci, co tim
 	arrivalDone := !sofiaDay(now).Before(ci)
 	*items = append(*items, timelineItem{
 		Done: arrivalDone, Future: !arrivalDone, TlClass: "tl6-upcoming", Title: "Arrival",
-		MetaDate: plannedOrAt(arrivalDone, ci), Actor: "System",
-		Note: "Automatic on the arrival date.",
+		MetaDate: plannedOrAt(arrivalDone, ci),
 	})
 	if !sofiaDay(now).Before(co) {
 		*items = append(*items, timelineItem{
@@ -151,12 +193,14 @@ func cleaningBookedNote(r reservation) string {
 		return "Book cleaning before arrival."
 	}
 	dayBefore := ci.AddDate(0, 0, -1)
-	return fmt.Sprintf("Cleaning should be completed by the day before arrival (%s).", dayBefore.In(sofiaLoc()).Format("02.01.2006"))
+	return fmt.Sprintf("Cleaning is arranged for the day before arrival (%s).", dayBefore.In(sofiaLoc()).Format("02.01.2006"))
 }
 
 func timelineClassForTitle(title string) string {
 	switch strings.ToLower(title) {
-	case "approved", "deposit paid", "done", "upcoming", "cleaning booked", "cleaning done":
+	case "approved":
+		return "tl6-done"
+	case "deposit paid", "done", "upcoming", "cleaning booked", "cleaning done":
 		return "tl6-paid"
 	case "received", "declined", "awaiting approval":
 		return "tl6-approval"

@@ -116,8 +116,6 @@ func (sv *stayView) fillStatusPill(r reservation, now time.Time, eff string) {
 		sv.setPill("Awaiting deposit", "s7-deposit", "wallet", "awaiting_deposit", depositDeadline(r), true, now, true)
 	case eff == "approved" && r.DepositPaid:
 		sv.setPill("Deposit paid", "s7-paid", "badge-check", "deposit_paid", time.Time{}, false, now, false)
-	case (eff == "approved" || eff == "upcoming") && r.DepositPaid && replyNotSentActive(r):
-		sv.setPill("Deposit paid", "s7-paid", "badge-check", "deposit_paid", time.Time{}, false, now, false)
 	case eff == "upcoming" && r.DepositPaid && r.CleaningBookedAt.IsZero() && r.CleaningDoneAt.IsZero():
 		if dl, ok := cleaningBookDeadline(r); ok {
 			sv.setPill("Cleaning not booked", "s7-cleanopen", "spray-can", "cleaning_not_booked", dl, true, now, true)
@@ -145,7 +143,7 @@ func (sv *stayView) fillWaiting(r reservation, now time.Time, eff string) {
 	if (eff == "approved" || eff == "upcoming") && !r.DepositPaid {
 		sv.Waiting = append(sv.Waiting, quietWait("deposit", "Deposit payment", "Guest", "w6-deposit"))
 	}
-	if eff == "upcoming" && r.CleaningBookedAt.IsZero() && r.CleaningDoneAt.IsZero() && !(r.DepositPaid && replyNotSentActive(r)) {
+	if eff == "upcoming" && r.CleaningBookedAt.IsZero() && r.CleaningDoneAt.IsZero() {
 		w := quietWait("clean_book", "Cleaning to be booked", "Ryan's agent", "w6-cleanopen")
 		dl, ok := cleaningBookDeadline(r)
 		if ok && !r.DepositPaid && statusOverdue(now, dl) {
@@ -347,14 +345,42 @@ func formatTableDateRange(checkin, checkout string) string {
 
 func sortKeyTodoOverdue(r reservation, now time.Time) (overdue bool, deadline time.Time, hasDL bool) {
 	sv := deriveStay(r, now)
-	if sv.HasSortDeadline {
-		return sv.InOverdue, sv.SortDeadline, true
+	overdue = sv.InOverdue
+	var worst time.Time
+	found := false
+	consider := func(dl time.Time, isOD bool) {
+		if !isOD {
+			return
+		}
+		if !found || dl.Before(worst) {
+			worst = dl
+			found = true
+		}
+	}
+	if sv.HasSortDeadline && sv.StatusOverdue {
+		consider(sv.SortDeadline, true)
 	}
 	if r.Decision != nil && r.Decision.Delivery == "not_sent" {
 		dl := r.Decision.At.Add(time.Duration(approvalReplyHours) * time.Hour)
-		return statusOverdue(now, dl), dl, true
+		consider(dl, statusOverdue(now, dl))
 	}
-	return sv.InOverdue, time.Time{}, false
+	for _, w := range sv.Waiting {
+		if !w.ShowAsPill || !w.Overdue {
+			continue
+		}
+		switch w.Key {
+		case "reply":
+			if r.Decision != nil {
+				dl := r.Decision.At.Add(time.Duration(approvalReplyHours) * time.Hour)
+				consider(dl, true)
+			}
+		case "clean_book":
+			if dl, ok := cleaningBookDeadline(r); ok {
+				consider(dl, true)
+			}
+		}
+	}
+	return overdue, worst, found
 }
 
 func stageMatchesV7(r reservation, now time.Time, stage string) bool {

@@ -127,9 +127,6 @@ func waitIconFor(key string) template.HTML {
 func listRowFromReservation(r reservation, now time.Time, store *reservationStore, todoCols bool) resListRow {
 	gn, fake := guestDisplayName(r)
 	dr := formatTableDateRange(r.Checkin, r.Checkout)
-	if !todoCols {
-		dr = formatDisplayDate(r.Checkin) + " – " + formatDisplayDate(r.Checkout)
-	}
 	sv := deriveStay(r, now)
 	sub := "Email"
 	if r.ContactKind == "phone" {
@@ -304,7 +301,11 @@ func (a *adminRuntime) handlePanelReservations(c echo.Context) error {
 	if stage == "" || stage == "todo" {
 		stage = "todo"
 	}
-	todoCols := stage == "todo" || stage == "overdue"
+	todoCols := stage == "todo"
+	resViewClass := "all-view"
+	if todoCols {
+		resViewClass = "todo-view"
+	}
 	var rows []resListRow
 	for _, r := range pageRows {
 		rows = append(rows, listRowFromReservation(r, now, a.store, todoCols))
@@ -321,7 +322,7 @@ func (a *adminRuntime) handlePanelReservations(c echo.Context) error {
 		"Start": start + 1, "End": end,
 		"Pages": panelPages(page, total, panelPageSize),
 		"Query": c.QueryParam("q"), "StateFilter": c.QueryParam("state"),
-		"Stage": stage, "Sort": c.QueryParam("sort"), "TodoCols": todoCols,
+		"Stage": stage, "Sort": c.QueryParam("sort"), "TodoCols": todoCols, "ResViewClass": resViewClass,
 		"StageCounts": sc, "ResCount": len(a.store.all()), "ContactCount": contactsN,
 		"Tab": "reservations",
 	})
@@ -388,12 +389,14 @@ type contactRow struct {
 	Key, Name, FakeTag, Contact, KindLabel, ChannelIcon string
 	ResCount                                            int
 	LastStay                                            string
-	StateClass, StateIcon, StateLabel                   string
+	StateClass, StateLabel                              string
+	StateIcon                                         template.HTML
 }
 
 type contactResRow struct {
 	ID, DateRange, Nights, Total, ReceivedWhen string
-	StateClass, StateIcon, StateLabel          string
+	StateClass, StateLabel                       string
+	StateIcon                                   template.HTML
 }
 
 func contactKey(contact, kind string) string {
@@ -456,7 +459,7 @@ func buildContacts(rs []reservation, now time.Time) []contactRow {
 		out = append(out, contactRow{
 			Key: k, Name: gn, FakeTag: fake, Contact: a.contact, KindLabel: kind, ChannelIcon: icon,
 			ResCount: a.count, LastStay: stayDateRange(a.latest),
-			StateClass: sv.StatusClass, StateIcon: string(adminhtml.LucideIcon(sv.Icon, 16)), StateLabel: sv.Label,
+			StateClass: sv.StatusClass, StateIcon: adminhtml.LucideIcon(sv.Icon, 16), StateLabel: sv.Label,
 		})
 	}
 	return out
@@ -575,7 +578,7 @@ func (a *adminRuntime) handlePanelContact(c echo.Context) error {
 		hist = append(hist, contactResRow{
 			ID: r.ID, DateRange: dr, Nights: nights, Total: euroDisplay(r.TotalEurText),
 			ReceivedWhen: adminTimeFormat(r.ReceivedAt),
-			StateClass: sv.StatusClass, StateIcon: string(adminhtml.LucideIcon(sv.Icon, 16)), StateLabel: sv.Label,
+			StateClass: sv.StatusClass, StateIcon: adminhtml.LucideIcon(sv.Icon, 16), StateLabel: sv.Label,
 		})
 	}
 

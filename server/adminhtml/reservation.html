@@ -36,7 +36,7 @@
 <section class="box" aria-labelledby="h-tl"><h3 id="h-tl">Timeline</h3>
 <ol class="tl">
 {{range .Timeline}}
-<li class="{{if .Done}}done{{end}}{{if .Future}} future{{end}}{{if .TlClass}} {{.TlClass}}{{end}}"><span class="dot" aria-hidden="true"></span>
+<li class="{{if .Done}}done{{end}}{{if .Future}} future{{end}}{{if .TlClass}} {{.TlClass}}{{end}}"><span class="dot" aria-hidden="true">{{.DotHTML}}</span>
 <div class="tl-title">{{.Title}}</div>
 <div class="tl-meta">{{.MetaDate}}{{if .Actor}} · <span class="actor">{{.Actor}}</span>{{end}}</div>
 {{if .Note}}<div class="tl-note">{{.Note}}</div>{{end}}

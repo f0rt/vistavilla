@@ -35,11 +35,11 @@ func TestDeriveStayTruthTableClosed(t *testing.T) {
 }
 
 func TestDeriveStayDepositBeatsCleaningWait(t *testing.T) {
-	now := pinSofia(2026, 12, 15, 16, 0, 0)
+	now := pinSofia(2026, 12, 19, 11, 0, 0)
 	r := reservation{
-		Status: "approved", Checkin: "2026-12-25", Checkout: "2026-12-27",
-		ReceivedAt: pinSofia(2026, 12, 15, 10, 0, 0),
-		History: []historyEntry{{At: pinSofia(2026, 12, 15, 10, 0, 0), Action: "received"}, {At: pinSofia(2026, 12, 15, 12, 0, 0), Action: "api_state_set", Actor: "api", Detail: "received → approved"}},
+		Status: "approved", Checkin: "2027-01-02", Checkout: "2027-01-04",
+		ReceivedAt: pinSofia(2026, 12, 18, 10, 0, 0),
+		History: []historyEntry{{At: pinSofia(2026, 12, 18, 10, 0, 0), Action: "received"}, {At: pinSofia(2026, 12, 18, 10, 30, 0), Action: "api_state_set", Actor: "api", Detail: "received → approved"}},
 	}
 	sv := deriveStay(r, now)
 	require.Equal(t, "Awaiting deposit", sv.Label)
@@ -127,6 +127,50 @@ func TestReplyNotSentOverdueBoundary(t *testing.T) {
 			require.Contains(t, w.Label, "Reply not sent · 1h")
 		}
 	}
+}
+
+func TestDepositPaidReplyNotSentStillShowsCleaningWait(t *testing.T) {
+	now := time.Date(2026, 12, 15, 14, 0, 0, 0, time.UTC)
+	r := reservation{
+		Status: "approved", DepositPaid: true,
+		Checkin: "2026-12-18", Checkout: "2026-12-20",
+		ReceivedAt: now,
+		History: []historyEntry{
+			{At: now, Action: "received"},
+			{At: now, Action: "api_state_set", Actor: "api", Detail: "received → approved"},
+			{At: now, Action: "deposit_paid", Actor: "api"},
+		},
+		Decision: &decisionRecord{
+			At: time.Date(2026, 12, 15, 12, 0, 0, 0, time.UTC), Delivery: "not_sent",
+		},
+	}
+	sv := deriveStay(r, now)
+	var labels []string
+	for _, w := range sv.Waiting {
+		labels = append(labels, w.Label)
+	}
+	require.Contains(t, labels, "Cleaning to be booked")
+}
+
+func TestSortTodoOverdueUsesWorstItemDeadline(t *testing.T) {
+	now := time.Date(2026, 12, 15, 14, 0, 0, 0, time.UTC)
+	echo := reservation{
+		Status: "approved", Name: "Echo",
+		Checkin: "2027-03-26", Checkout: "2027-03-28",
+		ReceivedAt: now,
+		History:    []historyEntry{{At: now, Action: "received"}, {At: time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC), Action: "api_state_set", Actor: "api", Detail: "received → approved"}},
+		Decision:   &decisionRecord{At: time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC), Delivery: "not_sent"},
+	}
+	papa := reservation{
+		Status: "approved", Name: "Papa",
+		Checkin: "2027-01-15", Checkout: "2027-01-18",
+		ReceivedAt: now,
+		History:    []historyEntry{{At: now, Action: "received"}, {At: time.Date(2026, 12, 13, 8, 0, 0, 0, time.UTC), Action: "api_state_set", Actor: "api", Detail: "received → approved"}},
+	}
+	_, dlEcho, okEcho := sortKeyTodoOverdue(echo, now)
+	_, dlPapa, okPapa := sortKeyTodoOverdue(papa, now)
+	require.True(t, okEcho && okPapa)
+	require.True(t, dlEcho.Before(dlPapa), "reply 2d overdue should sort before deposit 7h overdue")
 }
 
 func TestTodoVsAllReplyPillPlacement(t *testing.T) {
