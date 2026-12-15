@@ -29,6 +29,7 @@ type waitItemRow struct {
 
 type resListRow struct {
 	ID, GuestName, FakeTag, DateRange, CardDateRange, Nights, Total, Contact, ContactSub string
+	ContactHTML                                                                        template.HTML
 	StatusClass, StatusLabel                                             string
 	StatusIcon                                                           template.HTML
 	WaitItems, ExtraPills                                                []waitItemRow
@@ -60,6 +61,16 @@ func isSampleEmail(s string) bool {
 
 func isSampleReservation(r reservation) bool {
 	return isSampleEmail(r.Contact) || strings.Contains(r.Name, "FAKE")
+}
+
+func contactDisplayHTML(contact, kind string) template.HTML {
+	if kind != "email" || !strings.Contains(contact, "@") {
+		return template.HTML(template.HTMLEscapeString(contact))
+	}
+	at := strings.Index(contact, "@")
+	local := template.HTMLEscapeString(contact[:at]) + "@"
+	domain := template.HTMLEscapeString(contact[at+1:])
+	return template.HTML(local + "<wbr>" + domain)
 }
 
 func guestDisplayName(r reservation) (name, fake string) {
@@ -137,7 +148,7 @@ func listRowFromReservation(r reservation, now time.Time, store *reservationStor
 	return resListRow{
 		ID: r.ID, GuestName: gn, FakeTag: fake, DateRange: dr, CardDateRange: cardDR,
 		Nights: fmt.Sprintf("%d", r.Nights), Total: euroDisplay(r.TotalEurText),
-		Contact: r.Contact, ContactSub: sub,
+		Contact: r.Contact, ContactHTML: contactDisplayHTML(r.Contact, r.ContactKind), ContactSub: sub,
 		StatusClass: sv.StatusClass, StatusLabel: sv.Label,
 		StatusIcon:  adminhtml.LucideIcon(sv.Icon, 16),
 		WaitItems:   buildWaitRows(sv.Waiting),

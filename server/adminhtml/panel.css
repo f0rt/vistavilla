@@ -186,8 +186,7 @@ td.guest { min-width: 0; }
 .panel { overflow: hidden; }
 table { table-layout: auto; }
 thead th, tbody td { padding-left: 10px; padding-right: 10px; }
-td.contact { overflow-wrap: anywhere; }
-td.contact { overflow-wrap: normal; white-space: nowrap; }
+td.contact { overflow-wrap: normal; }
 .shell { grid-template-columns: 228px minmax(0, 1fr); }
 .main { padding-left: 22px; padding-right: 22px; }
 .topbar, .crumb { padding-left: 22px; padding-right: 22px; }
@@ -268,7 +267,9 @@ td.wait { white-space: normal; vertical-align: top; }
   .all-view col.c-contact { width: 15%; } .all-view col.c-status { width: 33%; } .all-view col.c-updated { width: 8.5%; }
   .todo-view col.c-guest { width: 14.5%; } .todo-view col.c-dates { width: 12%; } .todo-view col.c-total { width: 8%; }
   .todo-view col.c-contact { width: 14%; } .todo-view col.c-status { width: 30%; } .todo-view col.c-wait { width: 13.5%; } .todo-view col.c-updated { width: 8%; }
-  .todo-view td.contact { white-space: nowrap; }
+  .panel table.res-view td.contact { overflow: hidden; max-width: 0; line-height: 1.35; }
+  .todo-view td.contact { white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+  .all-view td.contact { white-space: normal; overflow-wrap: break-word; word-break: break-word; }
   .todo-view thead th { white-space: nowrap; }
 }
 .todo-view thead th:nth-last-child(2) { white-space: normal; }

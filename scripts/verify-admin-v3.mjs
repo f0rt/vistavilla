@@ -25,7 +25,7 @@ export function buildVerifyReservationsSeed() {
       { id: 'enq_a100000000000020', version: 1, received_at: t('2026-12-15T10:00:00Z'), status: 'approved', name: 'Test Guest Sierra', contact: 'sierra.fake@example.test', contact_kind: 'email', checkin: '2026-12-18', checkout: '2026-12-20', adults: 2, children: 0, nights: 2, total_eur_text: '500', lang: 'en', deposit_paid: true, deposit_paid_at: t('2026-12-15T11:00:00Z'), decision: { action: 'approve', actor_email: 'admin@example.com', at: t('2026-12-15T12:01:00Z'), reply_channel: 'email', delivery: 'not_sent', delivery_detail: 'SMTP unavailable in verify.' }, history: h([{ at: t('2026-12-15T10:00:00Z'), action: 'received' }, { at: t('2026-12-15T10:30:00Z'), action: 'api_state_set', actor: 'api', detail: 'received → approved' }, { at: t('2026-12-15T11:00:00Z'), action: 'deposit_paid', actor: 'api' }]) },
       { id: 'enq_a100000000000023', version: 1, received_at: t('2026-12-13T09:45:00Z'), status: 'approved', name: 'Test Guest Echo', contact: 'echo.fake@example.test', contact_kind: 'email', checkin: '2027-03-26', checkout: '2027-03-28', adults: 2, children: 0, nights: 2, total_eur_text: '500', lang: 'en', decision: { action: 'approve', actor_email: 'admin@example.com', at: t('2026-12-13T10:00:00Z'), reply_channel: 'email', delivery: 'not_sent', delivery_detail: 'SMTP unavailable in verify.' }, history: h([{ at: t('2026-12-13T09:45:00Z'), action: 'received' }, { at: t('2026-12-13T10:00:00Z'), action: 'api_state_set', actor: 'api', detail: 'received → approved' }]) },
       { id: 'enq_a100000000000016', version: 1, received_at: t('2026-12-15T13:00:00Z'), status: 'received', name: 'Test Guest Tango', contact: 'tango.fake@example.test', contact_kind: 'email', checkin: '2027-02-10', checkout: '2027-02-12', adults: 2, children: 0, nights: 2, total_eur_text: '500', lang: 'en', history: h([{ at: t('2026-12-15T13:00:00Z'), action: 'received' }]) },
-      { id: 'enq_a100000000000021', version: 1, received_at: t('2026-10-01T10:00:00Z'), status: 'received', name: 'Pager Guest One', contact: 'pager1.fake@example.test', contact_kind: 'email', checkin: '2027-04-01', checkout: '2027-04-03', adults: 2, children: 0, nights: 2, total_eur_text: '400', lang: 'en', history: h([{ at: t('2026-10-01T10:00:00Z'), action: 'received' }]) },
+      { id: 'enq_a100000000000021', version: 1, received_at: t('2026-10-01T10:00:00Z'), status: 'received', name: 'Pager Guest One', contact: 'pager1.verylonglocal.fake@example.test', contact_kind: 'email', checkin: '2027-04-01', checkout: '2027-04-03', adults: 2, children: 0, nights: 2, total_eur_text: '400', lang: 'en', history: h([{ at: t('2026-10-01T10:00:00Z'), action: 'received' }]) },
       { id: 'enq_a100000000000022', version: 1, received_at: t('2026-10-02T10:00:00Z'), status: 'received', name: 'Pager Guest Two', contact: 'pager2.fake@example.test', contact_kind: 'email', checkin: '2027-04-04', checkout: '2027-04-06', adults: 2, children: 0, nights: 2, total_eur_text: '400', lang: 'en', history: h([{ at: t('2026-10-02T10:00:00Z'), action: 'received' }]) },
     ],
   };
@@ -296,6 +296,69 @@ export async function runAdminV3Verify(ctx) {
     else pass(`Cards grid at ${w}px`);
     await ctx.close();
   }
+
+  const contactOverlapStages = [
+    { path: '/admin?q=Pager+Guest+One', label: 'todo' },
+    { path: '/admin?stage=overdue&q=Pager+Guest+One', label: 'overdue' },
+    { path: '/admin?stage=all&q=Pager+Guest+One', label: 'all' },
+  ];
+  for (const w of [1100, 1279, 1280, 1440]) {
+    for (const stage of contactOverlapStages) {
+      const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, colorScheme: 'light' });
+      const p = await ctx.newPage();
+      await p.goto(`${adminOrigin}/auth/login`, { waitUntil: 'networkidle' });
+      await p.fill('input[name="email"]', 'admin@example.com');
+      await p.locator('form[action="/auth/test-login"] button[type="submit"]').click();
+      await p.waitForURL('**/admin**');
+      await p.goto(`${adminOrigin}${stage.path}`, { waitUntil: 'networkidle' });
+      const overlap = await p.evaluate(() => {
+        const table = document.querySelector('table.res-view');
+        if (!table || getComputedStyle(table).display === 'none') {
+          return { skip: true };
+        }
+        const textRightIn = (el) => {
+          let max = el.getBoundingClientRect().left;
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) {
+            const parent = walker.currentNode.parentElement;
+            if (parent && parent.tagName === 'SMALL') continue;
+            const r = document.createRange();
+            r.selectNodeContents(walker.currentNode);
+            for (const rect of r.getClientRects()) {
+              max = Math.max(max, rect.right);
+            }
+          }
+          return max;
+        };
+        for (const row of table.querySelectorAll('tbody tr')) {
+          const contact = row.querySelector('td.contact');
+          const status = contact?.nextElementSibling;
+          if (!contact || !status) continue;
+          const contactBox = contact.getBoundingClientRect();
+          const statusBox = status.getBoundingClientRect();
+          const contentRight = textRightIn(contact);
+          if (contentRight > contactBox.right + 0.5) {
+            return { ok: false, reason: 'contact text past cell', contentRight, cellRight: contactBox.right };
+          }
+          if (contactBox.right > statusBox.left + 0.5) {
+            return { ok: false, reason: 'contact cell intersects status', contactRight: contactBox.right, statusLeft: statusBox.left };
+          }
+          if (contentRight > statusBox.left - 0.5) {
+            return { ok: false, reason: 'contact text into status column', contentRight, statusLeft: statusBox.left };
+          }
+        }
+        return { ok: true };
+      });
+      if (overlap.skip) pass(`${w}px ${stage.label}: contact overlap check skipped (cards layout)`);
+      else if (!overlap.ok) fail(`${w}px ${stage.label}: ${overlap.reason} ${JSON.stringify(overlap)}`);
+      else pass(`${w}px ${stage.label}: contact column contained`);
+      await ctx.close();
+    }
+  }
+
+  const pagerHtml = await adminFetch('/admin?q=Pager+Guest+One', { headers: { Cookie: sessionCookie } }).then((r) => r.text());
+  if (!pagerHtml.includes('verylonglocal.fake@<wbr>example.test')) fail('Long seed email missing @ wbr break');
+  else pass('Reservation list email wbr before domain');
 
   const rm = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
   const rpage = await rm.newPage();

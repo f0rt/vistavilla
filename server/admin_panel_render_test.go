@@ -11,6 +11,20 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestReservationListEmailContactUsesWbr(t *testing.T) {
+	e, _, _, store := newAdminTestEcho(t)
+	now := time.Date(2026, 12, 15, 14, 0, 0, 0, time.UTC)
+	seedRes(t, store, reservation{
+		ID: "enq_wbrtest00000001", Version: 1, ReceivedAt: now, Status: "received",
+		Name: "Wbr Guest", Contact: "long.local@example.test", ContactKind: "email",
+		Checkin: "2027-02-01", Checkout: "2027-02-03", Nights: 2, TotalEurText: "500", Lang: "en",
+		History: []historyEntry{{At: now, Action: "received"}},
+	})
+	cookie := loginAdmin(t, e)
+	body := getAdminHTML(t, e, cookie, "/admin?q=Wbr+Guest")
+	require.Contains(t, body, `long.local@<wbr>example.test`)
+}
+
 func TestContactsPagesRenderStateIcons(t *testing.T) {
 	e, _, _, store := newAdminTestEcho(t)
 	now := time.Date(2026, 12, 15, 14, 0, 0, 0, time.UTC)
