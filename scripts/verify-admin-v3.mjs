@@ -360,6 +360,59 @@ export async function runAdminV3Verify(ctx) {
   if (!pagerHtml.includes('verylonglocal.fake@<wbr>example.test')) fail('Long seed email missing @ wbr break');
   else pass('Reservation list email wbr before domain');
 
+  const pillSingleLineStages = [
+    { path: '/admin?stage=overdue&q=Sierra', label: 'overdue' },
+    { path: '/admin?stage=all&q=Sierra', label: 'all' },
+  ];
+  for (const w of [1100, 1280, 1440]) {
+    for (const stage of pillSingleLineStages) {
+      const ctx = await browser.newContext({ viewport: { width: w, height: 900 }, colorScheme: 'light' });
+      const p = await ctx.newPage();
+      await p.goto(`${adminOrigin}/auth/login`, { waitUntil: 'networkidle' });
+      await p.fill('input[name="email"]', 'admin@example.com');
+      await p.locator('form[action="/auth/test-login"] button[type="submit"]').click();
+      await p.waitForURL('**/admin**');
+      await p.goto(`${adminOrigin}${stage.path}`, { waitUntil: 'networkidle' });
+      const pills = await p.evaluate(() => {
+        const table = document.querySelector('table.res-view');
+        if (!table || getComputedStyle(table).display === 'none') return { skip: true };
+        const bad = [];
+        for (const pill of table.querySelectorAll('.stcell .st, .stcell .od-pill')) {
+          const range = document.createRange();
+          range.selectNodeContents(pill);
+          const tops = new Set();
+          for (const r of range.getClientRects()) tops.add(Math.round(r.top));
+          if (tops.size > 1) {
+            bad.push({ text: pill.textContent?.trim().slice(0, 48), lines: tops.size });
+          }
+        }
+        return bad.length ? { ok: false, bad } : { ok: true };
+      });
+      if (pills.skip) pass(`${w}px ${stage.label}: pill line-height check skipped (cards)`);
+      else if (!pills.ok) fail(`${w}px ${stage.label}: pill taller than one line ${JSON.stringify(pills.bad)}`);
+      else pass(`${w}px ${stage.label}: status pills single-line`);
+      await ctx.close();
+    }
+  }
+
+  const phoneCtx = await browser.newContext({ viewport: { width: 1280, height: 900 }, colorScheme: 'light' });
+  const phonePage = await phoneCtx.newPage();
+  await phonePage.goto(`${adminOrigin}/auth/login`, { waitUntil: 'networkidle' });
+  await phonePage.fill('input[name="email"]', 'admin@example.com');
+  await phonePage.locator('form[action="/auth/test-login"] button[type="submit"]').click();
+  await phonePage.waitForURL('**/admin**');
+  await phonePage.goto(`${adminOrigin}/admin?q=Bravo`, { waitUntil: 'networkidle' });
+  const phoneWrap = await phonePage.evaluate(() => {
+    const contact = document.querySelector('table.todo-view td.contact .contact__val--phone');
+    if (!contact) return { missing: true };
+  const lh = parseFloat(getComputedStyle(contact).lineHeight) || 16;
+    return { lines: Math.round(contact.getBoundingClientRect().height / lh), nowrap: getComputedStyle(contact).whiteSpace };
+  });
+  if (phoneWrap.missing) fail('Phone contact nowrap check: Bravo row missing');
+  else if (phoneWrap.lines > 1.2) fail(`Phone wrapped to ${phoneWrap.lines} lines at 1280`);
+  else pass('To do phone number single line at 1280');
+  await phoneCtx.close();
+
   const rm = await browser.newContext({ viewport: { width: 1280, height: 900 }, reducedMotion: 'reduce' });
   const rpage = await rm.newPage();
   await rpage.goto(`${adminOrigin}/auth/login`, { waitUntil: 'networkidle' });
@@ -387,5 +440,31 @@ export async function runAdminV3Verify(ctx) {
   if (contactsHtml.includes('&lt;svg')) fail('Contacts list escaped SVG in state pills');
   else pass('Contacts state icons not escaped');
   await saveShot(page, 'contacts-1280-light.png');
+
+  const contacts320 = await browser.newContext({ viewport: { width: 320, height: 844 }, colorScheme: 'light' });
+  const c320 = await contacts320.newPage();
+  await c320.goto(`${adminOrigin}/auth/login`, { waitUntil: 'networkidle' });
+  await c320.fill('input[name="email"]', 'admin@example.com');
+  await c320.locator('form[action="/auth/test-login"] button[type="submit"]').click();
+  await c320.waitForURL('**/admin**');
+  await c320.goto(`${adminOrigin}/admin/contacts`, { waitUntil: 'networkidle' });
+  const contactsOverflow = await c320.evaluate(() => {
+    const card = document.querySelector('.cards .card');
+    if (!card) return { skip: true };
+    const cardBox = card.getBoundingClientRect();
+    let overflow = false;
+    for (const dd of card.querySelectorAll('dd')) {
+      const r = dd.getBoundingClientRect();
+      if (r.right > cardBox.right + 1) overflow = true;
+    }
+    return { ok: !overflow, overflow };
+  });
+  await c320.screenshot({ path: join(artifactsDir, 'contacts-320-light.png'), fullPage: true });
+  pass('Screenshot contacts-320-light.png');
+  if (contactsOverflow.skip) fail('Contacts cards missing at 320');
+  else if (!contactsOverflow.ok) fail('Contacts card values overflow at 320');
+  else pass('Contacts card values contained at 320');
+  await contacts320.close();
+
   await desk.close();
 }

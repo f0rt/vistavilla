@@ -64,13 +64,16 @@ func isSampleReservation(r reservation) bool {
 }
 
 func contactDisplayHTML(contact, kind string) template.HTML {
-	if kind != "email" || !strings.Contains(contact, "@") {
+	if kind == "phone" {
+		return template.HTML(`<span class="contact__val contact__val--phone">` + template.HTMLEscapeString(contact) + `</span>`)
+	}
+	if !strings.Contains(contact, "@") {
 		return template.HTML(template.HTMLEscapeString(contact))
 	}
 	at := strings.Index(contact, "@")
 	local := template.HTMLEscapeString(contact[:at]) + "@"
 	domain := template.HTMLEscapeString(contact[at+1:])
-	return template.HTML(local + "<wbr>" + domain)
+	return template.HTML(`<span class="contact__val contact__val--email">` + local + "<wbr>" + domain + `</span>`)
 }
 
 func guestDisplayName(r reservation) (name, fake string) {

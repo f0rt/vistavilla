@@ -22,7 +22,7 @@ func TestReservationListEmailContactUsesWbr(t *testing.T) {
 	})
 	cookie := loginAdmin(t, e)
 	body := getAdminHTML(t, e, cookie, "/admin?q=Wbr+Guest")
-	require.Contains(t, body, `long.local@<wbr>example.test`)
+	require.Contains(t, body, `contact__val--email">long.local@<wbr>example.test`)
 }
 
 func TestContactsPagesRenderStateIcons(t *testing.T) {
