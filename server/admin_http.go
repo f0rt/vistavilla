@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"html/template"
 	"net"
 	"net/http"
@@ -28,6 +29,7 @@ type adminRuntime struct {
 func newAdminRuntime(cfg serverConfig, admin adminConfig, store *reservationStore, backup *backupManager, mailer mailSender, trusted []*net.IPNet) *adminRuntime {
 	tmpl := template.Must(template.New("").Funcs(template.FuncMap{
 		"eq": func(a, b string) bool { return a == b },
+		"ne": func(a, b string) bool { return a != b },
 	}).ParseFS(adminHTMLFS(), "*.html"))
 	return &adminRuntime{
 		cfg: cfg, admin: admin, store: store, backup: backup, mailer: mailer,
@@ -58,6 +60,8 @@ func registerAdminRoutes(e *echo.Echo, a *adminRuntime, oauthLimiter echo.Middle
 	e.POST("/admin/reservations/:id/preview", a.handlePreview, gate, noindex, sess)
 	e.POST("/admin/reservations/:id/confirm", a.handleConfirm, gate, noindex, sess)
 	e.POST("/admin/reservations/:id/undo", a.handleUndo, gate, noindex, sess)
+	e.POST("/admin/reservations/:id/retry-send", a.handleRetrySend, gate, noindex, sess)
+	e.POST("/admin/reservations/:id/mark-phone-replied", a.handleMarkPhoneReplied, gate, noindex, sess)
 
 	e.GET("/api/admin/reservations", a.handleAPIList, gate, noindex, sess)
 	e.GET("/api/admin/reservations/:id", a.handleAPIGet, gate, noindex, sess)
@@ -167,22 +171,32 @@ func (a *adminRuntime) handleAdminList(c echo.Context) error {
 	}
 	rs := a.store.listByStatus(status)
 	type item struct {
-		ID, Name, DateRange, Total, Age string
-		Nights                           int
+		ID, Name, DateRange, Total, Age, NightsLabel, OverlapLine string
+		BadgeOverlap, BadgePhone, BadgeMismatch, BadgeNotSent     bool
 	}
 	var items []item
 	now := a.nowTime()
 	for _, r := range rs {
 		dr := formatDisplayDate(r.Checkin) + " – " + formatDisplayDate(r.Checkout)
-		items = append(items, item{
-			ID: r.ID, Name: r.Name, DateRange: dr, Nights: r.Nights,
+		ol, blocked := overlapApprovedWarning(a, r)
+		it := item{
+			ID: r.ID, Name: r.Name, DateRange: dr, NightsLabel: nightsLabel(r.Nights),
 			Total: euroDisplay(r.TotalEurText), Age: formatAge(now.Sub(r.ReceivedAt)),
-		})
+			BadgePhone: r.ContactKind == "phone", BadgeMismatch: r.ClientTotalMismatch,
+			BadgeNotSent: deliveryNeedsAttention(r),
+		}
+		if blocked {
+			it.BadgeOverlap = true
+			it.OverlapLine = ol
+		}
+		items = append(items, it)
 	}
 	sess := adminSession(c)
 	return a.render(c, "list.html", map[string]any{
 		"BackupLine": a.backup.statusLine(), "CSRF": sess.CSRF,
 		"StatusFilter": status, "Items": items,
+		"CountNew": a.store.countByStatus("new"), "CountApproved": a.store.countByStatus("approved"),
+		"CountDenied": a.store.countByStatus("denied"),
 	})
 }
 
@@ -205,9 +219,7 @@ func (a *adminRuntime) handleAdminDetail(c echo.Context) error {
 			if err != nil {
 				return err
 			}
-			doc.Reservations[i].DraftReply = ""
-			doc.Reservations[i].DraftAction = ""
-			doc.Reservations[i].Version++
+			doc.Reservations[i].DraftStep = ""
 			return nil
 		})
 		return c.Redirect(http.StatusFound, "/admin/reservations/"+id)
@@ -223,60 +235,89 @@ func (a *adminRuntime) handleAdminDetail(c echo.Context) error {
 
 func (a *adminRuntime) renderDetail(c echo.Context, r reservation) error {
 	sess := adminSession(c)
-	lang := r.Lang
-	if lang != "en" {
-		lang = "bg"
+	showConfirm := r.DraftStep == "confirm" && r.Status == "new" && r.Pending == nil
+	approveT, _ := renderReplyTemplate(r.Lang, "approve", r)
+	denyT, _ := renderReplyTemplate(r.Lang, "deny", r)
+	draftEdit := approveT
+	if r.DraftReply != "" {
+		draftEdit = r.DraftReply
+	} else if r.DraftAction == "deny" {
+		draftEdit = denyT
 	}
-	showConfirm := r.DraftReply != "" && r.Status == "new" && r.Pending == nil
-	tmplDefault, _ := renderReplyTemplate(r.Lang, "approve", r)
-	history := formatHistoryHTML(r.History)
 	promo := r.Promo
 	if promo == "" {
 		promo = "No code"
 	}
-	overlapLine := ""
+	overlapNew := ""
 	if r.Status == "new" && r.Checkin != "" {
 		if a.store.hasOverlappingNew(r.ID, r.Checkin, r.Checkout) {
-			overlapLine = "Another new enquiry asks for overlapping dates."
+			overlapNew = "Another new enquiry asks for overlapping dates."
 		}
 	}
-	channel := "email"
-	channelLabel := "email"
+	overlapWarn, overlapBlocked := overlapApprovedWarning(a, r)
+	draftAction := r.DraftAction
+	if draftAction == "" {
+		draftAction = "approve"
+	}
+	confirmCh := "Email"
 	if r.ContactKind == "phone" {
-		channel = "phone"
-		channelLabel = "phone"
+		confirmCh = "Phone"
+	}
+	pendingSec := 0
+	pendingLine := ""
+	if r.Pending != nil {
+		pendingSec = pendingSecondsRemaining(a.nowTime(), r.Pending)
+		pendingLine = fmt.Sprintf("Sending in %d s. Nothing has been sent.", pendingSec)
+	}
+	showNotSent := deliveryNeedsAttention(r)
+	detail := ""
+	if r.Decision != nil && r.Decision.DeliveryDetail != "" {
+		detail = r.Decision.DeliveryDetail
+	}
+	sentLine := ""
+	if r.Decision != nil && r.Decision.Delivery == "sent" {
+		loc, _ := time.LoadLocation("Europe/Sofia")
+		sentLine = fmt.Sprintf("Sent %s to %s", r.Decision.At.In(loc).Format("15:04"), r.Contact)
+	}
+	if r.Decision != nil && r.Decision.Delivery == "not_applicable" {
+		sentLine = "Reply recorded by phone — nothing was emailed."
 	}
 	data := map[string]any{
 		"BackupLine": a.backup.statusLine(), "CSRF": sess.CSRF, "R": r,
-		"ShowConfirm": showConfirm, "DraftReply": r.DraftReply, "DraftAction": r.DraftAction,
-		"TemplateDefault": tmplDefault, "HistoryHTML": template.HTML(history),
-		"CheckinDisp": formatDisplayDate(r.Checkin), "CheckoutDisp": formatDisplayDate(r.Checkout),
+		"ShowConfirm": showConfirm, "DraftReply": r.DraftReply, "DraftAction": draftAction,
+		"DraftEdit": draftEdit, "HistoryHTML": formatHistoryList(r.History),
 		"DateRange": formatDisplayDate(r.Checkin) + " – " + formatDisplayDate(r.Checkout),
 		"Total": euroDisplay(r.TotalEurText), "PromoLabel": promo,
-		"OverlapNewLine": overlapLine, "Channel": channel, "ChannelLabel": channelLabel,
-		"Pending": r.Pending, "ResultLine": resultLine(r, lang),
-	}
-	if r.Pending != nil {
-		data["PendingLine"] = resultLine(r, lang)
+		"OverlapNewLine": overlapNew, "OverlapWarning": overlapWarn, "OverlapBlocked": overlapBlocked,
+		"Pending": r.Pending, "PendingLine": pendingLine, "PendingSeconds": pendingSec,
+		"StatusBadge": statusBadge(r.Status), "GuestsLabel": guestsLabel(r.Adults, r.Children),
+		"NightsLabel": nightsLabel(r.Nights), "TelHref": telHref(r.Contact),
+		"ReplyNotSent": showNotSent, "ShowNotSentPanel": showNotSent,
+		"DeliveryDetail": detail, "ConfirmPrimary": confirmPrimaryLabel(draftAction, "email"),
+		"PhoneInstead": confirmPhoneInsteadLabel(draftAction), "ConfirmChannel": confirmCh,
+		"ShowSentResult": r.Decision != nil && !showNotSent && r.Pending == nil && !showConfirm,
+		"SentResultLine": sentLine,
 	}
 	return a.render(c, "detail.html", data)
 }
 
-func formatHistoryHTML(h []historyEntry) string {
-	loc, _ := time.LoadLocation("Europe/Sofia")
-	var b strings.Builder
-	for _, e := range h {
-		b.WriteString(e.At.In(loc).Format("02.01.2006 15:04"))
-		b.WriteString(" — ")
-		b.WriteString(e.Action)
-		if e.Actor != "" {
-			b.WriteString(" (")
-			b.WriteString(e.Actor)
-			b.WriteString(")")
-		}
-		b.WriteString("\n")
+func (a *adminRuntime) renderAdminMessage(c echo.Context, code int, title, message string, r reservation) error {
+	sess := adminSession(c)
+	id := ""
+	name := ""
+	if r.ID != "" {
+		id = r.ID
+		name = r.Name
 	}
-	return b.String()
+	data := map[string]any{
+		"BackupLine": a.backup.statusLine(), "Title": title, "Message": message,
+		"ReservationID": id, "GuestName": name,
+	}
+	if sess.Email != "" {
+		_ = sess
+	}
+	c.Response().WriteHeader(code)
+	return a.render(c, "message.html", data)
 }
 
 func (a *adminRuntime) handlePreview(c echo.Context) error {
@@ -303,8 +344,24 @@ func (a *adminRuntime) handlePreview(c echo.Context) error {
 		if r.Version != ver || r.Status != "new" || r.Pending != nil {
 			return errVersionConflict
 		}
+		approveT, _ := renderReplyTemplate(r.Lang, "approve", *r)
+		denyT, _ := renderReplyTemplate(r.Lang, "deny", *r)
+		if strings.TrimSpace(reply) == "" {
+			if action == "deny" {
+				reply = denyT
+			} else {
+				reply = approveT
+			}
+		}
+		if action == "deny" && strings.TrimSpace(reply) == strings.TrimSpace(approveT) {
+			reply = denyT
+		}
+		if action == "approve" && strings.TrimSpace(reply) == strings.TrimSpace(denyT) {
+			reply = approveT
+		}
 		r.DraftReply = reply
 		r.DraftAction = action
+		r.DraftStep = "confirm"
 		r.Version++
 		r.History = append(r.History, historyEntry{At: a.nowTime(), Action: "draft_saved", Actor: sess.Email})
 		return nil
@@ -325,12 +382,28 @@ func (a *adminRuntime) handleConfirm(c echo.Context) error {
 	}
 	id := c.Param("id")
 	confirm := c.FormValue("confirm")
-	action, channel := parseConfirmButton(confirm)
+	draftAction := c.FormValue("draft_action")
 	reply := c.FormValue("reply_text")
 	ver := parseVer(c.FormValue("version"))
 
+	r0, ok := a.store.get(id)
+	if !ok {
+		return serveNotFound(c)
+	}
+	action, channel := parseConfirmFromForm(confirm, r0.DraftAction)
+	if draftAction != "" && r0.DraftAction != "" && draftAction != r0.DraftAction {
+		return a.renderAdminMessage(c, http.StatusConflict, "Draft mismatch", "The chosen action no longer matches this draft. Go back and try again.", r0)
+	}
+	if r0.DraftAction != "" && action != r0.DraftAction && confirm != "phone_instead" && confirm != "primary" {
+		action = r0.DraftAction
+	}
+	if !replyLooksLikeAction(action, reply, r0) {
+		return a.renderAdminMessage(c, http.StatusUnprocessableEntity, "Reply does not match action",
+			"This reply looks like the wrong template for the action you chose. Go back, pick approve or deny, and edit the text.", r0)
+	}
+
 	if channel == "email" && strings.TrimSpace(reply) == "" {
-		return c.String(http.StatusUnprocessableEntity, "Write the reply before sending.")
+		return a.renderAdminMessage(c, http.StatusUnprocessableEntity, "Reply required", "Write the reply before sending.", r0)
 	}
 	body := sanitizeReplyBody(reply)
 	if channel == "email" && body == "" && strings.TrimSpace(reply) != "" {
@@ -383,14 +456,13 @@ func (a *adminRuntime) handleConfirm(c echo.Context) error {
 		return c.String(http.StatusConflict, conflictMsg)
 	}
 	if err == errMissingDates {
-		lang := "bg"
-		if r, ok := a.store.get(id); ok && r.Lang == "en" {
-			lang = "en"
-		}
-		return c.String(http.StatusUnprocessableEntity, missingDatesMsg(lang))
+		r, _ := a.store.get(id)
+		return a.renderAdminMessage(c, http.StatusUnprocessableEntity, "Dates missing",
+			"Dates are missing, so this stay cannot be approved. You can still deny.", r)
 	}
 	if err == errOverlapBlock {
-		return c.String(http.StatusConflict, overlapErr)
+		r, _ := a.store.get(id)
+		return a.renderAdminMessage(c, http.StatusConflict, "Approve blocked", overlapErr, r)
 	}
 	if err != nil {
 		return serveNotFound(c)

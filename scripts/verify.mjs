@@ -3048,8 +3048,8 @@ const guestApi = await adminFetch(`/api/admin/reservations/${guestRow.id}`, {
 const guestRec = await guestApi.json();
 if (guestRec.contact !== 'guest@example.com') {
   fail(`Detail API contact expected guest@example.com, got ${guestRec.contact}`);
-} else if (!detailHtml.includes('Approve and send this reply / Одобри и изпрати този отговор')) {
-  fail('Detail missing bilingual approve label');
+} else if (!detailHtml.includes('Continue to confirm (approve)')) {
+  fail('Detail missing approve continue control');
 } else pass('Admin enquiry detail');
 
 let csrf = parseCsrf(detailHtml);
@@ -3140,7 +3140,7 @@ const phonePath = phoneRec ? `/admin/reservations/${phoneRec.id}` : null;
 if (!phonePath) fail('Phone enquiry not on admin list');
 else {
   const pd = await (await adminFetch(phonePath, { headers: { Cookie: sessionCookie } })).text();
-  if (!pd.includes('Approve — reply by phone / Одобри — отговор по телефон')) fail('Phone detail missing phone approve label');
+  if (!pd.includes('Continue to confirm (approve)')) fail('Phone detail missing continue controls');
   csrf = parseCsrf(pd);
   ver = (pd.match(/name="version" value="(\d+)"/) || [])[1] || '1';
   await adminFetch(`${phonePath}/preview`, {
@@ -3281,79 +3281,154 @@ if (overlapB) {
   } else fail('Expected overlap block on second approve');
 } else fail('Overlap B reservation missing');
 
+const overlapListHtml = await (await adminFetch('/admin?status=new', { headers: { Cookie: sessionCookie } })).text();
+if (!overlapListHtml.includes('Overlap')) fail('Overlap list card missing Overlap badge/warning');
+else pass('Overlap warning on list card');
+
 const adminShotCtx = await browser.newContext({
   viewport: { width: 390, height: 844 },
+  colorScheme: 'light',
 });
 const adminShotPage = await adminShotCtx.newPage();
 const adminOrigin = `http://admin.test:${PORT}`;
+const saveShot = (name) => {
+  const p = join(artifactsDir, name);
+  return adminShotPage.screenshot({ path: p, fullPage: true }).then(() => {
+    if (statSync(p).size < 5000) fail(`${name} too small`);
+    else pass(`Screenshot ${name}`);
+  });
+};
 await adminShotPage.goto(`${adminOrigin}/auth/login`, { waitUntil: 'networkidle' });
 await adminShotPage.fill('input[name="email"]', 'admin@example.com');
 await adminShotPage.locator('form[action="/auth/test-login"] button[type="submit"]').click();
 await adminShotPage.waitForURL('**/admin**');
+
 await adminShotPage.goto(`${adminOrigin}/admin?status=new`, { waitUntil: 'networkidle' });
-const listShotPath = join(artifactsDir, 'admin-list-390.png');
-await adminShotPage.screenshot({ path: listShotPath, fullPage: true });
-if (statSync(listShotPath).size < 5000) fail('admin-list-390.png too small');
-else pass('Screenshot admin-list-390.png');
+await saveShot('admin-overlap-list-390.png');
+
 await postEnquiry({
-  name: 'PR Screenshot Guest',
-  contact: 'screenshot-guest@example.com',
+  name: 'Deny Shot Guest',
+  contact: 'deny-shot@example.com',
   adults: 2,
-  checkin: '2027-07-10',
-  checkout: '2027-07-13',
+  checkin: '2027-12-01',
+  checkout: '2027-12-04',
   nights: 3,
   total: 900,
   lang: 'en',
 });
-const shotListHtml = await (await adminFetch('/admin?status=new', { headers: { Cookie: sessionCookie } })).text();
-const shotIds = [...shotListHtml.matchAll(/\/admin\/reservations\/(enq_[0-9a-f]{16})/g)].map((m) => m[1]);
-let shotGuestPath = null;
-for (const id of shotIds) {
+let denyPath = null;
+for (const id of [...(await (await adminFetch('/admin?status=new', { headers: { Cookie: sessionCookie } })).text()).matchAll(/\/admin\/reservations\/(enq_[0-9a-f]{16})/g)].map((m) => m[1])) {
   const row = await (await adminFetch(`/api/admin/reservations/${id}`, { headers: { Cookie: sessionCookie } })).json();
-  if (row.name === 'PR Screenshot Guest') {
-    shotGuestPath = `/admin/reservations/${id}`;
-    break;
-  }
+  if (row.name === 'Deny Shot Guest') denyPath = `/admin/reservations/${id}`;
 }
-if (shotGuestPath) {
-  await adminShotPage.goto(`${adminOrigin}${shotGuestPath}`, { waitUntil: 'networkidle' });
-  const detailShotPath = join(artifactsDir, 'admin-detail-390.png');
-  await adminShotPage.screenshot({ path: detailShotPath, fullPage: true });
-  if (statSync(detailShotPath).size < 5000) fail('admin-detail-390.png too small');
-  else pass('Screenshot admin-detail-390.png');
-
-  const shotHtml = await adminShotPage.content();
-  const shotCsrf = parseCsrf(shotHtml);
-  const shotVer = (shotHtml.match(/name="version" value="(\d+)"/) || [])[1] || '1';
-  const uniqueReply = 'SCREENSHOT-FULL-REPLY-TEXT-FOR-PR';
-  await adminShotPage.locator('form[action$="/preview"] textarea[name="reply_text"]').fill(uniqueReply);
-  await adminShotPage.locator('form[action$="/preview"] button[value="approve"]').click();
-  await adminShotPage.waitForLoadState('networkidle');
-  const confirmShotPath = join(artifactsDir, 'admin-confirm-390.png');
-  const confirmHtml = await adminShotPage.content();
-  if (!confirmHtml.includes(uniqueReply)) fail('Confirm screenshot missing full reply text');
-  await adminShotPage.screenshot({ path: confirmShotPath, fullPage: true });
-  if (statSync(confirmShotPath).size < 5000) fail('admin-confirm-390.png too small');
-  else pass('Screenshot admin-confirm-390.png');
-
-  await adminShotPage.locator('form[action$="/confirm"] button[value="email_approve"]').click();
-  await adminShotPage.waitForLoadState('networkidle');
-  const undoShotPath = join(artifactsDir, 'admin-undo-390.png');
-  await adminShotPage.screenshot({ path: undoShotPath, fullPage: true });
-  if (statSync(undoShotPath).size < 5000) fail('admin-undo-390.png too small');
-  else pass('Screenshot admin-undo-390.png');
-
-  for (let i = 0; i < 15; i += 1) {
-    await adminShotPage.waitForTimeout(250);
-    const resultHtml = await adminShotPage.content();
-    if (resultHtml.includes('Sent') || resultHtml.includes('NOT sent')) break;
-    await adminShotPage.reload({ waitUntil: 'networkidle' });
-  }
-  const resultShotPath = join(artifactsDir, 'admin-result-390.png');
-  await adminShotPage.screenshot({ path: resultShotPath, fullPage: true });
-  if (statSync(resultShotPath).size < 5000) fail('admin-result-390.png too small');
-  else pass('Screenshot admin-result-390.png');
+if (!denyPath) fail('Deny shot guest missing');
+else {
+  let dhtml = await (await adminFetch(denyPath, { headers: { Cookie: sessionCookie } })).text();
+  let csrfD = parseCsrf(dhtml);
+  let verD = (dhtml.match(/name="version" value="(\d+)"/) || [])[1];
+  const taMatch = dhtml.match(/<textarea name="reply_text">([\s\S]*?)<\/textarea>/);
+  const approveTpl = taMatch ? taMatch[1].replace(/&lt;/g, '<').replace(/&amp;/g, '&') : '';
+  await adminFetch(`${denyPath}/preview`, {
+    method: 'POST',
+    headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      csrf: csrfD,
+      version: verD,
+      draft_action: 'deny',
+      reply_text: approveTpl,
+    }).toString(),
+    redirect: 'manual',
+  });
+  dhtml = await (await adminFetch(denyPath, { headers: { Cookie: sessionCookie } })).text();
+  if (!dhtml.includes('We cannot confirm') || !dhtml.includes('Deny and send this reply')) {
+    fail('Deny confirm missing deny template or primary label');
+  } else pass('Deny confirm shows deny text and primary button');
+  await adminShotPage.goto(`${adminOrigin}${denyPath}`, { waitUntil: 'networkidle' });
+  await saveShot('admin-deny-confirm-390.png');
 }
+
+await postEnquiry({
+  name: 'Not Sent Shot Guest',
+  contact: 'notsent-shot@example.com',
+  adults: 2,
+  checkin: '2027-12-10',
+  checkout: '2027-12-13',
+  nights: 3,
+  total: 900,
+  lang: 'en',
+});
+let notSentPath = null;
+for (const id of [...(await (await adminFetch('/admin?status=new', { headers: { Cookie: sessionCookie } })).text()).matchAll(/\/admin\/reservations\/(enq_[0-9a-f]{16})/g)].map((m) => m[1])) {
+  const row = await (await adminFetch(`/api/admin/reservations/${id}`, { headers: { Cookie: sessionCookie } })).json();
+  if (row.name === 'Not Sent Shot Guest') notSentPath = `/admin/reservations/${id}`;
+}
+if (!notSentPath) fail('Not-sent shot guest missing');
+else {
+  let nshtml = await (await adminFetch(notSentPath, { headers: { Cookie: sessionCookie } })).text();
+  let csrf = parseCsrf(nshtml);
+  let ver = (nshtml.match(/name="version" value="(\d+)"/) || [])[1];
+  await adminFetch(`${notSentPath}/preview`, {
+    method: 'POST',
+    headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ csrf, version: ver, reply_text: 'Not sent verify reply', draft_action: 'approve' }).toString(),
+    redirect: 'manual',
+  });
+  nshtml = await (await adminFetch(notSentPath, { headers: { Cookie: sessionCookie } })).text();
+  csrf = parseCsrf(nshtml);
+  ver = (nshtml.match(/name="version" value="(\d+)"/) || [])[1];
+  await adminFetch(`${notSentPath}/confirm`, {
+    method: 'POST',
+    headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ csrf, version: ver, draft_action: 'approve', reply_text: 'Not sent verify reply', confirm: 'primary' }).toString(),
+    redirect: 'manual',
+  });
+  await new Promise((r) => setTimeout(r, 500));
+  nshtml = await (await adminFetch(notSentPath, { headers: { Cookie: sessionCookie } })).text();
+  if (!nshtml.includes('The reply was not sent') || !nshtml.includes('Try sending again')) {
+    fail('NOT sent panel missing plain language or retry');
+  } else pass('NOT sent state with retry and phone actions');
+  await adminShotPage.goto(`${adminOrigin}${notSentPath}`, { waitUntil: 'networkidle' });
+  await saveShot('admin-not-sent-390.png');
+}
+
+let approvedPath = null;
+for (const id of [...(await (await adminFetch('/admin?status=approved', { headers: { Cookie: sessionCookie } })).text()).matchAll(/\/admin\/reservations\/(enq_[0-9a-f]{16})/g)].map((m) => m[1])) {
+  const row = await (await adminFetch(`/api/admin/reservations/${id}`, { headers: { Cookie: sessionCookie } })).json();
+  if (row.name === 'Overlap A') approvedPath = `/admin/reservations/${id}`;
+}
+if (!approvedPath) fail('Approved overlap A missing for screenshot');
+else {
+  const ahtml = await (await adminFetch(approvedPath, { headers: { Cookie: sessionCookie } })).text();
+  if (!ahtml.includes('Final reply') || !ahtml.includes('Approved')) fail('Approved detail missing summary or reply');
+  else pass('Approved detail shows summary and reply');
+  await adminShotPage.goto(`${adminOrigin}${approvedPath}`, { waitUntil: 'networkidle' });
+  await saveShot('admin-approved-detail-390.png');
+}
+
+await postEnquiry({
+  name: 'Phone Shot Guest',
+  contact: '+359 00 000 000',
+  adults: 2,
+  checkin: '2027-12-20',
+  checkout: '2027-12-23',
+  nights: 3,
+  total: 900,
+  lang: 'en',
+});
+let phoneShotPath = null;
+for (const id of [...(await (await adminFetch('/admin?status=new', { headers: { Cookie: sessionCookie } })).text()).matchAll(/\/admin\/reservations\/(enq_[0-9a-f]{16})/g)].map((m) => m[1])) {
+  const row = await (await adminFetch(`/api/admin/reservations/${id}`, { headers: { Cookie: sessionCookie } })).json();
+  if (row.name === 'Phone Shot Guest') phoneShotPath = `/admin/reservations/${id}`;
+}
+if (!phoneShotPath) fail('Phone shot guest missing');
+else {
+  const phtml = await (await adminFetch(phoneShotPath, { headers: { Cookie: sessionCookie } })).text();
+  if (!phtml.includes('tel:') || phtml.includes('Draft reply')) fail('Phone detail should show tel link and hide email draft');
+  else pass('Phone-only guest detail');
+  await adminShotPage.goto(`${adminOrigin}${phoneShotPath}`, { waitUntil: 'networkidle' });
+  await saveShot('admin-phone-detail-390.png');
+}
+
 await adminShotCtx.close();
 
 const pubLeak = await fetch(`${base}/admin`);

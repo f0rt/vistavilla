@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{.Title}} — reservations</title>
+<link rel="stylesheet" href="/admin/static/admin.css">
+</head>
+<body>
+<header>
+<p class="backup-line">{{.BackupLine}}</p>
+<p><a href="/admin?status=new">← Reservations list</a>{{if .ReservationID}} · <a href="/admin/reservations/{{.ReservationID}}">Back to {{.GuestName}}</a>{{end}}</p>
+</header>
+<main class="panel-message">
+<h1>{{.Title}}</h1>
+<p>{{.Message}}</p>
+{{if .Detail}}<p class="meta">{{.Detail}}</p>{{end}}
+</main>
+</body>
+</html>

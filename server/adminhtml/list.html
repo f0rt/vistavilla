@@ -10,23 +10,32 @@
 <body>
 <header>
 <p class="backup-line">{{.BackupLine}}</p>
-<form method="post" action="/auth/logout" style="display:inline">
+<p class="header-row"><span>Reservations</span>
+<form method="post" action="/auth/logout" class="logout-form">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
-<button type="submit" class="secondary">Log out</button>
+<button type="submit" class="link-button">Log out</button>
 </form>
+</p>
 <nav class="nav-filters">
-<a href="/admin?status=new" class="{{if eq .StatusFilter "new"}}active{{end}}">New</a>
-<a href="/admin?status=approved" class="{{if eq .StatusFilter "approved"}}active{{end}}">Approved</a>
-<a href="/admin?status=denied" class="{{if eq .StatusFilter "denied"}}active{{end}}">Denied</a>
+<a href="/admin?status=new" class="tab {{if eq .StatusFilter "new"}}active{{end}}">New <span class="count">({{.CountNew}})</span></a>
+<a href="/admin?status=approved" class="tab {{if eq .StatusFilter "approved"}}active{{end}}">Approved <span class="count">({{.CountApproved}})</span></a>
+<a href="/admin?status=denied" class="tab {{if eq .StatusFilter "denied"}}active{{end}}">Denied <span class="count">({{.CountDenied}})</span></a>
 </nav>
 </header>
 {{if .Items}}
 <ul class="res-list">
 {{range .Items}}
 <li><a class="row-link" href="/admin/reservations/{{.ID}}">
-<strong>{{.Name}}</strong><br>
-{{.DateRange}} · {{.Nights}} nights · {{.Total}}<br>
+<strong>{{.Name}}</strong>
+<span class="row-badges">
+{{if .BadgeOverlap}}<span class="badge badge-warn">Overlap</span>{{end}}
+{{if .BadgePhone}}<span class="badge">Phone</span>{{end}}
+{{if .BadgeMismatch}}<span class="badge badge-warn">Total differs</span>{{end}}
+{{if .BadgeNotSent}}<span class="badge badge-warn">Reply not sent</span>{{end}}
+</span><br>
+{{.DateRange}} · {{.NightsLabel}} · {{.Total}}<br>
 <span class="meta">{{.Age}}</span>
+{{if .OverlapLine}}<br><span class="meta warn">{{.OverlapLine}}</span>{{end}}
 </a></li>
 {{end}}
 </ul>

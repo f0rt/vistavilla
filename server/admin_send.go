@@ -72,10 +72,15 @@ func (a *adminRuntime) completePendingLocked(r *reservation, now time.Time) {
 	} else {
 		body := sanitizeReplyBody(reply)
 		subj := guestMailSubject(r.Lang, r.Checkin, r.Checkout)
-		err := a.mailer.Send(context.Background(), r.Contact, subj, body)
-		if err != nil {
+		if !replyLooksLikeAction(action, reply, *r) {
+			dec.Delivery = "not_sent"
+			dec.DeliveryDetail = "reply text does not match the chosen action"
+			dec.Unresolved = true
+			r.History = append(r.History, historyEntry{At: now, Action: "not_sent", Actor: actor, Detail: dec.DeliveryDetail})
+		} else if err := a.mailer.Send(context.Background(), r.Contact, subj, body); err != nil {
 			dec.Delivery = "not_sent"
 			dec.DeliveryDetail = sanitizeDeliveryDetail(err, a.cfg.SMTPPass)
+			dec.Unresolved = true
 			r.History = append(r.History, historyEntry{At: now, Action: "not_sent", Actor: actor, Detail: dec.DeliveryDetail})
 		} else {
 			dec.Delivery = "sent"
@@ -87,6 +92,7 @@ func (a *adminRuntime) completePendingLocked(r *reservation, now time.Time) {
 	r.Pending = nil
 	r.DraftReply = ""
 	r.DraftAction = ""
+	r.DraftStep = ""
 	r.Version++
 }
 
@@ -94,7 +100,7 @@ func pendingSecondsRemaining(now time.Time, p *pendingAction) int {
 	if p == nil {
 		return 0
 	}
-	d := time.Until(p.SendAfter)
+	d := p.SendAfter.Sub(now)
 	if d <= 0 {
 		return 0
 	}
@@ -137,6 +143,7 @@ func resultLine(r reservation, lang string) string {
 }
 
 func overlapBlockedMessage(lang string, other reservation) string {
-	dr := other.Checkin + "–" + other.Checkout
-	return fmt.Sprintf("These dates overlap an approved stay (%s). Approve is blocked. Deny is still available.", dr)
+	_ = lang
+	dr := formatDisplayDate(other.Checkin) + "–" + formatDisplayDate(other.Checkout)
+	return fmt.Sprintf("These dates overlap an approved stay with %s (%s). Approve is blocked. Deny is still available.", other.Name, dr)
 }

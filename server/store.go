@@ -43,6 +43,7 @@ type decisionRecord struct {
 	Delivery        string    `json:"delivery"`
 	DeliveryDetail  string    `json:"delivery_detail"`
 	ReplyText       string    `json:"reply_text"`
+	Unresolved      bool      `json:"delivery_unresolved,omitempty"`
 }
 
 type reservation struct {
@@ -73,6 +74,7 @@ type reservation struct {
 	Decision                   *decisionRecord  `json:"decision,omitempty"`
 	DraftReply                 string           `json:"draft_reply,omitempty"`
 	DraftAction                string           `json:"draft_action,omitempty"`
+	DraftStep                  string           `json:"draft_step,omitempty"`
 }
 
 type reservationsDoc struct {
@@ -174,6 +176,18 @@ func (s *reservationStore) get(id string) (reservation, bool) {
 		}
 	}
 	return reservation{}, false
+}
+
+func (s *reservationStore) countByStatus(status string) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := 0
+	for _, r := range s.doc.Reservations {
+		if r.Status == status {
+			n++
+		}
+	}
+	return n
 }
 
 func (s *reservationStore) listByStatus(status string) []reservation {

@@ -29,6 +29,7 @@ func baseRes(id string) reservation {
 		ID: id, Version: 1, ReceivedAt: time.Now().UTC(), Status: "new",
 		Name: "Guest", Contact: "guest@example.com", ContactKind: "email",
 		Checkin: "2027-04-10", Checkout: "2027-04-13", Nights: 3,
+		Adults: 2, Children: 0,
 		TotalEurText: "900.00", Lang: "en",
 		History: []historyEntry{{At: time.Now().UTC(), Action: "received"}},
 	}
@@ -104,7 +105,7 @@ func TestSMTPFailureRecordsNotSent(t *testing.T) {
 	require.Contains(t, got.Decision.DeliveryDetail, "dial refused")
 	require.Equal(t, 1, fake.count())
 	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
-	require.Contains(t, html, "NOT sent")
+	require.Contains(t, html, "The reply was not sent")
 }
 
 func TestEnquiryPhoneContactAdminApproveFlow(t *testing.T) {
@@ -158,7 +159,7 @@ func TestPhoneApproveCompletesAfterUndoHoldRealClock(t *testing.T) {
 	require.NotNil(t, got.Decision)
 	require.Equal(t, "not_applicable", got.Decision.Delivery)
 	require.Equal(t, 0, fake.count())
-	require.Contains(t, html, "Reply by phone — nothing was emailed.")
+	require.Contains(t, html, "Reply recorded by phone")
 }
 
 func TestPhoneOnlySendsNothing(t *testing.T) {
@@ -170,7 +171,7 @@ func TestPhoneOnlySendsNothing(t *testing.T) {
 	seedRes(t, store, r)
 	cookie := loginAdmin(t, e)
 	detail := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
-	require.Contains(t, detail, "Approve — reply by phone / Одобри — отговор по телефон")
+	require.Contains(t, detail, "Continue to confirm (approve)")
 	flowConfirmPhone(t, e, cookie, id)
 	now := time.Now().UTC().Add(80 * time.Millisecond)
 	art.setNow(now)
@@ -179,7 +180,7 @@ func TestPhoneOnlySendsNothing(t *testing.T) {
 	got, _ := store.get(id)
 	require.Equal(t, "not_applicable", got.Decision.Delivery)
 	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
-	require.Contains(t, html, "Reply by phone — nothing was emailed.")
+	require.Contains(t, html, "Reply recorded by phone")
 }
 
 func flowConfirmPhone(t *testing.T, e *echo.Echo, cookie *http.Cookie, id string) {
@@ -204,8 +205,8 @@ func TestButtonsUseExactBilingualLabels(t *testing.T) {
 	seedRes(t, store, baseRes(id))
 	cookie := loginAdmin(t, e)
 	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
-	require.Contains(t, html, "Approve and send this reply / Одобри и изпрати този отговор")
-	require.Contains(t, html, "Deny and send this reply / Откажи и изпрати този отговор")
+	require.Contains(t, html, "Continue to confirm (approve)")
+	require.Contains(t, html, "Continue to confirm (deny)")
 }
 
 func TestConfirmPageShowsFullReply(t *testing.T) {
