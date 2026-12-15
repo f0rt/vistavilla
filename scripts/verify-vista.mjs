@@ -113,9 +113,12 @@ async function runViewport(page, w, theme, shotName) {
   await assertNoOverflow(page, w, theme);
   await assertFeaturedImagesLoaded(page);
   if (w < 768) {
-    const barHidden = await page.locator('#mobile-bar').evaluate((el) => el.classList.contains('off'));
-    if (!barHidden) fail(`Sticky bar must be hidden at scroll y=0 for ${shotName}`);
-    else pass(`Sticky bar hidden at y=0 before ${shotName}`);
+    const barShown = await page.locator('#mobile-bar').evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return cs.display !== 'none' && !el.classList.contains('off');
+    });
+    if (!barShown) fail(`Sticky bar must be visible at scroll y=0 for ${shotName}`);
+    else pass(`Sticky bar visible at y=0 before ${shotName}`);
   }
   await page.screenshot({ path: join(root, shotName), fullPage: true });
   pass(`Screenshot ${shotName}`);
@@ -171,6 +174,7 @@ await page.fill('#hero-checkin', iso(ci));
 await page.fill('#hero-checkout', iso(co));
 await page.click('[data-guest-step="adults:1"]');
 await page.click('[data-guest-step="children:1"]');
+await page.click('#promo-toggle-btn');
 await page.fill('#promo-code', 'VISTA10');
 await page.click('#promo-apply-btn');
 await page.waitForTimeout(150);
@@ -184,17 +188,21 @@ await assertDateInputsInsideBookingCard(page, 320);
 await page.setViewportSize({ width: 390, height: 800 });
 await page.evaluate(() => window.scrollTo(0, 0));
 await page.waitForTimeout(100);
-const hiddenAtTop = await page.locator('#mobile-bar').evaluate((el) => el.classList.contains('off'));
-if (!hiddenAtTop) fail('Mobile bar should be hidden at scroll y=0');
-else pass('Mobile bar hidden at top');
+const shownAtTop = await page.locator('#mobile-bar').evaluate((el) => {
+  const cs = getComputedStyle(el);
+  return cs.display !== 'none' && !el.classList.contains('off');
+});
+if (!shownAtTop) fail('Mobile bar should be visible at scroll y=0');
+else pass('Mobile bar visible at top');
 
-await page.evaluate(() => document.getElementById('location')?.scrollIntoView());
+await page.evaluate(() => {
+  document.getElementById('inline-booking-cta')?.scrollIntoView({ block: 'center' });
+});
 await page.waitForFunction(() => {
   const bar = document.getElementById('mobile-bar');
-  const cta = document.getElementById('inline-booking-cta');
-  return Boolean(bar && cta && cta.getBoundingClientRect().bottom < 0 && !bar.classList.contains('off'));
+  return Boolean(bar && bar.classList.contains('off'));
 });
-pass('Mobile bar visible after CTA scrolled above viewport');
+pass('Mobile bar hidden while inline CTA is in view');
 
 await runViewport(await browser.newPage(), 1440, 'dark', 'vista-1440-dark.png');
 await runViewport(await browser.newPage(), 1440, 'light', 'vista-1440-light.png');

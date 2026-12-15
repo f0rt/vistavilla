@@ -26,8 +26,8 @@ export const GALLERY_PHOTOS = [
     thumb: 'img/thumbs/bedroom-1.webp',
     roomBg: 'Спалня 1',
     roomEn: 'Bedroom 1',
-    captionBg: 'Спалня 1 със solid wood мебели, super king size легло и достъп до собствен балкон',
-    captionEn: 'Bedroom 1 with solid-wood furnishings, a super king bed and private balcony access',
+    captionBg: 'Спалня 1 с дървени мебели, голямо двойно легло и достъп до собствен балкон',
+    captionEn: 'Bedroom 1 with timber furnishings, a super king bed and private balcony access',
   },
   {
     id: 'bathroom',
@@ -44,8 +44,8 @@ export const GALLERY_PHOTOS = [
     thumb: 'img/thumbs/bedroom-2.webp',
     roomBg: 'Спалня 2',
     roomEn: 'Bedroom 2',
-    captionBg: 'Втора спалня със super king size легло и две разтегателни детски легла',
-    captionEn: 'Bedroom 2 with a super king size bed and two pull-out children’s beds',
+    captionBg: 'Втора спалня с голямо двойно легло и две разтегателни детски легла',
+    captionEn: 'Bedroom 2 with a super king bed and two pull-out children’s beds',
   },
   {
     id: 'living-room-fireplace',
@@ -80,7 +80,7 @@ export const GALLERY_PHOTOS = [
     thumb: 'img/thumbs/bedroom-1-alt.webp',
     roomBg: 'Спалня 1',
     roomEn: 'Bedroom 1',
-    captionBg: 'Спалня 1 — голям гардероб, дървен таван и уютно осветление',
+    captionBg: 'Спалня 1 с просторен гардероб, дървен таван и топло осветление',
     captionEn: 'Bedroom 1 with a full-size wardrobe, timber ceiling and warm lighting',
   },
   {
@@ -89,7 +89,7 @@ export const GALLERY_PHOTOS = [
     thumb: 'img/thumbs/bedroom-2-alt.webp',
     roomBg: 'Спалня 2',
     roomEn: 'Bedroom 2',
-    captionBg: 'Втора спалня — кът за почивка и достатъчно място за багаж',
+    captionBg: 'Втора спалня — спална зона и място за багаж за семейството',
     captionEn: 'Bedroom 2 showing sleeping area and storage for family luggage',
   },
   {
@@ -143,7 +143,7 @@ export const TRANSLATIONS = {
   bg: {
     metaTitle: 'Vista Villa — директна резервация · Катарино, до Банско',
     metaDescription:
-      'Цяла планинска вила за до 8 гости (4 възрастни + 4 деца) в Катарино, между Разлог и Банско. Камина, гледка към Пирин, безплатен шатъл до лифта. Директно от €300/нощ; празнична промо −€50/нощ до 31.01.',
+      'Цяла планинска вила за до 8 гости (4 възрастни + 4 деца) в Катарино, между Разлог и Банско. Камина, гледка към Пирин, безплатен трансфер до гондолата. Директна резервация; празнична промо −€50/нощ — резервирайте до 31.01.',
     skipToContent: 'Към съдържанието',
 
     navMainAria: 'Основна навигация',
@@ -175,6 +175,10 @@ export const TRANSLATIONS = {
       'От 1 февруари 2027: €350/нощ (седмично €2\u00A0450, месечно €10\u00A0500)',
     heroFromNight: '/ нощ · директно от собственика',
     heroPromoBadge: '−€50/нощ · резервирайте до 31.01',
+    heroPromoBadgeShort: '−€50/нощ до 31.01',
+    heroH1Promise: 'Планинска вила с гледка към Пирин — директно от домакина',
+    heroCtaSelectDates: 'Изберете дати',
+    heroImageAlt: 'Дневна с камина и гледка към Пирин във Vista Villa, Катарино',
     promoRemoveLabel: 'Премахни промо кода',
     promoCodePill: 'Промо код (−10%)',
     promoWeeklyPill: 'Седмична −15%',
@@ -220,19 +224,16 @@ export const TRANSLATIONS = {
     tilePoolSub: 'до басейни и СПА',
     tileBalcony: 'Балкон',
     tileBalconySub: 'гледка към Пирин',
-    tileShuttle: 'Безплатен шатъл',
-    tileShuttleSub: 'до лифта в Банско',
-    tileEv: 'Безплатен шатъл',
-    tileEvSub: 'до лифта в Банско',
+    tileShuttle: 'Безплатен трансфер',
+    tileShuttleSub: 'до гондолата в Банско',
+    tileEv: 'Безплатен трансфер',
+    tileEvSub: 'до гондолата в Банско',
     tileAc: '3 климатика',
     tileAcSub: 'в цялата вила',
     tileWifiSub: '100 Mbps',
-    headlineFacts:
-      'Безплатен трансфер до гондолата в Банско · Мебели от масивно дърво · Климатик',
 
     // Hero
-    heroH1: 'Планинска вила с гледка към Пирин\nдиректно от домакина',
-    heroValue: `Катарино · цялата вила · до ${SITE_CONFIG.property.maxGuests} гости · от €300/нощ`,
+    heroValue: `Катарино · цялата вила · до ${SITE_CONFIG.property.maxGuests} гости`,
     chipBedrooms: '2 спални',
     chipArea: `${SITE_CONFIG.property.areaSqm} кв.м`,
     chipWifi: 'Wi-Fi 100 Mbps',
@@ -266,7 +267,7 @@ export const TRANSLATIONS = {
     bookingPromoDescriptionNoStacks:
       '−{perNight}/нощ, резервирайте до {until}, минимум {minNights} нощувки.',
     totalLabel: 'Общо',
-    selectDatesPrompt: 'Изберете пристигане и заминаване, за да видите общата сума',
+    selectDatesPrompt: 'Изберете дати, за да видите общата сума',
     noDatesLink: 'Нямате дати още? Задайте въпрос',
     formDatesNotSure: 'Дати: още не знам',
     promoCodePlaceholder: 'Промо код',
@@ -416,7 +417,7 @@ export const TRANSLATIONS = {
     // Location
     locationTitle: 'Локация',
     locationSubtitle:
-      'к-с Катарино, общ. Разлог — частна вила на 9,5 км от лифта в Банско (отделен имот в комплекса).',
+      'к-с Катарино, общ. Разлог — частна вила на 9,5 км от гондолата в Банско (отделен имот в комплекса).',
     locationComplexNote:
       'В комплекса (платено, при хотела): термални басейни и зареждане за електромобили. Наличността не е гарантирана.',
     openGoogleMaps: 'Отвори в Google Maps',
@@ -428,7 +429,7 @@ export const TRANSLATIONS = {
       { place: 'СПА зона', dist: '100 м' },
       { place: 'Басейн', dist: '120 м' },
       { place: 'Разлог', dist: '4,5 км' },
-      { place: 'Безплатен шатъл до лифта', dist: '9,5 км' },
+      { place: 'Трансфер до гондолата', dist: '9,5 км' },
     ],
 
     distances: [
@@ -440,7 +441,7 @@ export const TRANSLATIONS = {
       { place: 'Кулинарен магазин', dist: '130 м' },
       { place: 'гр. Разлог', dist: '4,5 км' },
       { place: 'Фитнес', dist: '6 км' },
-      { place: 'гр. Банско и ски лифт', dist: '9,5 км' },
+      { place: 'гр. Банско и гондола', dist: '9,5 км' },
     ],
 
     // Reviews (rendered only when SITE_CONFIG.reviews has verified entries)
@@ -454,16 +455,16 @@ export const TRANSLATIONS = {
     hostCardRole: `${SITE_CONFIG.host.nameBg}, вашият домакин`,
     hostBio:
       'Здравейте, аз съм Миряна! Пишете ми или се обадете директно — без посредници и без такси. Отговарям лично, до 2 часа, на български и английски. С удоволствие ще ви дам съвети за района на Банско и Разлог и ще ви помогна да планирате престоя си. — Миряна',
-    hostCueUnderCta: 'Отговаря лично Миряна · до 2 часа',
     hostImageAlt: `Портрет на ${SITE_CONFIG.host.nameBg}, домакин на Vista Villa`,
     hostCardNote: 'Телефон или форма — директно с домакина, без посредници и комисиони.',
 
-    formTitle: 'Запитване за дати',
+    formTitle: 'Запитване',
+    formTitleWithDates: 'Запитване за дати',
     formRequiredHint: '* задължително поле',
     formNameLabel: 'Име',
     formNamePlaceholder: 'Вашето име',
     formContactLabel: 'Телефон или имейл',
-    formContactPlaceholder: 'напр. +359 88… или name@example.com',
+    formContactPlaceholder: 'Тел. или имейл',
     formContactHint: 'Достатъчен е един начин за връзка — телефон или имейл.',
     formMessageLabel: 'Съобщение (по желание)',
     formMessagePlaceholder: 'Напр. възраст на децата, желан час на пристигане или други въпроси...',
@@ -522,7 +523,7 @@ export const TRANSLATIONS = {
   en: {
     metaTitle: 'Vista Villa — direct booking · Katarino, near Bansko',
     metaDescription:
-      'Whole private mountain villa for up to 8 guests (4 adults + 4 children) in Katarino between Razlog and Bansko. Fireplace, Pirin views, free shuttle to the ski gondola. From €300/night direct; holiday promo −€50/night until 31 Jan.',
+      'Whole private mountain villa for up to 8 guests (4 adults + 4 children) in Katarino between Razlog and Bansko. Fireplace, Pirin views, free shuttle to the Bansko gondola. Book direct; holiday promo −€50/night — book by 31.01.',
     skipToContent: 'Skip to content',
 
     navMainAria: 'Main navigation',
@@ -552,7 +553,11 @@ export const TRANSLATIONS = {
     bookingEyebrow: 'DIRECT ENQUIRY',
     futureRateNote: 'From 1 February 2027: €350/night (€2,450 weekly, €10,500 monthly)',
     heroFromNight: '/ night · direct from the owner',
-    heroPromoBadge: '−€50/night · book by 31 Jan',
+    heroPromoBadge: '−€50/night · book by 31.01',
+    heroPromoBadgeShort: '−€50/night by 31.01',
+    heroH1Promise: 'Mountain villa with Pirin views — book direct with your host',
+    heroCtaSelectDates: 'Choose dates',
+    heroImageAlt: 'Living room with fireplace and Pirin view at Vista Villa, Katarino',
     promoRemoveLabel: 'Remove promo code',
     promoCodePill: 'Promo code (−10%)',
     promoWeeklyPill: 'Weekly −15%',
@@ -598,19 +603,16 @@ export const TRANSLATIONS = {
     tilePoolSub: 'to pools & SPA',
     tileBalcony: 'Balcony',
     tileBalconySub: 'Pirin view',
-    tileShuttle: 'Free ski shuttle',
-    tileShuttleSub: 'to Bansko gondola',
-    tileEv: 'Free ski shuttle',
-    tileEvSub: 'to Bansko gondola',
+    tileShuttle: 'Free gondola shuttle',
+    tileShuttleSub: 'to Bansko',
+    tileEv: 'Free gondola shuttle',
+    tileEvSub: 'to Bansko',
     tileAc: '3 AC units',
     tileAcSub: 'throughout the villa',
     tileWifiSub: '100 Mbps',
-    headlineFacts:
-      'Free shuttle to the Bansko gondola · Solid-wood furniture · Air conditioning',
 
     // Hero
-    heroH1: 'Mountain villa with Pirin views\nbook direct with your host',
-    heroValue: `Katarino · whole villa · up to ${SITE_CONFIG.property.maxGuests} guests · from €300/night`,
+    heroValue: `Katarino · whole villa · up to ${SITE_CONFIG.property.maxGuests} guests`,
     chipBedrooms: '2 bedrooms',
     chipArea: `${SITE_CONFIG.property.areaSqm} m²`,
     chipWifi: 'Wi-Fi 100 Mbps',
@@ -644,7 +646,7 @@ export const TRANSLATIONS = {
     bookingPromoDescriptionNoStacks:
       '−{perNight}/night, book by {until}, minimum {minNights} nights.',
     totalLabel: 'Total',
-    selectDatesPrompt: 'Choose arrival and departure to see your stay total',
+    selectDatesPrompt: 'Choose dates to see your total',
     noDatesLink: 'No dates yet? Ask a question',
     formDatesNotSure: 'Dates: not sure yet',
     promoCodePlaceholder: 'Promo code',
@@ -806,7 +808,7 @@ export const TRANSLATIONS = {
       { place: 'SPA area', dist: '100 m' },
       { place: 'Pool', dist: '120 m' },
       { place: 'Razlog', dist: '4.5 km' },
-      { place: 'Free shuttle to gondola', dist: '9.5 km' },
+      { place: 'Free gondola shuttle', dist: '9.5 km' },
     ],
 
     distances: [
@@ -832,16 +834,16 @@ export const TRANSLATIONS = {
     hostCardRole: `${SITE_CONFIG.host.nameEn}, your host`,
     hostBio:
       "Hi, I'm Miriana! Write or call me directly: no middlemen and no fees. I reply personally within 2 hours, in Bulgarian or English. I'm happy to share tips for the Bansko and Razlog area and help you plan your stay. — Miriana",
-    hostCueUnderCta: 'Miriana replies personally · within 2 hours',
     hostImageAlt: `Portrait of ${SITE_CONFIG.host.nameEn}, host of Vista Villa`,
     hostCardNote: 'Phone or form — straight to your host, no agents or commissions.',
 
-    formTitle: 'Enquiry for these dates',
+    formTitle: 'Enquiry',
+    formTitleWithDates: 'Enquiry for these dates',
     formRequiredHint: '* required field',
     formNameLabel: 'Name',
     formNamePlaceholder: 'Your name',
     formContactLabel: 'Phone or email',
-    formContactPlaceholder: 'e.g. +359 88… or name@example.com',
+    formContactPlaceholder: 'Phone or email',
     formContactHint: 'One contact method is all we need — phone or email.',
     formMessageLabel: 'Message (optional)',
     formMessagePlaceholder: 'E.g. children’s ages, expected arrival time or any questions...',

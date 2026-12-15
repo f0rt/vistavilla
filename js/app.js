@@ -226,10 +226,7 @@ function applyLanguage(lang) {
     updateEnquiryModalSummary();
   }
   updateBookingCtas();
-  const heroH1 = document.getElementById('hero-heading');
-  if (heroH1 && dict.heroH1) {
-    heroH1.textContent = dict.heroH1.replace(/\n/g, ' ');
-  }
+  syncHeroPromoBadgeFromDom();
 }
 
 function renderRulesAndDirect() {
@@ -439,11 +436,7 @@ function buildBookingTotalsHtml(calc) {
   const pricing = getStayPricing();
 
   if (!pricing || !calc) {
-    return `
-      <div class="tot__row"><span>${escapeHtml(dict.selectDatesPrompt)}</span></div>
-      <div class="tot__grand"><span>${escapeHtml(dict.totalLabel)}</span><b class="num">${escapeHtml(formatEur(startRate, state.lang))}</b></div>
-      <div class="tot__note">${escapeHtml(dict.perNightShort)}</div>
-    `;
+    return `<div class="tot__row tot__row--hint"><span>${escapeHtml(dict.selectDatesPrompt)}</span></div>`;
   }
 
   const rows = buildBreakdownLines(calc)
@@ -509,8 +502,7 @@ function renderBookingPromoTeaser(pricing) {
     }
     if (heroBadge) {
       heroBadge.hidden = false;
-      heroBadge.textContent = dict.heroPromoBadge;
-      heroBadge.title = desc;
+      setHeroPromoBadgeText(heroBadge, dict, desc);
     }
     return;
   }
@@ -525,8 +517,7 @@ function renderBookingPromoTeaser(pricing) {
       : showsSeasonalPromoBadge(state.checkin, state.checkout);
     if (showSeasonal) {
       heroBadge.hidden = false;
-      heroBadge.textContent = dict.heroPromoBadge;
-      heroBadge.removeAttribute('title');
+      setHeroPromoBadgeText(heroBadge, dict);
     } else {
       heroBadge.hidden = true;
       heroBadge.textContent = '';
@@ -539,14 +530,12 @@ function updateBookingCtas() {
   const hasDates = Boolean(state.checkin && state.checkout && bookingDatesAreValid());
   const inlineLabel = document.getElementById('inline-booking-cta-label');
   const mobileLabel = document.getElementById('mobile-bar-cta-label');
-  const hostCue = document.getElementById('booking-host-cue');
   if (inlineLabel) {
     inlineLabel.textContent = hasDates ? dict.ctaSendEnquiryDates : dict.ctaSelectDates;
   }
   if (mobileLabel) {
     mobileLabel.textContent = hasDates ? dict.ctaMobileEnquire : dict.ctaSelectDates;
   }
-  if (hostCue) hostCue.hidden = !hasDates;
 }
 
 function renderPromoPills(pricing) {
@@ -798,10 +787,78 @@ function buildEnquiryModalSummary() {
   return parts.join(' · ');
 }
 
+function updateEnquiryModalTitle() {
+  const heading = document.getElementById('enquiry-modal-heading');
+  if (!heading) return;
+  const dict = t();
+  const withDates =
+    !state.enquiryDatesOptional &&
+    state.checkin &&
+    state.checkout &&
+    bookingDatesAreValid();
+  heading.textContent = withDates ? dict.formTitleWithDates : dict.formTitle;
+}
+
 function updateEnquiryModalSummary() {
   const summaryEl = document.getElementById('enquiry-booking-summary');
   if (summaryEl) summaryEl.textContent = buildEnquiryModalSummary();
+  updateEnquiryModalTitle();
   syncEnquiryHiddenFields();
+}
+
+function heroPromoBadgeLabel(dict) {
+  if (typeof window !== 'undefined' && window.matchMedia('(max-width: 360px)').matches) {
+    return dict.heroPromoBadgeShort || dict.heroPromoBadge;
+  }
+  return dict.heroPromoBadge;
+}
+
+function setHeroPromoBadgeText(heroBadge, dict, title) {
+  if (!heroBadge) return;
+  heroBadge.textContent = heroPromoBadgeLabel(dict);
+  if (title) heroBadge.title = title;
+  else heroBadge.removeAttribute('title');
+}
+
+function syncHeroPromoBadgeFromDom() {
+  const heroBadge = document.getElementById('hero-promo-badge');
+  if (!heroBadge || heroBadge.hidden) return;
+  setHeroPromoBadgeText(heroBadge, t(), heroBadge.getAttribute('title') || undefined);
+}
+
+function clearEnquiryFormErrors() {
+  clearFieldError('form-name', 'err-name');
+  clearFieldError('form-contact', 'err-contact');
+  const messageErr = document.getElementById('err-message');
+  if (messageErr) {
+    messageErr.innerHTML = '';
+    messageErr.classList.remove('is-visible');
+  }
+  const msgInput = document.getElementById('form-message');
+  if (msgInput) msgInput.removeAttribute('aria-invalid');
+  setEnquiryDatesError('');
+}
+
+function scrollToHeroDatePicker() {
+  showHeroDateError('');
+  const trigger = document.querySelector('[data-date-trigger="hero-checkin"]');
+  trigger?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  if (dateRangePicker) {
+    dateRangePicker.open('checkin');
+  }
+  trigger?.focus({ preventScroll: true });
+}
+
+function initEnquiryFormFocusScroll() {
+  const form = document.getElementById('enquiry-form');
+  if (!form) return;
+  form.querySelectorAll('input, textarea').forEach((el) => {
+    el.addEventListener('focus', () => {
+      window.requestAnimationFrame(() => {
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      });
+    });
+  });
 }
 
 function stepGuests(type, delta) {
@@ -951,10 +1008,9 @@ function renderPricingUI() {
   renderBookingPromoTeaser(pricing);
 
   const heroRow = document.getElementById('hero-offer-row');
-  const heroTotal = document.getElementById('hero-offer-total');
-  const heroCaption = document.getElementById('hero-offer-caption');
-  if (heroTotal && heroCaption && heroRow) {
+  if (heroRow) {
     if (pricing) {
+      heroRow.hidden = false;
       const strikeFrom = pricing.subtotalEur;
       const showStrike =
         pricing.grandTotalEur < strikeFrom - 0.005 ||
@@ -965,7 +1021,8 @@ function renderPricingUI() {
         : '';
       heroRow.innerHTML = `${strike}<b class="num" id="hero-offer-total">${escapeHtml(formatEur(pricing.grandTotalEur, state.lang))}</b><span id="hero-offer-caption">${escapeHtml(formatNightsLabel(pricing.nights, state.lang))} · ${escapeHtml(dict.totalLabel.toLowerCase())}</span>`;
     } else {
-      heroRow.innerHTML = `<b class="num" id="hero-offer-total">${escapeHtml(formatEur(startRate, state.lang))}</b><span id="hero-offer-caption">${escapeHtml(dict.heroFromNight)}</span>`;
+      heroRow.hidden = true;
+      heroRow.innerHTML = '';
     }
   }
 
@@ -998,7 +1055,7 @@ function renderPricingUI() {
     updateEnquiryModalSummary();
   }
 
-  updateMobileBarScrollState();
+  syncInlineCtaMobileBar();
 }
 
 /* ==========================================================================
@@ -1158,34 +1215,52 @@ function closeBookingSheet({ fromPopstate = false } = {}) {
 }
 
 let keyboardLikelyOpen = false;
+let inlineCtaObserver = null;
 
-function updateMobileBarScrollState() {
+function syncInlineCtaMobileBar() {
   const bar = document.getElementById('mobile-bar');
-  const cta = document.getElementById('inline-booking-cta');
-  if (!bar || !cta) return;
-  const w = window.innerWidth;
-  if (w >= 768) {
-    bar.classList.remove('off');
+  const inline = document.getElementById('inline-booking-cta');
+  if (!bar || !inline || window.innerWidth >= 768) {
+    bar?.classList.remove('off');
     return;
   }
-  const rect = cta.getBoundingClientRect();
-  const showBar = rect.bottom < 0;
-  bar.classList.toggle('off', !showBar);
+  const rect = inline.getBoundingClientRect();
+  const visible = rect.top < window.innerHeight && rect.bottom > 0;
+  bar.classList.toggle('off', visible);
 }
 
-function initMobileBarScroll() {
+function initInlineCtaObserver() {
+  const bar = document.getElementById('mobile-bar');
+  const inline = document.getElementById('inline-booking-cta');
+  if (!bar || !inline) return;
+
+  if (inlineCtaObserver) inlineCtaObserver.disconnect();
+  inlineCtaObserver = new IntersectionObserver(
+    (entries) => {
+      if (window.innerWidth >= 768) {
+        bar.classList.remove('off');
+        return;
+      }
+      const intersecting = entries.some((entry) => entry.isIntersecting);
+      bar.classList.toggle('off', intersecting);
+    },
+    { root: null, threshold: 0, rootMargin: '0px' }
+  );
+  inlineCtaObserver.observe(inline);
+
   window.addEventListener(
-    'scroll',
+    'resize',
     () => {
-      updateMobileBarScrollState();
+      syncHeroPromoBadgeFromDom();
+      if (window.innerWidth >= 768) {
+        bar.classList.remove('off');
+      } else {
+        syncInlineCtaMobileBar();
+      }
     },
     { passive: true }
   );
-  window.addEventListener('resize', () => {
-    updateMobileBarScrollState();
-    applyLanguage(state.lang);
-  });
-  updateMobileBarScrollState();
+  syncInlineCtaMobileBar();
 }
 
 function initMobileMenu() {
@@ -1212,7 +1287,7 @@ function updateMobileBarVisibility() {
   const enquiryOpen = state.enquiryOpen || !document.getElementById('enquiry-backdrop')?.hidden;
   const shouldHide = state.sheetOpen || enquiryOpen || lightboxOpen || privacyOpen || keyboardLikelyOpen;
   bar.classList.toggle('is-hidden', shouldHide);
-  if (!shouldHide) updateMobileBarScrollState();
+  if (!shouldHide) syncInlineCtaMobileBar();
 }
 
 function setPageInert(on) {
@@ -1236,6 +1311,8 @@ function openEnquiryModal(options = {}) {
   if (confirmation) confirmation.hidden = true;
   const reqHint = document.getElementById('enquiry-required-hint');
   if (reqHint) reqHint.hidden = false;
+  clearEnquiryFormErrors();
+  if (form) form.reset();
   updateEnquiryModalSummary();
   const startedEl = document.getElementById('form-started-at');
   if (startedEl) startedEl.value = String(Date.now());
@@ -1251,7 +1328,6 @@ function openEnquiryModal(options = {}) {
   setPageInert(true);
   updateMobileBarVisibility();
   dialog?.focus();
-  document.getElementById('form-name')?.focus({ preventScroll: true });
 }
 
 function closeEnquiryModal() {
@@ -1693,12 +1769,54 @@ function initEvents() {
   document.getElementById('promo-toggle-btn')?.addEventListener('click', () => {
     const row = document.getElementById('promo-row');
     const input = document.getElementById('promo-code');
+    const toggle = document.getElementById('promo-toggle-btn');
     if (!row) return;
     const show = row.hidden;
     row.hidden = !show;
+    toggle?.setAttribute('aria-expanded', String(show));
     if (show) {
       input?.focus({ preventScroll: true });
     }
+  });
+
+  const openPromoFromUrl = () => {
+    const code = new URLSearchParams(window.location.search).get('promo');
+    if (!code) return;
+    const row = document.getElementById('promo-row');
+    const input = document.getElementById('promo-code');
+    const toggle = document.getElementById('promo-toggle-btn');
+    if (row) {
+      row.hidden = false;
+      toggle?.setAttribute('aria-expanded', 'true');
+    }
+    if (input) {
+      input.value = code.trim();
+      applyPromoFromInput();
+    }
+  };
+  openPromoFromUrl();
+
+  const handleSelectDatesClick = () => {
+    const dict = t();
+    if (!state.checkin || !state.checkout) {
+      scrollToHeroDatePicker();
+      return;
+    }
+    if (!bookingDatesAreValid()) {
+      showHeroDateError(dict.errCheckoutBefore);
+      return;
+    }
+    openEnquiryModal({ datesOptional: false });
+  };
+
+  document.querySelectorAll('[data-action="hero-select-dates"]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!state.checkin || !state.checkout) {
+        scrollToHeroDatePicker();
+        return;
+      }
+      handleSelectDatesClick();
+    });
   });
 
   // Booking CTA: select dates or open enquiry
@@ -1706,13 +1824,7 @@ function initEvents() {
     btn.addEventListener('click', () => {
       const dict = t();
       if (!state.checkin || !state.checkout) {
-        showHeroDateError('');
-        const trigger = document.querySelector('[data-date-trigger="hero-checkin"]');
-        trigger?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        if (dateRangePicker) {
-          dateRangePicker.open('checkin');
-        }
-        trigger?.focus({ preventScroll: true });
+        scrollToHeroDatePicker();
         return;
       }
       if (!bookingDatesAreValid()) {
@@ -1927,7 +2039,8 @@ function bootstrap() {
   initDateCellTriggers();
   initEvents();
   initScrollSpy();
-  initMobileBarScroll();
+  initInlineCtaObserver();
+  initEnquiryFormFocusScroll();
   initMobileMenu();
   void loadBookingApi();
 

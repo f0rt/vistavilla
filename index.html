@@ -90,13 +90,15 @@
   <main id="main-content">
     <section class="hero-layout" aria-labelledby="hero-heading">
       <div class="container hero-layout__grid">
+        <div class="hero-layout__left">
         <div class="hero" id="gallery">
           <div class="hero__img-wrap">
             <picture>
               <source srcset="img/living-room-fireplace.webp" type="image/webp">
               <img
                 src="img/living-room-fireplace-enhanced.jpg"
-                alt="Дневна с каменна камина и гледка към планината"
+                alt=""
+                data-i18n-alt="heroImageAlt"
                 width="1600"
                 height="1200"
                 fetchpriority="high"
@@ -105,28 +107,67 @@
             </picture>
           </div>
           <div class="hero__scrim" aria-hidden="true"></div>
-          <span class="hero__badge num" id="hero-promo-badge" hidden data-i18n="heroPromoBadge">−10% промо</span>
-          <div class="hero__counter">
-            <button type="button" class="hero__open" data-open-lightbox="5" aria-label="Отвори галерията" data-i18n-aria-label="lightboxOpenGalleryAria">
-              <i data-i="camera" class="s"></i>
-              <span class="num" id="hero-gallery-count">6 / 15</span>
-            </button>
-          </div>
-          <div class="hero__cap">
-            <p class="hero__cap-loc">
-              <i data-i="pin" class="s"></i>
-              <span data-i18n="locationTagline">КАТАРИНО · ПИРИН</span>
-            </p>
-            <h1 id="hero-heading" class="hero__headline" data-i18n="heroH1">Събудете се с гледка към Пирин</h1>
-            <p class="hero__title">Vista Villa</p>
-            <p class="hero__value" data-i18n="heroValue">Вила с 2 спални и камина · Катарино, между Разлог и Банско · до 8 гости</p>
-            <div aria-live="polite">
-              <div class="hero__price-row num" id="hero-offer-row">
-                <b id="hero-offer-total">€300</b>
-                <span id="hero-offer-caption" data-i18n="heroFromNight">/ нощ · директна резервация</span>
+          <div class="hero__overlay">
+            <div class="hero__top">
+              <span class="hero__badge num" id="hero-promo-badge" hidden data-i18n="heroPromoBadge" data-i18n-compact="heroPromoBadgeShort">−10% промо</span>
+              <div class="hero__counter">
+                <button type="button" class="hero__open" data-open-lightbox="5" aria-label="" data-i18n-aria-label="lightboxOpenGalleryAria">
+                  <i data-i="camera" class="s"></i>
+                  <span class="num" id="hero-gallery-count">6 / 15</span>
+                </button>
               </div>
             </div>
+            <div class="hero__cap">
+              <p class="hero__cap-loc">
+                <i data-i="pin" class="s"></i>
+                <span data-i18n="locationTagline">КАТАРИНО · ПИРИН</span>
+              </p>
+              <h1 id="hero-heading" class="hero__headline">
+                <span class="hero__brand" data-i18n="heroBrandTitle">Vista Villa</span>
+                <span class="hero__promise" data-i18n="heroH1Promise">Планинска вила с гледка към Пирин — директно от домакина</span>
+              </h1>
+              <p class="hero__value" data-i18n="heroValue">2 спални · камина · до 8 гости</p>
+              <div class="hero__price-row num" id="hero-offer-row" hidden aria-live="polite">
+                <b id="hero-offer-total">€300</b>
+                <span id="hero-offer-caption"></span>
+              </div>
+              <button type="button" class="cta-primary hero__cta" id="hero-booking-cta" data-action="hero-select-dates">
+                <span data-i18n="heroCtaSelectDates">Изберете дати</span>
+                <i data-i="arrowr" class="s"></i>
+              </button>
+            </div>
           </div>
+        </div>
+
+        <div class="hero-layout__amenities section" id="amenities" aria-labelledby="amenities-heading">
+          <h2 id="amenities-heading" class="section__title" data-i18n="amenitiesTitle">Удобства</h2>
+          <ul class="tiles" style="list-style:none;margin:0;padding:0;">
+            <li class="tile">
+              <span class="tile__icon"><i data-i="bed"></i></span>
+              <div><b data-i18n="tileBedrooms">2 спални</b><span data-i18n="tileGuests">до 8 гости</span></div>
+            </li>
+            <li class="tile">
+              <span class="tile__icon"><i data-i="fire"></i></span>
+              <div><b data-i18n="tileFireplace">Камина</b><span data-i18n="tileFireplaceSub">в дневната</span></div>
+            </li>
+            <li class="tile">
+              <span class="tile__icon"><i data-i="pool"></i></span>
+              <div><b data-i18n="tilePoolDist">100–120 м</b><span data-i18n="tilePoolSub">до басейни и СПА</span></div>
+            </li>
+            <li class="tile">
+              <span class="tile__icon"><i data-i="balcony"></i></span>
+              <div><b data-i18n="tileBalcony">Балкон</b><span data-i18n="tileBalconySub">гледка към Пирин</span></div>
+            </li>
+            <li class="tile">
+              <span class="tile__icon"><i data-i="shuttle"></i></span>
+              <div><b data-i18n="tileShuttle">Безплатен трансфер</b><span data-i18n="tileShuttleSub">до гондолата в Банско</span></div>
+            </li>
+            <li class="tile">
+              <span class="tile__icon"><i data-i="wifi"></i></span>
+              <div><b>Wi-Fi</b><span data-i18n="tileWifiSub">100 Mbps</span></div>
+            </li>
+          </ul>
+        </div>
         </div>
 
         <aside class="booking-card" aria-label="Директна резервация" data-i18n-aria-label="bookingCardAria">
@@ -203,7 +244,7 @@
             <div class="promo-pills num" id="booking-promo-pills" aria-live="polite"></div>
 
             <p class="promo-toggle-wrap">
-              <button type="button" class="link-btn promo-toggle" id="promo-toggle-btn" data-i18n="promoLabel">Имате код?</button>
+              <button type="button" class="link-btn promo-toggle" id="promo-toggle-btn" aria-expanded="false" aria-controls="promo-row" data-i18n="promoLabel">Имате код?</button>
             </p>
             <div class="promo-row" id="promo-row" hidden>
               <i data-i="tag" class="s"></i>
@@ -220,10 +261,6 @@
               <span id="inline-booking-cta-label" data-i18n="ctaSelectDates">Изберете дати</span>
               <i data-i="arrowr" class="s"></i>
             </button>
-            <p class="booking-host-cue" id="booking-host-cue" hidden>
-              <img class="booking-host-cue__avatar" src="img/host-miriana.webp" alt="" width="28" height="28" loading="lazy" decoding="async">
-              <span data-i18n="hostCueUnderCta">Отговаря лично Миряна · до 2 часа</span>
-            </p>
             <p class="booking-no-dates">
               <button type="button" class="link-btn" id="enquiry-no-dates-btn" data-i18n="noDatesLink">Нямате дати още? Задайте въпрос</button>
             </p>
@@ -234,35 +271,6 @@
           </div>
         </aside>
 
-        <div class="hero-layout__amenities section" id="amenities" aria-labelledby="amenities-heading">
-          <h2 id="amenities-heading" class="section__title" data-i18n="amenitiesTitle">Удобства</h2>
-          <ul class="tiles" style="list-style:none;margin:0;padding:0;">
-            <li class="tile">
-              <span class="tile__icon"><i data-i="bed"></i></span>
-              <div><b data-i18n="tileBedrooms">2 спални</b><span data-i18n="tileGuests">до 8 гости</span></div>
-            </li>
-            <li class="tile">
-              <span class="tile__icon"><i data-i="fire"></i></span>
-              <div><b data-i18n="tileFireplace">Камина</b><span data-i18n="tileFireplaceSub">в дневната</span></div>
-            </li>
-            <li class="tile">
-              <span class="tile__icon"><i data-i="pool"></i></span>
-              <div><b data-i18n="tilePoolDist">100–120 м</b><span data-i18n="tilePoolSub">до басейни и СПА</span></div>
-            </li>
-            <li class="tile">
-              <span class="tile__icon"><i data-i="balcony"></i></span>
-              <div><b data-i18n="tileBalcony">Балкон</b><span data-i18n="tileBalconySub">гледка към Пирин</span></div>
-            </li>
-            <li class="tile">
-              <span class="tile__icon"><i data-i="shuttle"></i></span>
-              <div><b data-i18n="tileShuttle">Безплатен трансфер</b><span data-i18n="tileShuttleSub">до гондолата в Банско</span></div>
-            </li>
-            <li class="tile">
-              <span class="tile__icon"><i data-i="wifi"></i></span>
-              <div><b>Wi-Fi</b><span data-i18n="tileWifiSub">100 Mbps</span></div>
-            </li>
-          </ul>
-        </div>
       </div>
     </section>
 
@@ -314,15 +322,12 @@
           <h2 class="section__title" data-i18n="hostSectionTitle">Домакин</h2>
           <div class="host-layout">
             <article class="host-card">
-              <div class="host-card__head">
-                <img id="host-card-photo" src="img/host-miriana.webp" alt="Миряна, домакин на Vista Villa" data-i18n-alt="hostImageAlt" width="112" height="112" loading="lazy" decoding="async">
-                <div class="host-card__info">
-                  <div class="host-card__name" data-i18n="hostCardRole">Миряна, домакин</div>
-                  <p class="host-card__sub" data-i18n="hostCardSub">Отговаря лично · на български и английски</p>
-                  <p class="host-card__bio" data-i18n="hostBio"></p>
-                </div>
+              <img id="host-card-photo" class="host-card__photo" src="img/host-miriana.webp" alt="" data-i18n-alt="hostImageAlt" width="96" height="96" loading="lazy" decoding="async">
+              <div class="host-card__main">
+                <div class="host-card__name" data-i18n="hostCardRole">Миряна, домакин</div>
+                <p class="host-card__sub" data-i18n="hostCardSub">Отговаря лично · на български и английски</p>
+                <p class="host-card__bio" data-i18n="hostBio"></p>
               </div>
-              <p class="host-facts num" data-i18n="headlineFacts"></p>
               <button type="button" class="phone-cta host-call host-card__phone tabular" data-phone-cta>
                 <span class="phone-cta__icon" aria-hidden="true"><i data-i="phone" class="s"></i></span><span class="phone-cta__text" data-i18n="phoneShowBtn">Покажи телефона</span>
               </button>
@@ -406,7 +411,7 @@
 
   <span id="phone-reveal-live" class="sr-only" aria-live="polite"></span>
 
-  <div class="mobile-bar off" id="mobile-bar" role="region" aria-label="Бърза резервация" data-i18n-aria-label="mobileBarAria">
+  <div class="mobile-bar" id="mobile-bar" role="region" aria-label="Бърза резервация" data-i18n-aria-label="mobileBarAria">
     <div class="mobile-bar__price num">
       <b id="mobile-bar-rate">€300</b> <span data-i18n="perNightShort">/ нощ</span>
       <span class="mobile-bar__sub" id="mobile-bar-sub"></span>
