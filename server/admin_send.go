@@ -16,14 +16,18 @@ func (a *adminRuntime) nowTime() time.Time {
 func (a *adminRuntime) processDueSends(now time.Time) {
 	a.store.mu.Lock()
 	defer a.store.mu.Unlock()
+	changed := false
 	for i := range a.store.doc.Reservations {
 		r := &a.store.doc.Reservations[i]
 		if r.Pending == nil || now.Before(r.Pending.SendAfter) {
 			continue
 		}
 		a.completePendingLocked(r, now)
+		changed = true
 	}
-	_ = a.store.saveLocked()
+	if changed {
+		_ = a.store.saveLocked()
+	}
 }
 
 func (a *adminRuntime) completePendingLocked(r *reservation, now time.Time) {

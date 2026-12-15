@@ -75,13 +75,19 @@ func effectiveState(r reservation, now time.Time) string {
 		return stored
 	}
 	today := sofiaDay(now)
-	if stored == "completed" || stored == "cleaning_notified" {
+	if stored == "cleaning_notified" {
 		if !today.Before(co.AddDate(0, 0, 2)) {
 			return "cleaned"
 		}
-		return stored
+		return "cleaning_notified"
 	}
-	if stored != "approved" && stored != "upcoming" && stored != "in_house" && stored != "completed" {
+	if stored == "completed" {
+		if !today.Before(co.AddDate(0, 0, 2)) {
+			return "cleaned"
+		}
+		return "completed"
+	}
+	if stored != "approved" && stored != "upcoming" && stored != "in_house" {
 		return stored
 	}
 	if today.Before(ci.AddDate(0, 0, -14)) {
@@ -92,6 +98,9 @@ func effectiveState(r reservation, now time.Time) string {
 	}
 	if today.Before(co) {
 		return "in_house"
+	}
+	if !today.Before(co.AddDate(0, 0, 2)) {
+		return "cleaned"
 	}
 	return "completed"
 }
@@ -110,14 +119,25 @@ func statusOccupiesDates(stored string, effective string) bool {
 }
 
 func apiAllowedTargets(effective string) []string {
-	effective = normalizeStoredStatus(effective)
-	switch effective {
+	r := reservation{Status: effective}
+	return apiAllowedTargetsFor(r, time.Now().UTC())
+}
+
+func apiAllowedTargetsFor(r reservation, now time.Time) []string {
+	effective := effectiveState(r, now)
+	switch normalizeStoredStatus(effective) {
 	case "received":
 		return []string{"approved", "declined"}
-	case "approved", "upcoming":
-		return []string{"cancelled_guest", "cancelled_host", "no_show"}
+	case "approved":
+		return []string{"cancelled_guest", "cancelled_host"}
+	case "upcoming":
+		out := []string{"cancelled_guest", "cancelled_host"}
+		if ci, ok := parseISODay(r.Checkin); ok && !sofiaDay(now).Before(ci) {
+			out = append(out, "no_show")
+		}
+		return out
 	case "in_house":
-		return []string{"cancelled_guest", "cancelled_host", "no_show"}
+		return []string{"no_show"}
 	case "completed":
 		return []string{"cleaning_notified"}
 	case "cleaning_notified":
@@ -129,9 +149,9 @@ func apiAllowedTargets(effective string) []string {
 	}
 }
 
-func apiCanTransition(effective, to string) bool {
+func apiCanTransition(r reservation, now time.Time, to string) bool {
 	to = normalizeStoredStatus(to)
-	for _, a := range apiAllowedTargets(effective) {
+	for _, a := range apiAllowedTargetsFor(r, now) {
 		if a == to {
 			return true
 		}
@@ -283,11 +303,11 @@ func overlapBlockingDoc(doc *reservationsDoc, exceptID, checkin, checkout string
 	return nil, nil
 }
 
-func apiConflictJSON(effective string) map[string]any {
+func apiConflictJSON(effective string, r reservation, now time.Time) map[string]any {
 	return map[string]any{
 		"error":           "transition not allowed",
 		"effective_state": effective,
-		"allowed":         apiAllowedTargets(effective),
+		"allowed":         apiAllowedTargetsFor(r, now),
 	}
 }
 

@@ -12,6 +12,7 @@
 {{template "panel-seg" .}}
 <div class="topbar">
   <div><h1>Reservation</h1><p class="subtitle">Read-only detail with the full timeline.</p></div>
+  {{template "panel-top-actions" .}}
 </div>
 <nav class="crumb" aria-label="Breadcrumb"><a href="/admin">Admin</a><span aria-hidden="true">›</span><a href="/admin">Reservations</a><span aria-hidden="true">›</span><span class="cur" aria-current="page">{{.GuestName}}{{if .FakeTag}} {{.FakeTag}}{{end}}</span></nav>
 <div class="main">
@@ -38,7 +39,7 @@
 {{range .Timeline}}
 <li class="{{if .Done}}done{{end}}{{if .Future}} future{{end}}"><span class="dot" aria-hidden="true">{{.Dot}}</span>
 <div class="tl-title">{{.Title}}</div>
-<div class="tl-meta">{{.MetaDate}} · <span class="actor">{{.Actor}}</span></div>
+<div class="tl-meta">{{.MetaDate}}{{if .Actor}} · <span class="actor">{{.Actor}}</span>{{end}}</div>
 {{if .Note}}<div class="tl-note">{{.Note}}</div>{{end}}
 </li>
 {{end}}

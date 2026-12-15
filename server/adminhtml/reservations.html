@@ -12,6 +12,7 @@
 {{template "panel-seg" .}}
 <div class="topbar">
   <div><h1>Reservations</h1><p class="subtitle">Read-only. Ryan's agent approves, declines, cancels, reopens and records cleaning.</p></div>
+  {{template "panel-top-actions" .}}
 </div>
 <nav class="crumb" aria-label="Breadcrumb"><a href="/admin">Admin</a><span aria-hidden="true">›</span><span class="cur" aria-current="page">Reservations</span></nav>
 <nav class="tabs" aria-label="Sections"><a href="/admin" aria-current="page">Reservations <span class="n">({{.ResCount}})</span></a><a href="/admin/contacts">Contacts <span class="n">({{.ContactCount}})</span></a></nav>
@@ -39,7 +40,6 @@
 <option value="arrival" {{if eq .Sort "arrival"}}selected{{end}}>Arrival date</option>
 <option value="name" {{if eq .Sort "name"}}selected{{end}}>Guest name</option>
 </select></span>
-<button type="submit" class="sr-only">Apply</button>
 </form>
 <div class="stages" role="group" aria-label="Filter by stage"><span class="lbl">Stage:</span>
 <a class="chip {{if eq .Stage ""}}active{{end}}" href="{{panelQS 1 .Query .StateFilter "" .Sort}}" aria-pressed="{{if eq .Stage ""}}true{{else}}false{{end}}">All <span class="n">({{index .StageCounts "all"}})</span></a>
@@ -51,7 +51,7 @@
 <a class="chip {{if eq .Stage "closed"}}active{{end}}" href="{{panelQS 1 .Query .StateFilter "closed" .Sort}}" aria-pressed="{{if eq .Stage "closed"}}true{{else}}false{{end}}">Closed <span class="n">({{index .StageCounts "closed"}})</span></a>
 </div>
 <div class="panel"><table>
-<thead><tr><th scope="col">Guest</th><th scope="col">Dates</th><th scope="col">Nights</th><th scope="col">Total</th><th scope="col">Contact</th><th scope="col">State</th><th scope="col" aria-sort="descending">Updated</th></tr></thead>
+<thead><tr><th scope="col"><button type="button">Guest <span class="srt" aria-hidden="true">↕</span></button></th><th scope="col"><button type="button">Dates <span class="srt" aria-hidden="true">↕</span></button></th><th scope="col"><button type="button">Nights <span class="srt" aria-hidden="true">↕</span></button></th><th scope="col"><button type="button">Total <span class="srt" aria-hidden="true">↕</span></button></th><th scope="col">Contact</th><th scope="col"><button type="button">State <span class="srt" aria-hidden="true">↕</span></button></th><th scope="col" aria-sort="descending"><button type="button">Updated <span class="srt" aria-hidden="true">↓</span></button></th></tr></thead>
 <tbody>
 {{range .Rows}}
 <tr><td class="guest"><a href="/admin/reservations/{{.ID}}"><span class="gn"><span class="gn__n">{{.GuestName}}</span>{{if .FakeTag}}<small class="gn__f">{{.FakeTag}}</small>{{end}}</span></a></td>

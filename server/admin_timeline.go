@@ -111,7 +111,7 @@ func appendDateMilestones(items *[]timelineItem, r reservation, now, ci, co time
 		}
 		meta := plannedMeta(m.state, m.at)
 		if done {
-			meta = adminTimeFormat(m.at) + " · " + m.actor
+			meta = adminTimeFormat(m.at)
 		}
 		*items = append(*items, timelineItem{
 			Done: done, Future: !done, Dot: m.dot, Title: m.title,
@@ -139,11 +139,14 @@ func appendDateMilestones(items *[]timelineItem, r reservation, now, ci, co time
 			MetaDate: cleanedMeta(r, cleanAt), Actor: timelineActorForCleaned(r),
 			Note: "Recorded by Ryan's agent when the villa is cleaned and ready for the next guest.",
 		})
-	} else if stored == "cleaning_notified" || eff == "cleaning_notified" || eff == "completed" {
+	} else if stored == "cleaning_notified" || eff == "completed" || eff == "cleaned" || stored == "approved" {
 		done := !sofiaDay(now).Before(cleanAt)
-		meta := "Planned: " + adminTimeFormat(cleanAt) + " · System"
-		if done {
-			meta = adminTimeFormat(cleanAt) + " · System"
+		if stored == "cleaning_notified" {
+			done = false
+		}
+		meta := "Planned: " + adminTimeFormat(cleanAt)
+		if done && stored != "cleaning_notified" {
+			meta = adminTimeFormat(cleanAt)
 		}
 		*items = append(*items, timelineItem{
 			Done: done, Future: !done, Dot: "✦", Title: "Cleaned",
@@ -156,13 +159,13 @@ func appendDateMilestones(items *[]timelineItem, r reservation, now, ci, co time
 func plannedMeta(state string, at time.Time) string {
 	switch state {
 	case "upcoming":
-		return "Planned: from " + at.Format("02.01.2006") + " (14 days before arrival) · System"
+		return "Planned: from " + at.Format("02.01.2006") + " (14 days before arrival)"
 	case "in_house":
-		return "Planned: " + at.Format("02.01.2006") + " · System"
+		return "Planned: " + at.Format("02.01.2006")
 	case "completed":
-		return "Planned: " + at.Format("02.01.2006") + " · System"
+		return "Planned: " + at.Format("02.01.2006")
 	default:
-		return "Planned · System"
+		return "Planned"
 	}
 }
 

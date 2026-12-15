@@ -126,8 +126,27 @@ func euroDisplay(token string) string {
 	if token == "" {
 		return "€0"
 	}
-	if strings.Contains(token, ".") {
+	if strings.Contains(token, ",") {
 		return "€" + token
 	}
-	return "€" + token
+	intPart, frac := token, ""
+	if i := strings.Index(token, "."); i >= 0 {
+		intPart, frac = token[:i], token[i:]
+	}
+	intPart = strings.TrimLeft(intPart, "0")
+	if intPart == "" {
+		intPart = "0"
+	}
+	var b strings.Builder
+	n := len(intPart)
+	for i, ch := range intPart {
+		if i > 0 && (n-i)%3 == 0 {
+			b.WriteByte(',')
+		}
+		b.WriteRune(ch)
+	}
+	if frac != "" {
+		return "€" + b.String() + frac
+	}
+	return "€" + b.String()
 }

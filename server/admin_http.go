@@ -87,7 +87,6 @@ func (a *adminRuntime) handleAdminRobots(c echo.Context) error {
 
 func (a *adminRuntime) handleAuthLogin(c echo.Context) error {
 	data := map[string]any{
-		"BackupLine":       a.backup.statusLine(),
 		"GoogleConfigured": a.admin.GoogleClientID != "" && a.admin.GoogleSecret != "",
 		"TestLogin":        a.admin.TestLogin,
 	}

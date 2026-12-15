@@ -2,6 +2,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;650;700;750&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/styles.css">
 <link rel="stylesheet" href="/admin/static/panel.css">
 {{end}}
@@ -43,6 +46,12 @@
   <a href="/admin/contacts" {{if eq .Tab "contacts"}}aria-current="page"{{end}}>Contacts</a>
 </nav></div>
 {{end}}
+{{define "panel-top-actions"}}
+<div class="top-actions">
+  <button type="button" class="iconbtn js-focus-search" aria-label="Search"><span aria-hidden="true">⌕</span></button>
+  <button type="button" class="iconbtn themebtn" aria-label="Switch theme"><span class="ic-sun" aria-hidden="true">☀</span><span class="ic-moon" aria-hidden="true">☾</span></button>
+</div>
+{{end}}
 {{define "panel-theme-script"}}
 <script>
 (function () {
@@ -61,6 +70,19 @@
       var next = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
       localStorage.setItem(key, next);
       apply(next);
+    });
+  });
+  document.querySelectorAll('.js-focus-search').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var el = document.querySelector('.toolbar input[type="search"]');
+      if (el) { el.focus(); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    });
+  });
+  document.querySelectorAll('.toolbar input[type="search"]').forEach(function (el) {
+    var t;
+    el.addEventListener('input', function () {
+      clearTimeout(t);
+      t = setTimeout(function () { el.form && el.form.submit(); }, 400);
     });
   });
 })();

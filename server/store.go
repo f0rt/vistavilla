@@ -94,6 +94,7 @@ type reservationStore struct {
 	lockPath string
 	doc      reservationsDoc
 	onMutate func() // backup hook after successful save
+	onPreMigrate func([]byte) error
 }
 
 func newReservationStore(path string, onMutate func()) *reservationStore {
@@ -132,6 +133,9 @@ func (s *reservationStore) load() error {
 	changed := migrateReservationStatuses(&doc)
 	s.doc = doc
 	if changed {
+		if s.onPreMigrate != nil {
+			_ = s.onPreMigrate(data)
+		}
 		return s.saveLocked()
 	}
 	return nil

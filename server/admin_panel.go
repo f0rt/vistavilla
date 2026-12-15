@@ -62,7 +62,7 @@ func guestDisplayName(r reservation) (name, fake string) {
 
 func reservationFlags(r reservation, now time.Time, store *reservationStore) []panelFlag {
 	var fs []panelFlag
-	if r.Reopened {
+	if r.Reopened && normalizeStoredStatus(r.Status) == "received" {
 		fs = append(fs, panelFlag{Class: "fl--reopened", Icon: "↺", Label: "Reopened"})
 	}
 	if r.ContactKind == "phone" {
@@ -223,7 +223,7 @@ func (a *adminRuntime) handlePanelReservations(c echo.Context) error {
 
 	uname, uemail, uinit := a.panelUser(c)
 	sc := stageCounts(a.store.all(), now)
-	contactsN := len(buildContacts(a.store.all()))
+	contactsN := len(buildContacts(a.store.all(), now))
 
 	sess := adminSession(c)
 	return a.render(c, "reservations.html", map[string]any{
@@ -278,7 +278,7 @@ func (a *adminRuntime) handlePanelReservation(c echo.Context) error {
 		"Lang": langLabel(r.Lang), "Created": adminTimeFormat(r.ReceivedAt),
 		"Updated": adminTimeFormat(reservationUpdatedAt(r)),
 		"ContactURL": contactURL, "Timeline": buildReservationTimeline(r, now),
-		"ResCount": len(a.store.all()), "ContactCount": len(buildContacts(a.store.all())),
+		"ResCount": len(a.store.all()), "ContactCount": len(buildContacts(a.store.all(), now)),
 		"Tab": "reservations",
 	})
 }
@@ -298,9 +298,15 @@ func langLabel(l string) string {
 }
 
 type contactRow struct {
-	Key, Name, FakeTag, Contact, KindLabel string
-	ResCount                                 int
-	LastUpdated                              string
+	Key, Name, FakeTag, Contact, KindLabel, ChannelIcon string
+	ResCount                                            int
+	LastStay                                            string
+	StateClass, StateIcon, StateLabel                   string
+}
+
+type contactResRow struct {
+	ID, DateRange, Nights, Total, ReceivedWhen string
+	StateClass, StateIcon, StateLabel          string
 }
 
 func contactKey(contact, kind string) string {
@@ -309,22 +315,48 @@ func contactKey(contact, kind string) string {
 	return base64.RawURLEncoding.EncodeToString(h[:12])
 }
 
-func buildContacts(rs []reservation) []contactRow {
+func channelMeta(kind string) (label, icon string) {
+	if kind == "phone" {
+		return "Phone", "☎"
+	}
+	return "Email", "✉"
+}
+
+func enquiryDate(t time.Time) string {
+	loc, _ := time.LoadLocation("Europe/Sofia")
+	return t.In(loc).Format("02.01.2006")
+}
+
+func stayDateRange(r reservation) string {
+	if r.Checkin == "" || r.Checkout == "" {
+		return enquiryDate(r.ReceivedAt)
+	}
+	return formatDisplayDate(r.Checkin) + " – " + formatDisplayDate(r.Checkout)
+}
+
+func buildContacts(rs []reservation, now time.Time) []contactRow {
 	type agg struct {
 		name, contact, kind string
 		count               int
 		latest              reservation
+		first, last         time.Time
 	}
 	m := map[string]*agg{}
 	for _, r := range rs {
 		k := contactKey(r.Contact, r.ContactKind)
 		a := m[k]
 		if a == nil {
-			a = &agg{name: r.Name, contact: r.Contact, kind: r.ContactKind}
+			a = &agg{name: r.Name, contact: r.Contact, kind: r.ContactKind, first: r.ReceivedAt, last: r.ReceivedAt}
 			m[k] = a
 		}
 		a.count++
-		if reservationUpdatedAt(r).After(reservationUpdatedAt(a.latest)) {
+		if r.ReceivedAt.Before(a.first) {
+			a.first = r.ReceivedAt
+		}
+		if r.ReceivedAt.After(a.last) {
+			a.last = r.ReceivedAt
+		}
+		if laterStay(r, a.latest) {
 			a.latest = r
 			a.name = r.Name
 		}
@@ -332,28 +364,89 @@ func buildContacts(rs []reservation) []contactRow {
 	var out []contactRow
 	for k, a := range m {
 		gn, fake := guestDisplayName(a.latest)
-		kind := "Email"
-		if a.kind == "phone" {
-			kind = "Phone"
-		}
+		kind, icon := channelMeta(a.kind)
+		eff := effectiveState(a.latest, now)
+		cls, stIcon, label := stateUILabel(eff)
 		out = append(out, contactRow{
-			Key: k, Name: gn, FakeTag: fake, Contact: a.contact, KindLabel: kind,
-			ResCount: a.count, LastUpdated: adminTimeFormat(reservationUpdatedAt(a.latest)),
+			Key: k, Name: gn, FakeTag: fake, Contact: a.contact, KindLabel: kind, ChannelIcon: icon,
+			ResCount: a.count, LastStay: stayDateRange(a.latest),
+			StateClass: cls, StateIcon: stIcon, StateLabel: label,
 		})
 	}
-	sort.Slice(out, func(i, j int) bool {
-		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
-	})
+	return out
+}
+
+func laterStay(a, b reservation) bool {
+	if b.Checkin == "" {
+		return true
+	}
+	if a.Checkin == "" {
+		return false
+	}
+	return a.Checkin > b.Checkin
+}
+
+func filterSortContacts(all []contactRow, q, channel, sortBy string) []contactRow {
+	q = strings.TrimSpace(strings.ToLower(q))
+	channel = strings.TrimSpace(strings.ToLower(channel))
+	var out []contactRow
+	for _, c := range all {
+		if channel != "" && !strings.EqualFold(c.KindLabel, channel) {
+			continue
+		}
+		if q != "" {
+			hay := strings.ToLower(c.Name + " " + c.Contact)
+			if !strings.Contains(hay, q) {
+				continue
+			}
+		}
+		out = append(out, c)
+	}
+	switch sortBy {
+	case "name":
+		sort.Slice(out, func(i, j int) bool {
+			return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+		})
+	case "reservations":
+		sort.Slice(out, func(i, j int) bool {
+			if out[i].ResCount == out[j].ResCount {
+				return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
+			}
+			return out[i].ResCount > out[j].ResCount
+		})
+	default:
+		sort.Slice(out, func(i, j int) bool {
+			return out[i].LastStay > out[j].LastStay
+		})
+	}
 	return out
 }
 
 func (a *adminRuntime) handlePanelContacts(c echo.Context) error {
-	all := buildContacts(a.store.all())
+	now := a.nowTime()
+	all := filterSortContacts(buildContacts(a.store.all(), now), c.QueryParam("q"), c.QueryParam("channel"), c.QueryParam("sort"))
+	page := parsePanelPage(c)
+	total := len(all)
+	start := (page - 1) * panelPageSize
+	if start > total {
+		start = 0
+		page = 1
+	}
+	end := start + panelPageSize
+	if end > total {
+		end = total
+	}
+	rows := all[start:end]
+
 	uname, uemail, uinit := a.panelUser(c)
 	sess := adminSession(c)
+	contactN := len(buildContacts(a.store.all(), now))
 	return a.render(c, "contacts.html", map[string]any{
 		"CSRF": sess.CSRF, "UserName": uname, "UserEmail": uemail, "UserInitial": uinit,
-		"Rows": all, "ResCount": len(a.store.all()), "ContactCount": len(all),
+		"Rows": rows, "Total": total, "Page": page, "PageSize": panelPageSize,
+		"Start": start + 1, "End": end, "Pages": panelPages(page, total, panelPageSize),
+		"Query": c.QueryParam("q"), "Channel": c.QueryParam("channel"), "Sort": c.QueryParam("sort"),
+		"ResCount": len(a.store.all()), "ContactCount": contactN,
 		"Tab": "contacts",
 	})
 }
@@ -370,47 +463,58 @@ func (a *adminRuntime) handlePanelContact(c echo.Context) error {
 	if len(matches) == 0 {
 		return serveNotFound(c)
 	}
-	sortReservations(matches, "updated", now)
+	sort.Slice(matches, func(i, j int) bool { return matches[i].Checkin > matches[j].Checkin })
 	primary := matches[0]
 	gn, fake := guestDisplayName(primary)
 	uname, uemail, uinit := a.panelUser(c)
 
-	var hist []resListRow
+	first, last := primary.ReceivedAt, primary.ReceivedAt
+	for _, r := range matches {
+		if r.ReceivedAt.Before(first) {
+			first = r.ReceivedAt
+		}
+		if r.ReceivedAt.After(last) {
+			last = r.ReceivedAt
+		}
+	}
+
+	var hist []contactResRow
 	for _, r := range matches {
 		eff := effectiveState(r, now)
 		cls, icon, label := stateUILabel(eff)
-		dr := formatDisplayDate(r.Checkin) + " – " + formatDisplayDate(r.Checkout)
-		gname, _ := guestDisplayName(r)
-		hist = append(hist, resListRow{
-			ID: r.ID, GuestName: gname, DateRange: dr,
-			Nights: fmt.Sprintf("%d", r.Nights), Total: euroDisplay(r.TotalEurText),
+		dr := stayDateRange(r)
+		nights := fmt.Sprintf("%d", r.Nights)
+		if r.Nights == 0 {
+			nights = "—"
+		}
+		hist = append(hist, contactResRow{
+			ID: r.ID, DateRange: dr, Nights: nights, Total: euroDisplay(r.TotalEurText),
+			ReceivedWhen: adminTimeFormat(r.ReceivedAt),
 			StateClass: cls, StateIcon: icon, StateLabel: label,
-			UpdatedDate: func() string { d, _ := adminTimeFormatLines(reservationUpdatedAt(r)); return d }(),
 		})
 	}
 
-	kind := "Email"
-	if primary.ContactKind == "phone" {
-		kind = "Phone"
-	}
+	kind, chIcon := channelMeta(primary.ContactKind)
 
 	sess := adminSession(c)
 	return a.render(c, "contact.html", map[string]any{
 		"CSRF": sess.CSRF, "UserName": uname, "UserEmail": uemail, "UserInitial": uinit,
-		"Name": gn, "FakeTag": fake, "Contact": primary.Contact, "Kind": kind,
-		"Reservations": hist, "ResCount": len(a.store.all()), "ContactCount": len(buildContacts(a.store.all())),
+		"Name": gn, "FakeTag": fake, "Contact": primary.Contact, "Kind": kind, "ChannelIcon": chIcon,
+		"Language": langLabel(primary.Lang), "GuestResCount": len(matches),
+		"FirstEnquiry": enquiryDate(first), "LastEnquiry": enquiryDate(last),
+		"Reservations": hist, "ResCount": len(a.store.all()), "ContactCount": len(buildContacts(a.store.all(), now)),
 		"Tab": "contacts",
 	})
 }
 
 func (a *adminRuntime) panelTemplateFuncs() template.FuncMap {
 	base := template.FuncMap{
-		"eq": func(a, b string) bool { return a == b },
+		"eq": func(a, b any) bool { return fmt.Sprint(a) == fmt.Sprint(b) },
 		"ne": func(a, b string) bool { return a != b },
 		"gt": func(a, b int) bool { return a > b },
 		"lt": func(a, b int) bool { return a < b },
-		"plus": func(a int) int { return a + 1 },
-		"minus": func(a int) int { return a - 1 },
+		"plus":  func(a, b int) int { return a + b },
+		"minus": func(a, b int) int { return a - b },
 		"index": func(m map[string]int, k string) int { return m[k] },
 		"panelQS": func(page int, q, state, stage, sort string) string {
 			v := fmt.Sprintf("?page=%d", page)
@@ -422,6 +526,19 @@ func (a *adminRuntime) panelTemplateFuncs() template.FuncMap {
 			}
 			if stage != "" {
 				v += "&stage=" + url.QueryEscape(stage)
+			}
+			if sort != "" {
+				v += "&sort=" + url.QueryEscape(sort)
+			}
+			return v
+		},
+		"contactsQS": func(page int, q, channel, sort string) string {
+			v := fmt.Sprintf("?page=%d", page)
+			if q != "" {
+				v += "&q=" + url.QueryEscape(q)
+			}
+			if channel != "" {
+				v += "&channel=" + url.QueryEscape(channel)
 			}
 			if sort != "" {
 				v += "&sort=" + url.QueryEscape(sort)

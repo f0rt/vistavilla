@@ -67,7 +67,7 @@ func (a *adminRuntime) handleAPISetState(c echo.Context) error {
 		}
 		r := &doc.Reservations[i]
 		effBefore = effectiveState(*r, now)
-		if !apiCanTransition(effBefore, to) {
+		if !apiCanTransition(*r, now, to) {
 			return errBadTransition
 		}
 		if to == "approved" {
@@ -90,6 +90,8 @@ func (a *adminRuntime) handleAPISetState(c echo.Context) error {
 			r.Decision = nil
 			r.Pending = nil
 			clearAllDrafts(r)
+		} else {
+			r.Reopened = false
 		}
 		detail := note
 		if detail == "" {
@@ -102,7 +104,8 @@ func (a *adminRuntime) handleAPISetState(c echo.Context) error {
 		return nil
 	})
 	if errors.Is(err, errBadTransition) {
-		return c.JSON(http.StatusConflict, apiConflictJSON(effBefore))
+		r, _ := a.store.get(id)
+		return c.JSON(http.StatusConflict, apiConflictJSON(effBefore, r, now))
 	}
 	if errors.Is(err, errMissingDates) {
 		return c.JSON(http.StatusConflict, map[string]string{"error": "dates missing"})

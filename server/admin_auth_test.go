@@ -22,6 +22,23 @@ func TestAdminRoutes404OnPublicHost(t *testing.T) {
 	}
 }
 
+func TestAdminSharedAssetAllowlist(t *testing.T) {
+	require.True(t, adminSharedAsset("/css/styles.css"))
+	require.True(t, adminSharedAsset("/img/logo-gold.png"))
+	require.True(t, adminSharedAsset("/img/logo-espresso.png"))
+	require.False(t, adminSharedAsset("/img/logo-other.png"))
+	require.False(t, adminSharedAsset("/js/app.js"))
+}
+
+func TestAdminHostBlocksNonPanelPaths(t *testing.T) {
+	e, _, _, _ := newAdminTestEcho(t)
+	for _, path := range []string{"/", "/js/app.js", "/api/config", "/img/other.png"} {
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, adminRequest(http.MethodGet, path))
+		require.Equal(t, http.StatusNotFound, rec.Code, path)
+	}
+}
+
 func TestAdminHostDoesNotServePublicSite(t *testing.T) {
 	e, _, _, _ := newAdminTestEcho(t)
 	for _, path := range []string{"/", "/api/config"} {

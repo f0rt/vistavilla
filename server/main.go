@@ -50,6 +50,7 @@ func main() {
 	store := newReservationStore(adminCfg.ReservationsPath, func() {
 		backup.afterReservationWrite(adminCfg.ReservationsPath)
 	})
+	store.onPreMigrate = backup.writePreMigrationCopy
 	if err := store.load(); err != nil && !os.IsNotExist(err) {
 		log.Printf("reservation store load failed: %v", err)
 	}

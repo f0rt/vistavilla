@@ -46,6 +46,16 @@ func (b *backupManager) loadStatus() {
 	}
 }
 
+func (b *backupManager) writePreMigrationCopy(data []byte) error {
+	if len(data) == 0 {
+		return nil
+	}
+	ts := time.Now().UTC().Format("20060102T150405.000Z")
+	name := "pre-migration-" + ts + ".json"
+	full := filepath.Join(b.dir, name)
+	return writeAtomic(full, data, 0o600)
+}
+
 func (b *backupManager) afterReservationWrite(resPath string) {
 	b.mu.Lock()
 	fail := b.failNext

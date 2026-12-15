@@ -197,7 +197,7 @@ func adminHostOnlyMiddleware(cfg adminConfig) echo.MiddlewareFunc {
 			if p == "/healthz" || p == "/robots.txt" {
 				return next(c)
 			}
-			if adminPath(p) {
+			if adminPath(p) || adminSharedAsset(p) {
 				return next(c)
 			}
 			return serveNotFound(c)
@@ -324,4 +324,13 @@ func constantTimeEq(a, b string) bool {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
+}
+
+// adminSharedAsset lists the public-site files the admin pages link to (tokens, fonts, logos).
+func adminSharedAsset(p string) bool {
+	switch p {
+	case "/css/styles.css", "/img/logo-gold.png", "/img/logo-espresso.png":
+		return true
+	}
+	return false
 }
