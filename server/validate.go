@@ -4,6 +4,7 @@ import (
 	"net/mail"
 	"regexp"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -24,7 +25,7 @@ func msg(lang, bg, en string) string {
 	return bg
 }
 
-func validateEnquiry(in enquiryInput, lang string) (fieldErrors, *pricingResult, bool) {
+func validateEnquiry(in enquiryInput, lang string, promoCfg bookingPromoConfig, bookingTime time.Time) (fieldErrors, *pricingResult, bool) {
 	errs := fieldErrors{}
 
 	name := strings.TrimSpace(in.Name)
@@ -96,7 +97,7 @@ func validateEnquiry(in enquiryInput, lang string) (fieldErrors, *pricingResult,
 			clientTotal = &in.Total
 		}
 		var ok bool
-		pricing, ok = computeStayPricing(in.Checkin, in.Checkout, in.Promo, clientTotal)
+		pricing, ok = quoteStayPricing(in.Checkin, in.Checkout, in.Promo, promoCfg, bookingTime, clientTotal)
 		if !ok {
 			errs["nights"] = msg(lang,
 				"Невалиден брой нощувки (1–365).",

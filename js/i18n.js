@@ -1,4 +1,5 @@
 import { SITE_CONFIG } from './config.js';
+import { formatEur, parseIsoDate } from './pricing.js';
 
 export const GALLERY_PHOTOS = [
   {
@@ -191,6 +192,8 @@ export const TRANSLATIONS = {
     hostSectionTitle: 'Домакин',
     houseRulesTitle: 'Правила',
     datePickPlaceholder: 'Изберете',
+    datePickerPrevMonth: 'Предишен месец',
+    datePickerNextMonth: 'Следващ месец',
     phoneShowBtn: 'Покажи телефона',
     hostCardSub: 'Отговаря лично · BG, EN',
     hostRuleNoPets: 'Без любимци',
@@ -229,7 +232,12 @@ export const TRANSLATIONS = {
     perNightWord: 'нощ',
     nightsSingular: 'нощ',
     nightsPlural: 'нощи',
+    nightsStaySingular: 'нощувка',
+    nightsStayPlural: 'нощувки',
     totalFor: 'Общо за',
+    stayTotalLabel: 'Сума',
+    bookingPromoNeedLeadDays: 'Промото изисква резервация поне {days} дни преди пристигане',
+    bookingPromoNeedMinNights: 'Промото изисква минимум {nights} нощувки',
     totalLabel: 'Общо',
     selectDatesPrompt: 'Изберете дати за точна цена',
     availabilityPromise: `Потвърждаваме наличността ${SITE_CONFIG.host.replyTimeBg}`,
@@ -380,6 +388,8 @@ export const TRANSLATIONS = {
     locationTitle: 'Локация',
     locationSubtitle: 'Адрес: к-с Катарино, общ. Разлог (на 9,5 км от Банско). Частна вила, разположена на територията на комплекса — отделен имот, не е част от официалния хотел.',
     openGoogleMaps: 'Отвори в Google Maps',
+    openGoogleDirections: 'Насоки в Google Maps',
+    mapEmbedTitle: 'Vista Villa на картата — Катарино',
     nearbyHeading: 'В близост до вилата',
     locationChips: [
       { place: 'СПА зона', dist: '100 м' },
@@ -524,6 +534,8 @@ export const TRANSLATIONS = {
     hostSectionTitle: 'Host',
     houseRulesTitle: 'House rules',
     datePickPlaceholder: 'Select',
+    datePickerPrevMonth: 'Previous month',
+    datePickerNextMonth: 'Next month',
     phoneShowBtn: 'Show phone',
     hostCardSub: 'Personal replies · BG, EN',
     hostRuleNoPets: 'No pets',
@@ -562,7 +574,12 @@ export const TRANSLATIONS = {
     perNightWord: 'night',
     nightsSingular: 'night',
     nightsPlural: 'nights',
+    nightsStaySingular: 'night',
+    nightsStayPlural: 'nights',
     totalFor: 'Total for',
+    stayTotalLabel: 'Stay total',
+    bookingPromoNeedLeadDays: 'Promo needs booking at least {days} days before arrival',
+    bookingPromoNeedMinNights: 'Promo needs a minimum of {nights} nights',
     totalLabel: 'Total',
     selectDatesPrompt: 'Select dates to see total price',
     availabilityPromise: `We confirm availability ${SITE_CONFIG.host.replyTimeEn}`,
@@ -713,6 +730,8 @@ export const TRANSLATIONS = {
     locationTitle: 'Location',
     locationSubtitle: 'Address: Katarino complex, Razlog municipality (9.5 km from Bansko). Private independent villa situated on the complex grounds — not affiliated with the hotel.',
     openGoogleMaps: 'Open in Google Maps',
+    openGoogleDirections: 'Directions in Google Maps',
+    mapEmbedTitle: 'Vista Villa on the map — Katarino',
     nearbyHeading: 'Nearby distances',
     locationChips: [
       { place: 'SPA area', dist: '100 m' },
@@ -820,4 +839,43 @@ export function formatGuestsSummary(adults, children, lang = 'bg') {
 export function formatNightsLabel(nights, lang = 'bg') {
   const t = TRANSLATIONS[lang];
   return `${nights} ${nights === 1 ? t.nightsSingular : t.nightsPlural}`;
+}
+
+export function formatStayNightsLabel(nights, lang = 'bg') {
+  const t = TRANSLATIONS[lang];
+  return `${nights} ${nights === 1 ? t.nightsStaySingular : t.nightsStayPlural}`;
+}
+
+/** @param {string} untilIso YYYY-MM-DD */
+export function formatPromoUntilShort(untilIso, lang = 'bg') {
+  const dt = parseIsoDate(untilIso);
+  if (!dt) return '';
+  if (lang === 'en') {
+    return new Intl.DateTimeFormat('en-GB', {
+      day: 'numeric',
+      month: 'short',
+      timeZone: 'UTC',
+    }).format(dt);
+  }
+  const d = dt.getUTCDate();
+  const m = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  return `${d}.${m}`;
+}
+
+export function formatBookingPromoHeroLine(perNight, untilIso, lang = 'bg') {
+  const until = formatPromoUntilShort(untilIso, lang);
+  if (!until || !(perNight > 0)) return '';
+  if (lang === 'en') {
+    const perStr = formatEur(perNight, 'en');
+    return `−${perStr}/night when booked by ${until}`;
+  }
+  const perWhole = Number.isInteger(perNight) ? String(perNight) : String(perNight).replace('.', ',');
+  return `−${perWhole} €/нощ при резервация до ${until}`;
+}
+
+export function formatBookingPromoConditions(minNights, minLeadDays, lang = 'bg') {
+  if (lang === 'en') {
+    return `min. ${minNights} nights · ${minLeadDays} days' notice`;
+  }
+  return `мин. ${minNights} нощувки · ${minLeadDays} дни предварително`;
 }

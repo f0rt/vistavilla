@@ -42,6 +42,12 @@ docker run --rm -p 8090:8080 -v "$(pwd)/data:/data" --env-file .env vistavilla:l
 | `SMTP_USER`, `SMTP_PASS` | — | SMTP credentials (required for delivery) |
 | `ENQUIRY_TO`, `ENQUIRY_FROM` | — | Enquiry recipients (`ENQUIRY_TO`: bare addresses only, comma-separated) and From header. When `ENQUIRY_FROM` is set, `ENQUIRY_TO` is validated at startup and the process exits on error. |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | — | Optional Telegram notification |
+| `PROMO_PER_NIGHT_EUR` | `0` (off) | € discount per night (`×` stay nights) for enquiries submitted on or before `PROMO_END` (Europe/Sofia). Default campaign value: `50`. |
+| `PROMO_END` | — | Last inclusive promo day (`YYYY-MM-DD`, Europe/Sofia). Example: `2027-01-31`. |
+| `PROMO_MIN_NIGHTS` | `2` | Minimum stay nights for the booking promo. |
+| `PROMO_MIN_LEAD_DAYS` | `4` | Minimum calendar days between enquiry date and check-in (Europe/Sofia) for the promo to apply. |
+| `PROMO_MIN_TOTAL_EUR` | `0` | Minimum pre-promo stay total (after long-stay / code rules) for eligibility. Not exposed to the frontend. |
+| `PROMO_STACKS_WITH_CODE` | `true` | When `false`, the fixed promo does not combine with `VISTA10` (still stacks with long-stay discounts). |
 
 **DigitalOcean droplets** block outbound SMTP on ports **25, 465, and 587**. Use a transactional relay on **2525** (default above) or another provider-approved port.
 

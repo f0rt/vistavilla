@@ -75,6 +75,7 @@ func main() {
 	})
 
 	api := e.Group("/api")
+	api.GET("/promo", handlePromoAPI(cfg.BookingPromo))
 	if rateMax > 0 {
 		api.POST("/enquiry", handleEnquiry(cfg), enquiryLimiter)
 		api.POST("/newsletter", handleNewsletter(cfg), enquiryLimiter)

@@ -21,12 +21,17 @@ type stayCalc struct {
 
 type pricingResult struct {
 	stayCalc
-	LongStayPercent   int
-	LongStayDiscount  float64
-	VistaActive       bool
-	VistaDiscount     float64
-	DiscountEur       float64
-	GrandTotalEur     float64
+	LongStayPercent     int
+	LongStayDiscount    float64
+	VistaActive         bool
+	VistaDiscount       float64
+	DiscountEur         float64
+	ReducedSubtotalEur      float64
+	PrePromoTotalEur        float64
+	BookingPromoApplied     bool
+	BookingPromoPerNightEur float64
+	BookingPromoDiscountEur float64
+	GrandTotalEur           float64
 	ClientTotalMismatch bool
 }
 
@@ -112,13 +117,71 @@ func computeStayPricing(checkin, checkout, promoCode string, clientTotal *float6
 	}
 	grand := roundMoney(calc.SubtotalEur - disc)
 	res := &pricingResult{
-		stayCalc:          *calc,
-		LongStayPercent:   longPct,
-		LongStayDiscount:  longDisc,
-		VistaActive:       vistaActive,
-		VistaDiscount:     vistaDisc,
-		DiscountEur:       disc,
-		GrandTotalEur:     grand,
+		stayCalc:         *calc,
+		LongStayPercent:  longPct,
+		LongStayDiscount: longDisc,
+		VistaActive:      vistaActive,
+		VistaDiscount:    vistaDisc,
+		DiscountEur:      disc,
+		GrandTotalEur:    grand,
+	}
+	if clientTotal != nil && math.Abs(*clientTotal-res.GrandTotalEur) > 0.01 {
+		res.ClientTotalMismatch = true
+	}
+	return res, true
+}
+
+func quoteStayPricing(checkin, checkout, promoCode string, promoCfg bookingPromoConfig, bookingTime time.Time, clientTotal *float64) (*pricingResult, bool) {
+	calc, ok := calculateStayPrice(checkin, checkout)
+	if !ok {
+		return nil, false
+	}
+	code := strings.TrimSpace(strings.ToUpper(promoCode))
+	vistaEntered := code == "VISTA10"
+	fullSub := calc.SubtotalEur
+	subForPct := fullSub
+	var bookingPerNight, bookingDisc float64
+	bookingApplied := false
+	if bookingPromoEligible(promoCfg, bookingTime, checkin, checkout, calc.Nights, vistaEntered) {
+		reduced, ok := reducedSubtotalWithPerNightPromo(checkin, checkout, promoCfg.PerNightEur)
+		if ok {
+			bookingApplied = true
+			bookingPerNight = promoCfg.PerNightEur
+			bookingDisc = roundMoney(fullSub - reduced)
+			subForPct = reduced
+		}
+	}
+	longPct := longStayPercent(calc.Nights)
+	longDisc := 0.0
+	if longPct > 0 {
+		longDisc = roundMoney(subForPct * float64(longPct) / 100)
+	}
+	vistaActive := vistaEntered && calc.Nights < 7
+	vistaDisc := 0.0
+	if vistaActive {
+		vistaDisc = roundMoney(subForPct * 0.1)
+	}
+	disc := longDisc
+	if disc == 0 {
+		disc = vistaDisc
+	}
+	grand := roundMoney(subForPct - disc)
+	if grand < 0 {
+		grand = 0
+	}
+	res := &pricingResult{
+		stayCalc:                *calc,
+		LongStayPercent:         longPct,
+		LongStayDiscount:        longDisc,
+		VistaActive:             vistaActive,
+		VistaDiscount:           vistaDisc,
+		DiscountEur:             disc,
+		ReducedSubtotalEur:      subForPct,
+		PrePromoTotalEur:        fullSub,
+		BookingPromoApplied:     bookingApplied,
+		BookingPromoPerNightEur: bookingPerNight,
+		BookingPromoDiscountEur: bookingDisc,
+		GrandTotalEur:           grand,
 	}
 	if clientTotal != nil && math.Abs(*clientTotal-res.GrandTotalEur) > 0.01 {
 		res.ClientTotalMismatch = true

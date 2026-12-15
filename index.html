@@ -23,6 +23,19 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;650;700;750&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/styles.css">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "VacationRental",
+    "name": "Vista Villa",
+    "url": "https://vistavilla.estate/",
+    "geo": {
+      "@type": "GeoCoordinates",
+      "latitude": 41.8880796,
+      "longitude": 23.4252059
+    }
+  }
+  </script>
 </head>
 <body id="top">
   <a class="skip-link" href="#main-content" data-i18n="skipToContent">Към съдържанието</a>
@@ -124,9 +137,14 @@
               <span data-i18n="perNightShort">/ нощ</span>
             </div>
             <p class="booking-card__subrate num" id="booking-future-rate" data-i18n="futureRateNote">от 01.02.2027: €350</p>
+            <div class="booking-promo-callout num" id="booking-promo-callout" hidden aria-live="polite">
+              <span class="booking-promo-callout__head" id="booking-promo-callout-head"></span>
+              <span class="booking-promo-callout__cond" id="booking-promo-callout-cond"></span>
+            </div>
           </div>
           <div class="booking-card__body">
             <div class="sel">
+              <div class="dates-wrap" id="date-picker-anchor">
               <div class="dates">
                 <div class="date-cell">
                   <label class="date-cell__label" id="label-hero-checkin" for="hero-checkin" data-i18n="labelCheckin">Пристигане</label>
@@ -146,6 +164,19 @@
                   </button>
                   <input type="date" id="hero-checkout" class="date-cell__input" data-sync-date="checkout" tabindex="-1" aria-hidden="true">
                 </div>
+              </div>
+              <p class="date-night-count num" id="hero-date-nights" hidden aria-live="polite"></p>
+              <div id="date-range-picker" class="date-picker" hidden role="dialog" aria-modal="true" aria-labelledby="date-picker-month-label">
+                <div class="date-picker__head">
+                  <button type="button" class="date-picker__nav" id="date-picker-prev" aria-label="Previous month"><i data-i="chevd" class="s date-picker__nav-icon date-picker__nav-icon--prev" aria-hidden="true"></i></button>
+                  <span class="date-picker__month" id="date-picker-month-label"></span>
+                  <button type="button" class="date-picker__nav" id="date-picker-next" aria-label="Next month"><i data-i="chevd" class="s date-picker__nav-icon" aria-hidden="true"></i></button>
+                </div>
+                <div class="date-picker__body" id="date-picker-body">
+                  <p class="date-picker__nights num date-picker__nights--empty" id="date-picker-night-count" aria-live="polite"></p>
+                  <div id="date-picker-grid"></div>
+                </div>
+              </div>
               </div>
               <p class="field__error field__error--dates" id="hero-dates-error" role="alert"></p>
               <div class="stps">
@@ -297,7 +328,21 @@
         <h2 id="location-heading" class="section__title" data-i18n="locationTitle">Локация</h2>
         <p class="field__hint" data-i18n="locationSubtitle">Адрес: к-с Катарино, общ. Разлог (на 9,5 км от Банско). Частна вила в местност Катарино · Пирин.</p>
         <div class="chips num" id="distances-chips"></div>
-        <a class="map-link" href="https://www.google.com/maps/search/?api=1&query=41.886803,23.426488" target="_blank" rel="noopener noreferrer" data-i18n="openGoogleMaps">Отвори в Google Maps</a>
+        <div class="map-embed">
+          <iframe
+            id="location-map-embed"
+            title="Vista Villa на картата"
+            data-i18n-title="mapEmbedTitle"
+            loading="lazy"
+            referrerpolicy="no-referrer-when-downgrade"
+            src="https://maps.google.com/maps?q=41.8880796,23.4252059&amp;z=15&amp;output=embed"
+            allowfullscreen
+          ></iframe>
+        </div>
+        <div class="map-links">
+          <a class="map-link" id="location-map-open" href="https://www.google.com/maps/search/?api=1&amp;query=41.8880796,23.4252059" target="_blank" rel="noopener noreferrer" data-i18n="openGoogleMaps">Отвори в Google Maps</a>
+          <a class="map-link" id="location-map-directions" href="https://www.google.com/maps/dir/?api=1&amp;destination=41.8880796,23.4252059" target="_blank" rel="noopener noreferrer" data-i18n="openGoogleDirections">Насоки в Google Maps</a>
+        </div>
       </div>
     </section>
 

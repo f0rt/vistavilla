@@ -36,10 +36,15 @@ export const SITE_CONFIG = {
     defaultAdults: 2,
     defaultChildren: 0,
     coordinates: {
-      lat: 41.886803,
-      lng: 23.426488,
+      lat: 41.8880796,
+      lng: 23.4252059,
     },
-    googleMapsUrl: 'https://www.google.com/maps/search/?api=1&query=41.886803,23.426488',
+    coordQuery: '41.8880796,23.4252059',
+    googleMapsSearchUrl:
+      'https://www.google.com/maps/search/?api=1&query=41.8880796,23.4252059',
+    googleMapsDirectionsUrl:
+      'https://www.google.com/maps/dir/?api=1&destination=41.8880796,23.4252059',
+    mapEmbedUrl: 'https://maps.google.com/maps?q=41.8880796,23.4252059&z=15&output=embed',
   },
 
   // Pricing schedule — HARD RULE: no availability calendar & no booked/blocked dates anywhere.
