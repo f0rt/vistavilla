@@ -65,6 +65,25 @@ func TestConfirmResolvesDenyFromCRLFApproveTemplate(t *testing.T) {
 	require.Contains(t, got.Decision.ReplyText, "We cannot confirm")
 }
 
+func TestApprovePreviewWithCRLFBody(t *testing.T) {
+	e, _, _, store := newAdminTestEcho(t)
+	id := "enq_bbbbccccddddeeee"
+	r := baseRes(id)
+	r.Contact = "approve-crlf@example.com"
+	r.ContactKind = "email"
+	seedRes(t, store, r)
+	denyT, _ := renderReplyTemplate("en", "deny", r)
+	denyCRLF := strings.ReplaceAll(denyT, "\n", "\r\n")
+	cookie := loginAdmin(t, e)
+	form := "csrf=" + extractCSRF(t, getAdminHTML(t, e, cookie, "/admin/reservations/"+id)) +
+		"&version=1&reply_text=" + urlQueryBodyCRLF(denyCRLF) + "&draft_action=approve"
+	req := adminRequest(http.MethodPost, "/admin/reservations/"+id+"/preview", form)
+	req.AddCookie(cookie)
+	e.ServeHTTP(httptest.NewRecorder(), req)
+	html := getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
+	require.Contains(t, html, "Your stay at Vista Villa is confirmed")
+}
+
 func TestDenyPreviewWithCRLFBody(t *testing.T) {
 	e, _, _, store := newAdminTestEcho(t)
 	id := "enq_aabbccccddddeeee"
