@@ -11,10 +11,42 @@
 <script>
 document.addEventListener('DOMContentLoaded', function () {
   var el = document.getElementById('undo-countdown');
+  var undoPanel = document.getElementById('undo-panel');
   var secs = {{.PendingSeconds}};
+  var pollUrl = '/api/admin/reservations/{{.R.ID}}';
   if (!el || !secs) return;
+  function pollUntilSettled() {
+    var tries = 0;
+    function attempt() {
+      fetch(pollUrl, { credentials: 'same-origin' })
+        .then(function (res) { return res.ok ? res.json() : null; })
+        .then(function (data) {
+          if (!data) {
+            window.location.reload();
+            return;
+          }
+          if (!data.pending) {
+            window.location.reload();
+            return;
+          }
+          tries += 1;
+          if (tries < 60) {
+            setTimeout(attempt, 150);
+          } else {
+            window.location.reload();
+          }
+        })
+        .catch(function () { window.location.reload(); });
+    }
+    attempt();
+  }
   function tick() {
-    if (secs <= 0) { el.textContent = 'Sending now…'; return; }
+    if (secs <= 0) {
+      el.textContent = 'Sending now…';
+      if (undoPanel) undoPanel.style.display = 'none';
+      pollUntilSettled();
+      return;
+    }
     el.textContent = 'Sending in ' + secs + ' s. Nothing has been sent.';
     secs -= 1;
     setTimeout(tick, 1000);
@@ -70,7 +102,7 @@ document.addEventListener('DOMContentLoaded', function () {
 {{if .OverlapNewLine}}<p class="meta">{{.OverlapNewLine}}</p>{{end}}
 
 {{if .Pending}}
-<div class="panel-undo">
+<div class="panel-undo" id="undo-panel">
 <p id="undo-countdown">{{.PendingLine}}</p>
 <form method="post" action="/admin/reservations/{{.R.ID}}/undo">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
@@ -116,7 +148,6 @@ document.addEventListener('DOMContentLoaded', function () {
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="version" value="{{.R.Version}}">
 <input type="hidden" name="draft_action" value="{{.DraftAction}}">
-<textarea name="reply_text" hidden>{{.DraftReply}}</textarea>
 <button type="submit" name="confirm" value="primary">{{.ConfirmPrimary}}</button>
 </form>
 {{else}}
@@ -125,7 +156,6 @@ document.addEventListener('DOMContentLoaded', function () {
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="version" value="{{.R.Version}}">
 <input type="hidden" name="draft_action" value="{{.DraftAction}}">
-<textarea name="reply_text" hidden>{{.DraftReply}}</textarea>
 {{if and .ConfirmOverlapBlocked (eq .DraftAction "approve")}}
 <button type="button" disabled title="Approve blocked by overlap">{{.ConfirmPrimary}}</button>
 {{else}}
@@ -137,8 +167,7 @@ document.addEventListener('DOMContentLoaded', function () {
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="version" value="{{.R.Version}}">
 <input type="hidden" name="draft_action" value="{{.DraftAction}}">
-<textarea name="reply_text" hidden>{{.DraftReply}}</textarea>
-<button type="submit" name="confirm" value="phone_instead" class="link-button">{{.PhoneInstead}}</button>
+<button type="submit" name="confirm" value="phone_instead" class="link-button phone-instead">{{.PhoneInstead}}</button>
 </form>
 {{end}}
 {{end}}
@@ -156,7 +185,7 @@ document.addEventListener('DOMContentLoaded', function () {
 {{else}}
 <button type="button" disabled title="Approve blocked by overlap">Continue to confirm (approve)</button>
 {{end}}
-<button type="submit" name="draft_action" value="deny" class="secondary">Continue to confirm (deny)</button>
+<button type="submit" name="draft_action" value="deny" class="secondary deny-preview-btn">Continue to confirm (deny)</button>
 </div>
 </form>
 {{else}}

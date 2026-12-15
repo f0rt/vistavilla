@@ -54,13 +54,14 @@ func TestQuotedTotalUnchangedOnApprove(t *testing.T) {
 	}))
 	cookie := loginAdmin(t, e)
 	csrf := extractCSRF(t, getAdminHTML(t, e, cookie, "/admin/reservations/enq_aaaaaaaaaaaaaaaa"))
-	form := "csrf=" + csrf + "&version=1&reply_text=Hello&draft_action=approve"
+	replyBody := "Hello — quoted total €1487.50 shown in mail."
+	form := "csrf=" + csrf + "&version=1&reply_text=" + urlQueryBody(replyBody) + "&draft_action=approve"
 	req := adminRequest(http.MethodPost, "/admin/reservations/enq_aaaaaaaaaaaaaaaa/preview", form)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	csrf = extractCSRF(t, getAdminHTML(t, e, cookie, "/admin/reservations/enq_aaaaaaaaaaaaaaaa"))
-	form = "csrf=" + csrf + "&version=2&reply_text=Hello+tot+1487.50&confirm=email_approve"
+	form = "csrf=" + csrf + "&version=2&draft_action=approve&confirm=primary"
 	req = adminRequest(http.MethodPost, "/admin/reservations/enq_aaaaaaaaaaaaaaaa/confirm", form)
 	req.AddCookie(cookie)
 	e.ServeHTTP(httptest.NewRecorder(), req)

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"sync"
 	"unicode/utf8"
@@ -17,6 +18,12 @@ type smtpGuestMailer struct {
 }
 
 func (m *smtpGuestMailer) Send(ctx context.Context, to, subject, body string) error {
+	if failTo := strings.TrimSpace(os.Getenv("ADMIN_MAIL_FAIL_TO")); failTo != "" && strings.EqualFold(strings.TrimSpace(to), failTo) {
+		return fmt.Errorf("smtp simulated failure for %s", failTo)
+	}
+	if os.Getenv("ADMIN_MAIL_NOOP") == "1" {
+		return nil
+	}
 	if m.cfg.SMTPHost == "" || m.cfg.EnquiryFrom == "" {
 		return fmt.Errorf("smtp not configured")
 	}

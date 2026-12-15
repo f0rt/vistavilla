@@ -43,6 +43,8 @@ const serverProc = spawn(serverBin, [], {
     MIN_FILL_SECONDS: '0',
     ENQUIRY_RATE_LIMIT: '0',
     SMTP_HOST: '',
+    ADMIN_MAIL_NOOP: '1',
+    ADMIN_MAIL_FAIL_TO: 'notsent-shot@example.com',
     ADMIN_TEST_LOGIN: '1',
     ADMIN_HOST: 'admin.test',
     SESSION_SECRET: verifySessionSecret,
@@ -1719,11 +1721,16 @@ await earlyTapCtx.close();
 
 await openDateRangePicker(page, 'checkin');
 await clickPickerDay(page, pickerCi);
-const enterFocus = await page.evaluate(() =>
-  document.getElementById('date-range-picker')?.contains(document.activeElement),
-);
-if (!enterFocus) fail('Focus must remain in picker after Enter/check-in selection');
-else pass('Focus remains in picker after check-in selection');
+try {
+  await page.waitForFunction(
+    () => document.getElementById('date-range-picker')?.contains(document.activeElement),
+    null,
+    { timeout: 8000 },
+  );
+  pass('Focus remains in picker after check-in selection');
+} catch {
+  fail('Focus must remain in picker after Enter/check-in selection');
+}
 await page.keyboard.press('Escape');
 
 await setStayDates(page, pickerCi, pickerCo);
@@ -3310,8 +3317,8 @@ await adminShotPage.goto(`${adminOrigin}/admin?status=new`, { waitUntil: 'networ
 await saveShot('admin-overlap-list-390.png');
 
 await postEnquiry({
-  name: 'Deny Shot Guest',
-  contact: 'deny-shot@example.com',
+  name: 'Deny Switch Guest',
+  contact: 'deny-switch@example.com',
   adults: 2,
   checkin: '2027-12-01',
   checkout: '2027-12-04',
@@ -3319,28 +3326,97 @@ await postEnquiry({
   total: 900,
   lang: 'en',
 });
-let denyPath = null;
+let denySwitchPath = null;
 for (const id of [...(await (await adminFetch('/admin?status=new', { headers: { Cookie: sessionCookie } })).text()).matchAll(/\/admin\/reservations\/(enq_[0-9a-f]{16})/g)].map((m) => m[1])) {
   const row = await (await adminFetch(`/api/admin/reservations/${id}`, { headers: { Cookie: sessionCookie } })).json();
-  if (row.name === 'Deny Shot Guest') denyPath = `/admin/reservations/${id}`;
+  if (row.name === 'Deny Switch Guest') denySwitchPath = `/admin/reservations/${id}`;
 }
-if (!denyPath) fail('Deny shot guest missing');
+if (!denySwitchPath) fail('Deny switch guest missing');
 else {
-  await adminShotPage.goto(`${adminOrigin}${denyPath}`, { waitUntil: 'networkidle' });
-  await adminShotPage.locator('button[value="deny"]').click();
+  await adminShotPage.goto(`${adminOrigin}${denySwitchPath}`, { waitUntil: 'networkidle' });
+  await adminShotPage.locator('textarea[name="reply_text"]').fill('Hello — EDITED approve draft stays here.\n\nYour stay at Vista Villa is confirmed (edited).');
+  await adminShotPage.locator('button.deny-preview-btn').click();
   await adminShotPage.waitForURL(/\/admin\/reservations\/enq_/);
   const denyConfirmHtml = await adminShotPage.content();
-  if (!denyConfirmHtml.includes('We cannot confirm') || !denyConfirmHtml.includes('Deny and send this reply')) {
-    fail('Browser deny flow: confirm missing deny template or primary label');
-  } else pass('Browser deny confirm shows deny text');
-  await saveShot('admin-deny-confirm-390.png');
+  if (!denyConfirmHtml.includes('We cannot confirm') || denyConfirmHtml.includes('EDITED approve')) {
+    fail('Edited approve then deny: confirm must show deny template only');
+  } else if (denyConfirmHtml.toLowerCase().includes('your stay at vista villa is confirmed')) {
+    fail('Edited approve then deny: approval phrase must not appear');
+  } else pass('Browser deny after edited approve shows deny template');
+  await saveShot('admin-deny-switch-390.png');
   await adminShotPage.locator('form[action$="/confirm"] button[value="primary"]').click();
   await adminShotPage.waitForTimeout(500);
-  await adminFetch(denyPath, { headers: { Cookie: sessionCookie } });
-  const denyId = denyPath.split('/').pop();
+  await adminFetch(denySwitchPath, { headers: { Cookie: sessionCookie } });
+  const denyId = denySwitchPath.split('/').pop();
   const afterDeny = await (await adminFetch(`/api/admin/reservations/${denyId}`, { headers: { Cookie: sessionCookie } })).json();
-  if (afterDeny.status !== 'denied' || afterDeny.decision?.action !== 'deny') fail('Browser deny flow did not complete decision');
-  else pass('Browser deny flow completed with denied status');
+  if (afterDeny.status !== 'denied' || !afterDeny.decision?.reply_text?.includes('We cannot confirm')) {
+    fail('Deny switch flow did not send deny template');
+  } else pass('Deny switch flow completed with deny text');
+}
+
+await postEnquiry({
+  name: 'Countdown Sent Guest',
+  contact: 'countdown-sent@example.com',
+  adults: 2,
+  checkin: '2027-12-05',
+  checkout: '2027-12-08',
+  nights: 3,
+  total: 900,
+  lang: 'en',
+});
+let countdownPath = null;
+for (const id of [...(await (await adminFetch('/admin?status=new', { headers: { Cookie: sessionCookie } })).text()).matchAll(/\/admin\/reservations\/(enq_[0-9a-f]{16})/g)].map((m) => m[1])) {
+  const row = await (await adminFetch(`/api/admin/reservations/${id}`, { headers: { Cookie: sessionCookie } })).json();
+  if (row.name === 'Countdown Sent Guest') countdownPath = `/admin/reservations/${id}`;
+}
+if (!countdownPath) fail('Countdown sent guest missing');
+else {
+  let cdhtml = await (await adminFetch(countdownPath, { headers: { Cookie: sessionCookie } })).text();
+  let csrf = parseCsrf(cdhtml);
+  let ver = (cdhtml.match(/name="version" value="(\d+)"/) || [])[1];
+  await adminFetch(`${countdownPath}/preview`, {
+    method: 'POST',
+    headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ csrf, version: ver, reply_text: 'Countdown verify approve body', draft_action: 'approve' }).toString(),
+    redirect: 'manual',
+  });
+  cdhtml = await (await adminFetch(countdownPath, { headers: { Cookie: sessionCookie } })).text();
+  csrf = parseCsrf(cdhtml);
+  ver = (cdhtml.match(/name="version" value="(\d+)"/) || [])[1];
+  await adminFetch(`${countdownPath}/confirm`, {
+    method: 'POST',
+    headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ csrf, version: ver, draft_action: 'approve', confirm: 'primary' }).toString(),
+    redirect: 'manual',
+  });
+  await adminShotPage.goto(`${adminOrigin}${countdownPath}`, { waitUntil: 'networkidle' });
+  try {
+    await adminShotPage.waitForFunction(
+      () => !document.getElementById('undo-panel') && document.body.innerText.includes('Sent'),
+      null,
+      { timeout: 5000 },
+    );
+    pass('Countdown page settles to sent without undo panel');
+  } catch {
+    fail('Countdown did not settle to final sent state');
+  }
+  await saveShot('admin-sent-after-countdown-390.png');
+  const cdId = countdownPath.split('/').pop();
+  const cdApi = await (await adminFetch(`/api/admin/reservations/${cdId}`, { headers: { Cookie: sessionCookie } })).json();
+  cdhtml = await (await adminFetch(countdownPath, { headers: { Cookie: sessionCookie } })).text();
+  csrf = parseCsrf(cdhtml);
+  const lateUndoRes = await adminFetch(`${countdownPath}/undo`, {
+    method: 'POST',
+    headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ csrf, version: String(cdApi.version), pending_token: 'expired-token' }).toString(),
+    redirect: 'manual',
+  });
+  const lateUndoHtml = await lateUndoRes.text();
+  if (!lateUndoHtml.includes('Too late to undo') || !lateUndoHtml.includes('Undo no longer available')) {
+    fail('Late undo missing admin layout message');
+  } else pass('Late undo renders admin message');
+  await adminShotPage.setContent(lateUndoHtml, { waitUntil: 'domcontentloaded' });
+  await saveShot('admin-late-undo-390.png');
 }
 
 await postEnquiry({
@@ -3375,7 +3451,7 @@ else {
   await adminFetch(`${notSentPath}/confirm`, {
     method: 'POST',
     headers: { Cookie: sessionCookie, 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ csrf, version: ver, draft_action: 'approve', reply_text: 'Not sent verify reply', confirm: 'primary' }).toString(),
+    body: new URLSearchParams({ csrf, version: ver, draft_action: 'approve', confirm: 'primary' }).toString(),
     redirect: 'manual',
   });
   await new Promise((r) => setTimeout(r, 500));

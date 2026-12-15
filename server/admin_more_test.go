@@ -74,7 +74,7 @@ func TestNewDoesNotBlockDates(t *testing.T) {
 	e.ServeHTTP(httptest.NewRecorder(), req)
 	html = getAdminHTML(t, e, cookie, "/admin/reservations/"+idB)
 	csrf = extractCSRF(t, html)
-	form = "csrf=" + csrf + "&version=2&reply_text=Second&confirm=email_approve"
+	form = "csrf=" + csrf + "&version=2&draft_action=approve&confirm=primary"
 	req = adminRequest(http.MethodPost, "/admin/reservations/"+idB+"/confirm", form)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()

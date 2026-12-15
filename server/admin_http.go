@@ -62,6 +62,7 @@ func registerAdminRoutes(e *echo.Echo, a *adminRuntime, oauthLimiter echo.Middle
 	e.POST("/admin/reservations/:id/undo", a.handleUndo, gate, noindex, sess)
 	e.POST("/admin/reservations/:id/retry-send", a.handleRetrySend, gate, noindex, sess)
 	e.POST("/admin/reservations/:id/mark-phone-replied", a.handleMarkPhoneReplied, gate, noindex, sess)
+	e.POST("/admin/reservations/:id/reset-draft", a.handleResetDraft, gate, noindex, sess)
 
 	e.GET("/api/admin/reservations", a.handleAPIList, gate, noindex, sess)
 	e.GET("/api/admin/reservations/:id", a.handleAPIGet, gate, noindex, sess)
@@ -242,15 +243,9 @@ func (a *adminRuntime) handleAdminDetail(c echo.Context) error {
 
 func (a *adminRuntime) renderDetail(c echo.Context, r reservation) error {
 	sess := adminSession(c)
+	_ = seedDraftTemplates(&r)
 	showConfirm := r.DraftStep == "confirm" && r.Status == "new" && r.Pending == nil
-	approveT, _ := renderReplyTemplate(r.Lang, "approve", r)
-	denyT, _ := renderReplyTemplate(r.Lang, "deny", r)
-	draftEdit := approveT
-	if r.DraftReply != "" {
-		draftEdit = r.DraftReply
-	} else if r.DraftAction == "deny" {
-		draftEdit = denyT
-	}
+	draftEdit := r.DraftApprove
 	promo := r.Promo
 	if promo == "" {
 		promo = "No code"
@@ -293,10 +288,10 @@ func (a *adminRuntime) renderDetail(c echo.Context, r reservation) error {
 		confirmChLabel = "Phone"
 	}
 	confirmOverlapBlocked := showConfirm && overlapBlocked && draftAction == "approve"
-	stillNotSent := formatStillNotSentLine(r)
+	confirmDraft := draftTextForAction(r, draftAction)
 	data := map[string]any{
 		"BackupLine": a.backup.statusLine(), "CSRF": sess.CSRF, "R": r,
-		"ShowConfirm": showConfirm, "DraftReply": r.DraftReply, "DraftAction": draftAction,
+		"ShowConfirm": showConfirm, "DraftReply": confirmDraft, "DraftAction": draftAction,
 		"DraftEdit": draftEdit, "HistoryHTML": formatHistoryList(r.History),
 		"DateRange": formatDisplayDate(r.Checkin) + " – " + formatDisplayDate(r.Checkout),
 		"Total": euroDisplay(r.TotalEurText), "PromoLabel": promo,
@@ -306,7 +301,7 @@ func (a *adminRuntime) renderDetail(c echo.Context, r reservation) error {
 		"StatusBadge": statusBadge(r.Status), "GuestsLabel": guestsLabel(r.Adults, r.Children),
 		"NightsLabel": nightsLabel(r.Nights), "TelHref": telHref(r.Contact),
 		"ReplyNotSent": showNotSent, "ShowNotSentPanel": showNotSent,
-		"DeliveryDetail": detail, "StillNotSentLine": stillNotSent,
+		"DeliveryDetail": detail, "StillNotSentLine": showStillNotSentPanelLine(r),
 		"MismatchLine": formatMismatchLine(r), "IsPhoneGuest": isPhone,
 		"ConfirmPrimary": confirmPrimaryLabel(draftAction, confirmCh),
 		"PhoneInstead": confirmPhoneInsteadLabel(draftAction), "ConfirmChannel": confirmChLabel,
@@ -317,19 +312,24 @@ func (a *adminRuntime) renderDetail(c echo.Context, r reservation) error {
 }
 
 func (a *adminRuntime) renderAdminMessage(c echo.Context, code int, title, message string, r reservation) error {
+	return a.renderAdminMessageExtra(c, code, title, message, r, "", "")
+}
+
+func (a *adminRuntime) renderAdminMessageExtra(c echo.Context, code int, title, message string, r reservation, detail, resetDraftAction string) error {
 	sess := adminSession(c)
 	id := ""
 	name := ""
+	ver := 0
 	if r.ID != "" {
 		id = r.ID
 		name = r.Name
+		ver = r.Version
 	}
+	resetForm := resetDraftAction != ""
 	data := map[string]any{
-		"BackupLine": a.backup.statusLine(), "Title": title, "Message": message,
-		"ReservationID": id, "GuestName": name,
-	}
-	if sess.Email != "" {
-		_ = sess
+		"BackupLine": a.backup.statusLine(), "CSRF": sess.CSRF, "Title": title, "Message": message,
+		"ReservationID": id, "GuestName": name, "Detail": detail,
+		"ShowResetDraft": resetForm, "ResetDraftAction": resetDraftAction, "Version": ver,
 	}
 	c.Response().WriteHeader(code)
 	return a.render(c, "message.html", data)
@@ -345,11 +345,8 @@ func (a *adminRuntime) handlePreview(c echo.Context) error {
 		return serveNotFound(c)
 	}
 	ver := parseVer(c.FormValue("version"))
-	reply := c.FormValue("reply_text")
-	action := c.FormValue("draft_action")
-	if action != "deny" {
-		action = "approve"
-	}
+	replyPosted := c.FormValue("reply_text")
+	action := draftActionNorm(c.FormValue("draft_action"))
 	err := a.store.mutate(func(doc *reservationsDoc) error {
 		i, err := docFind(doc, id)
 		if err != nil {
@@ -359,8 +356,14 @@ func (a *adminRuntime) handlePreview(c echo.Context) error {
 		if r.Version != ver || r.Status != "new" || r.Pending != nil {
 			return errVersionConflict
 		}
-		reply = resolveDraftReply(*r, action, reply)
-		r.DraftReply = reply
+		if err := seedDraftTemplates(r); err != nil {
+			return err
+		}
+		if action == "approve" {
+			if normalizeDraftText(replyPosted) != "" {
+				setDraftTextForAction(r, "approve", replyPosted)
+			}
+		}
 		r.DraftAction = action
 		r.DraftStep = "confirm"
 		r.Version++
@@ -383,19 +386,19 @@ func (a *adminRuntime) handleConfirm(c echo.Context) error {
 	}
 	id := c.Param("id")
 	confirm := c.FormValue("confirm")
-	draftAction := c.FormValue("draft_action")
-	reply := c.FormValue("reply_text")
+	draftAction := draftActionNorm(c.FormValue("draft_action"))
 	ver := parseVer(c.FormValue("version"))
 
 	r0, ok := a.store.get(id)
 	if !ok {
 		return serveNotFound(c)
 	}
+	_ = seedDraftTemplates(&r0)
 	action := draftActionOr(r0.DraftAction, draftAction)
 	if r0.DraftStep == "confirm" && r0.DraftAction != "" {
-		action = r0.DraftAction
+		action = draftActionNorm(r0.DraftAction)
 	}
-	if draftAction != "" && r0.DraftAction != "" && normalizeDraftText(draftAction) != normalizeDraftText(r0.DraftAction) {
+	if draftAction != "" && r0.DraftAction != "" && draftAction != draftActionNorm(r0.DraftAction) {
 		return a.renderAdminMessage(c, http.StatusConflict, "Draft mismatch", "The chosen action no longer matches this draft. Go back and try again.", r0)
 	}
 	channel := "email"
@@ -404,7 +407,11 @@ func (a *adminRuntime) handleConfirm(c echo.Context) error {
 	} else if confirm == "phone_instead" {
 		channel = "phone"
 	}
-	reply = resolveDraftReply(r0, action, reply)
+	reply := draftTextForAction(r0, action)
+	if replyHasWrongTemplateMarkers(action, reply) {
+		return a.renderAdminMessageExtra(c, http.StatusUnprocessableEntity, "Wrong reply template",
+			templateMismatchMessage(action), r0, "", action)
+	}
 
 	if channel == "email" && strings.TrimSpace(reply) == "" {
 		return a.renderAdminMessage(c, http.StatusUnprocessableEntity, "Reply required", "Write the reply before sending.", r0)
@@ -497,6 +504,18 @@ func (a *adminRuntime) handleUndo(c echo.Context) error {
 	id := c.Param("id")
 	ver := parseVer(c.FormValue("version"))
 	tok := c.FormValue("pending_token")
+	a.processDueSends(a.nowTime())
+	if r, ok := a.store.get(id); ok && r.Pending == nil && r.Decision != nil {
+		msg := "Too late to undo — the reply was already processed."
+		if r.Decision.Delivery == "sent" {
+			msg = "Too late to undo — the reply was already sent."
+		} else if r.Decision.Delivery == "not_sent" {
+			msg = "Too late to undo — sending already finished but the email was not sent."
+		} else if r.Decision.Delivery == "not_applicable" {
+			msg = "Too late to undo — the reply was already recorded by phone."
+		}
+		return a.renderAdminMessage(c, http.StatusConflict, "Undo no longer available", msg, r)
+	}
 	err := a.store.mutate(func(doc *reservationsDoc) error {
 		i, err := docFind(doc, id)
 		if err != nil {
@@ -515,6 +534,42 @@ func (a *adminRuntime) handleUndo(c echo.Context) error {
 		return c.String(http.StatusConflict, conflictMsg)
 	}
 	a.processDueSends(a.nowTime())
+	return c.Redirect(http.StatusFound, "/admin/reservations/"+id)
+}
+
+func (a *adminRuntime) handleResetDraft(c echo.Context) error {
+	sess := adminSession(c)
+	if !csrfOK(c, sess) {
+		return c.String(http.StatusForbidden, "Forbidden")
+	}
+	id := c.Param("id")
+	action := draftActionNorm(c.FormValue("action"))
+	if action == "" {
+		action = draftActionNorm(c.QueryParam("action"))
+	}
+	ver := parseVer(c.FormValue("version"))
+	err := a.store.mutate(func(doc *reservationsDoc) error {
+		i, err := docFind(doc, id)
+		if err != nil {
+			return err
+		}
+		r := &doc.Reservations[i]
+		if r.Version != ver || r.Status != "new" {
+			return errVersionConflict
+		}
+		if err := resetDraftToTemplate(r, action); err != nil {
+			return err
+		}
+		r.DraftAction = action
+		r.Version++
+		return nil
+	})
+	if err == errVersionConflict {
+		return c.String(http.StatusConflict, conflictMsg)
+	}
+	if err != nil {
+		return serveNotFound(c)
+	}
 	return c.Redirect(http.StatusFound, "/admin/reservations/"+id)
 }
 
@@ -545,10 +600,12 @@ func (a *adminRuntime) handleAPIList(c echo.Context) error {
 
 func (a *adminRuntime) handleAPIGet(c echo.Context) error {
 	id := c.Param("id")
-	r, err := a.loadReservation(id)
-	if err != nil {
+	a.processDueSends(a.nowTime())
+	r, ok := a.store.get(id)
+	if !ok {
 		return serveNotFound(c)
 	}
+	migrateLegacyDrafts(&r)
 	enc := json.NewEncoder(c.Response())
 	enc.SetEscapeHTML(true)
 	return enc.Encode(r)

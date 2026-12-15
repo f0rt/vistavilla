@@ -76,7 +76,6 @@ func (a *adminRuntime) completePendingLocked(r *reservation, now time.Time) {
 			dec.Delivery = "not_sent"
 			dec.DeliveryDetail = sanitizeDeliveryDetail(err, a.cfg.SMTPPass)
 			dec.Unresolved = true
-			dec.LastDeliveryAttemptAt = now
 			r.History = append(r.History, historyEntry{At: now, Action: "not_sent", Actor: actor, Detail: dec.DeliveryDetail})
 		} else {
 			dec.Delivery = "sent"
@@ -86,9 +85,7 @@ func (a *adminRuntime) completePendingLocked(r *reservation, now time.Time) {
 	}
 	r.Decision = &dec
 	r.Pending = nil
-	r.DraftReply = ""
-	r.DraftAction = ""
-	r.DraftStep = ""
+	clearAllDrafts(r)
 	r.Version++
 }
 

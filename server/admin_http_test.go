@@ -63,7 +63,7 @@ func flowConfirm(t *testing.T, e *echo.Echo, cookie *http.Cookie, id string) {
 	e.ServeHTTP(httptest.NewRecorder(), req)
 	html = getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
 	csrf = extractCSRF(t, html)
-	form = "csrf=" + csrf + "&version=2&reply_text=Confirmed+stay&confirm=email_approve"
+	form = "csrf=" + csrf + "&version=2&draft_action=approve&confirm=primary"
 	req = adminRequest(http.MethodPost, "/admin/reservations/"+id+"/confirm", form)
 	req.AddCookie(cookie)
 	e.ServeHTTP(httptest.NewRecorder(), req)
@@ -193,7 +193,7 @@ func flowConfirmPhone(t *testing.T, e *echo.Echo, cookie *http.Cookie, id string
 	e.ServeHTTP(httptest.NewRecorder(), req)
 	html = getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
 	csrf = extractCSRF(t, html)
-	form = "csrf=" + csrf + "&version=2&reply_text=Phone+note&confirm=phone_approve"
+	form = "csrf=" + csrf + "&version=2&draft_action=approve&confirm=primary"
 	req = adminRequest(http.MethodPost, "/admin/reservations/"+id+"/confirm", form)
 	req.AddCookie(cookie)
 	e.ServeHTTP(httptest.NewRecorder(), req)
@@ -262,7 +262,7 @@ func TestApproveBlockedWhenOverlapRecheckedAtConfirm(t *testing.T) {
 	e.ServeHTTP(httptest.NewRecorder(), req)
 	html = getAdminHTML(t, e, cookie, "/admin/reservations/"+id)
 	csrf = extractCSRF(t, html)
-	form = "csrf=" + csrf + "&version=2&reply_text=Hi&confirm=email_approve"
+	form = "csrf=" + csrf + "&version=2&draft_action=approve&confirm=primary"
 	req = adminRequest(http.MethodPost, "/admin/reservations/"+id+"/confirm", form)
 	req.AddCookie(cookie)
 	rec := httptest.NewRecorder()

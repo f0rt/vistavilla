@@ -128,15 +128,20 @@ func formatMismatchLine(r reservation) string {
 	return fmt.Sprintf("Guest screen showed %s; quoted %s.", guest, server)
 }
 
-func formatStillNotSentLine(r reservation) string {
-	if r.Decision == nil || !r.Decision.Unresolved || r.Decision.Delivery != "not_sent" {
-		return ""
-	}
-	if r.Decision.LastDeliveryAttemptAt.IsZero() {
+func formatStillNotSentLine(r reservation) bool {
+	return r.Decision != nil && r.Decision.Unresolved && r.Decision.Delivery == "not_sent" && !r.Decision.LastDeliveryAttemptAt.IsZero()
+}
+
+func formatStillNotSentText(r reservation) string {
+	if !formatStillNotSentLine(r) {
 		return ""
 	}
 	loc, _ := time.LoadLocation("Europe/Sofia")
 	return fmt.Sprintf("Still not sent (last attempt %s).", r.Decision.LastDeliveryAttemptAt.In(loc).Format("15:04"))
+}
+
+func showStillNotSentPanelLine(r reservation) string {
+	return formatStillNotSentText(r)
 }
 
 func confirmPrimaryLabel(action, channel string) string {

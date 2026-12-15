@@ -112,18 +112,28 @@ button:disabled {
 .link-button,
 .link-form button.link-button {
   width: auto;
-  min-height: auto;
+  min-height: 44px;
   background: none;
   border: none;
   color: #1a4d8c;
   text-decoration: underline;
-  padding: 0;
+  padding: 0.5rem 0.25rem;
   margin: 0;
-  display: inline;
-  font-size: 0.9rem;
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.95rem;
+  box-sizing: border-box;
+}
+.logout-form .link-button {
+  min-height: 44px;
+  padding: 0.5rem 0;
 }
 .link-form {
   margin: 0.25rem 0 1rem;
+}
+.page-title {
+  font-size: 1.25rem;
+  font-weight: bold;
 }
 textarea {
   width: 100%;

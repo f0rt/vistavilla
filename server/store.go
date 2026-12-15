@@ -74,7 +74,9 @@ type reservation struct {
 	History                    []historyEntry   `json:"history"`
 	Pending                    *pendingAction   `json:"pending"`
 	Decision                   *decisionRecord  `json:"decision,omitempty"`
-	DraftReply                 string           `json:"draft_reply,omitempty"`
+	DraftApprove               string           `json:"draft_approve,omitempty"`
+	DraftDeny                  string           `json:"draft_deny,omitempty"`
+	DraftReply                 string           `json:"draft_reply,omitempty"` // legacy; migrated on read
 	DraftAction                string           `json:"draft_action,omitempty"`
 	DraftStep                  string           `json:"draft_step,omitempty"`
 }
