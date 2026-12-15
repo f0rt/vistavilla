@@ -9,9 +9,11 @@ import (
 const sofiaTZ = "Europe/Sofia"
 
 var allLifecycleStates = []string{
-	"received", "approved", "upcoming", "in_house", "completed", "cleaning_notified", "cleaned",
+	"received", "approved", "upcoming", "in_house", "completed",
 	"declined", "cancelled_guest", "cancelled_host", "no_show",
 }
+
+var apiEventStates = []string{"deposit_paid", "cleaning_booked", "cleaning_done"}
 
 func sofiaLoc() *time.Location {
 	loc, err := time.LoadLocation(sofiaTZ)
@@ -61,13 +63,24 @@ func validLifecycleState(s string) bool {
 	return false
 }
 
+func isAPIEventState(s string) bool {
+	s = strings.TrimSpace(strings.ToLower(s))
+	for _, x := range apiEventStates {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
 // effectiveState derives the lifecycle state shown in the UI and used for API checks.
-// Stored status only changes on explicit writes (API, legacy actions, migration).
 func effectiveState(r reservation, now time.Time) string {
 	stored := normalizeStoredStatus(r.Status)
 	switch stored {
-	case "received", "declined", "cancelled_guest", "cancelled_host", "no_show", "cleaned":
+	case "received", "declined", "cancelled_guest", "cancelled_host", "no_show":
 		return stored
+	case "completed", "cleaning_notified", "cleaned":
+		return "completed"
 	}
 	ci, okIn := parseISODay(r.Checkin)
 	co, okOut := parseISODay(r.Checkout)
@@ -75,34 +88,19 @@ func effectiveState(r reservation, now time.Time) string {
 		return stored
 	}
 	today := sofiaDay(now)
-	if stored == "cleaning_notified" {
-		if !today.Before(co.AddDate(0, 0, 2)) {
-			return "cleaned"
-		}
-		return "cleaning_notified"
-	}
-	if stored == "completed" {
-		if !today.Before(co.AddDate(0, 0, 2)) {
-			return "cleaned"
-		}
-		return "completed"
-	}
 	if stored != "approved" && stored != "upcoming" && stored != "in_house" {
 		return stored
 	}
-	if today.Before(ci.AddDate(0, 0, -14)) {
-		return "approved"
+	if !today.Before(co) {
+		return "completed"
 	}
-	if today.Before(ci) {
-		return "upcoming"
-	}
-	if today.Before(co) {
+	if !today.Before(ci) {
 		return "in_house"
 	}
-	if !today.Before(co.AddDate(0, 0, 2)) {
-		return "cleaned"
+	if !today.Before(ci.AddDate(0, 0, -14)) {
+		return "upcoming"
 	}
-	return "completed"
+	return "approved"
 }
 
 func statusOccupiesDates(stored string, effective string) bool {
@@ -118,6 +116,22 @@ func statusOccupiesDates(stored string, effective string) bool {
 	}
 }
 
+func noShowGuardOK(r reservation, now time.Time) bool {
+	ci, ok := parseISODay(r.Checkin)
+	if !ok {
+		return false
+	}
+	today := sofiaDay(now)
+	if today.Before(ci) {
+		return false
+	}
+	co, okOut := parseISODay(r.Checkout)
+	if !okOut {
+		return true
+	}
+	return today.Before(co)
+}
+
 func apiAllowedTargets(effective string) []string {
 	r := reservation{Status: effective}
 	return apiAllowedTargetsFor(r, time.Now().UTC())
@@ -125,32 +139,81 @@ func apiAllowedTargets(effective string) []string {
 
 func apiAllowedTargetsFor(r reservation, now time.Time) []string {
 	effective := effectiveState(r, now)
+	var out []string
 	switch normalizeStoredStatus(effective) {
 	case "received":
-		return []string{"approved", "declined"}
+		out = []string{"approved", "declined"}
 	case "approved":
-		return []string{"cancelled_guest", "cancelled_host"}
+		out = []string{"cancelled_guest", "cancelled_host"}
 	case "upcoming":
-		out := []string{"cancelled_guest", "cancelled_host"}
-		if ci, ok := parseISODay(r.Checkin); ok && !sofiaDay(now).Before(ci) {
+		out = []string{"cancelled_guest", "cancelled_host"}
+		if noShowGuardOK(r, now) {
 			out = append(out, "no_show")
 		}
-		return out
 	case "in_house":
-		return []string{"no_show"}
+		if noShowGuardOK(r, now) {
+			out = []string{"no_show"}
+		}
 	case "completed":
-		return []string{"cleaning_notified"}
-	case "cleaning_notified":
-		return []string{"cleaned"}
+		out = nil
 	case "declined", "cancelled_guest", "cancelled_host", "no_show":
-		return []string{"received"}
-	default:
-		return nil
+		out = []string{"received"}
 	}
+	out = append(out, apiEventsAllowed(r, now)...)
+	return out
+}
+
+func apiEventsAllowed(r reservation, now time.Time) []string {
+	eff := effectiveState(r, now)
+	var ev []string
+	if canDepositPaid(r, eff) {
+		ev = append(ev, "deposit_paid")
+	}
+	if canCleaningBooked(r, eff) {
+		ev = append(ev, "cleaning_booked")
+	}
+	if canCleaningDone(r, eff) {
+		ev = append(ev, "cleaning_done")
+	}
+	return ev
+}
+
+func canDepositPaid(r reservation, eff string) bool {
+	if r.DepositPaid {
+		return false
+	}
+	switch eff {
+	case "approved", "upcoming", "in_house":
+		return true
+	default:
+		return false
+	}
+}
+
+func canCleaningBooked(r reservation, eff string) bool {
+	if eff != "upcoming" {
+		return false
+	}
+	return r.CleaningBookedAt.IsZero() && r.CleaningDoneAt.IsZero()
+}
+
+func canCleaningDone(r reservation, eff string) bool {
+	if eff != "upcoming" {
+		return false
+	}
+	return !r.CleaningBookedAt.IsZero() && r.CleaningDoneAt.IsZero()
 }
 
 func apiCanTransition(r reservation, now time.Time, to string) bool {
 	to = normalizeStoredStatus(to)
+	if isAPIEventState(to) {
+		for _, a := range apiEventsAllowed(r, now) {
+			if a == to {
+				return true
+			}
+		}
+		return false
+	}
 	for _, a := range apiAllowedTargetsFor(r, now) {
 		if a == to {
 			return true
@@ -164,9 +227,7 @@ func stageBucket(effective string) string {
 	switch eff {
 	case "received", "approved", "upcoming", "in_house":
 		return "active"
-	case "completed", "cleaning_notified":
-		return "turnover"
-	case "cleaned":
+	case "completed":
 		return "past"
 	case "declined", "cancelled_guest", "cancelled_host", "no_show":
 		return "closed"
@@ -188,10 +249,8 @@ func stageMatches(effective, stage string) bool {
 		return eff == "upcoming"
 	case "inhouse", "in_house":
 		return eff == "in_house"
-	case "turnover":
-		return eff == "completed" || eff == "cleaning_notified"
 	case "past":
-		return eff == "cleaned"
+		return eff == "completed"
 	case "closed":
 		return eff == "declined" || eff == "cancelled_guest" || eff == "cancelled_host" || eff == "no_show"
 	default:
@@ -212,10 +271,6 @@ func stateUILabel(storedOrEffective string) (cssClass, icon, label string) {
 		return "st--inhouse", "⌂", "In the house"
 	case "completed":
 		return "st--completed", "■", "Completed"
-	case "cleaning_notified":
-		return "st--cleaning", "◇", "Cleaning company notified"
-	case "cleaned":
-		return "st--cleaned", "✦", "Cleaned"
 	case "declined":
 		return "st--declined", "✕", "Declined"
 	case "cancelled_guest":

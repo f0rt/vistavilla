@@ -15,7 +15,6 @@
   {{template "panel-top-actions" .}}
 </div>
 <nav class="crumb" aria-label="Breadcrumb"><a href="/admin">Admin</a><span aria-hidden="true">›</span><span class="cur" aria-current="page">Contacts</span></nav>
-<nav class="tabs" aria-label="Sections"><a href="/admin">Reservations <span class="n">({{.ResCount}})</span></a><a href="/admin/contacts" aria-current="page">Contacts <span class="n">({{.ContactCount}})</span></a></nav>
 <div class="main">
 <form class="toolbar" method="get" action="/admin/contacts">
 <label class="search"><span class="mag" aria-hidden="true">⌕</span><input type="search" name="q" value="{{.Query}}" placeholder="Search name, email or phone" aria-label="Search contacts"></label>

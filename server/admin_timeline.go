@@ -7,36 +7,77 @@ import (
 )
 
 type timelineItem struct {
-	Done, Future   bool
-	Dot            string
-	Title          string
-	MetaDate       string
-	Actor          string
-	Note           string
+	Done, Future     bool
+	TlClass          string
+	DotHTML          string
+	Title            string
+	MetaDate         string
+	Actor            string
+	Note             string
 }
 
 func buildReservationTimeline(r reservation, now time.Time) []timelineItem {
 	var items []timelineItem
 	eff := effectiveState(r, now)
-	stored := normalizeStoredStatus(r.Status)
 	ci, hasCI := parseISODay(r.Checkin)
 	co, hasCO := parseISODay(r.Checkout)
 
 	items = append(items, timelineItem{
-		Done: true, Dot: "✉", Title: "Received",
+		Done: true, TlClass: "tl6-approval", Title: "Received",
 		MetaDate: adminTimeFormat(r.ReceivedAt), Actor: "Guest",
 		Note: receivedNote(r),
 	})
 
 	for _, h := range r.History {
-		if h.Action == "received" || h.Action == "api_state_set" {
+		if h.Action == "received" {
 			continue
 		}
-		actor := timelineActorLabel(h.Actor)
-		items = append(items, timelineItem{
-			Done: true, Dot: timelineDotForAction(h.Action), Title: timelineTitleForAction(h),
-			MetaDate: adminTimeFormat(h.At), Actor: actor, Note: strings.TrimSpace(h.Detail),
-		})
+		switch h.Action {
+		case "deposit_paid":
+			items = append(items, timelineItem{
+				Done: true, TlClass: "tl6-paid", Title: "Deposit paid",
+				MetaDate: adminTimeFormat(h.At), Actor: "Ryan's agent",
+				Note: "The deposit counts as the guest's confirmation.",
+			})
+		case "cleaning_booked":
+			note := strings.TrimSpace(h.Detail)
+			if note == "" {
+				note = cleaningBookedNote(r)
+			}
+			items = append(items, timelineItem{
+				Done: true, TlClass: "tl6-cleanbooked", Title: "Cleaning booked",
+				MetaDate: adminTimeFormat(h.At), Actor: "Ryan's agent", Note: note,
+			})
+		case "cleaning_done":
+			items = append(items, timelineItem{
+				Done: true, TlClass: "tl6-upcoming", Title: "Cleaning done",
+				MetaDate: adminTimeFormat(h.At), Actor: "Ryan's agent", Note: strings.TrimSpace(h.Detail),
+			})
+		case "api_state_set":
+			title := apiHistoryTitle(h.Detail, r.Status)
+			items = append(items, timelineItem{
+				Done: true, TlClass: timelineClassForTitle(title), Title: title,
+				MetaDate: adminTimeFormat(h.At), Actor: timelineActorLabel(h.Actor),
+				Note: strings.TrimSpace(h.Detail),
+			})
+		case "approved", "approve":
+			items = append(items, timelineItem{
+				Done: true, TlClass: "tl6-paid", Title: "Approved",
+				MetaDate: adminTimeFormat(h.At), Actor: timelineActorLabel(h.Actor),
+				Note: strings.TrimSpace(h.Detail),
+			})
+		case "denied", "deny", "declined":
+			items = append(items, timelineItem{
+				Done: true, TlClass: "tl6-approval", Title: "Declined",
+				MetaDate: adminTimeFormat(h.At), Actor: timelineActorLabel(h.Actor),
+				Note: strings.TrimSpace(h.Detail),
+			})
+		case "migrate_v7_cleaning":
+			items = append(items, timelineItem{
+				Done: true, TlClass: "tl6-done", Title: "Done",
+				MetaDate: adminTimeFormat(h.At), Actor: "System", Note: h.Detail,
+			})
+		}
 	}
 
 	if r.Decision != nil {
@@ -47,125 +88,80 @@ func buildReservationTimeline(r reservation, now time.Time) []timelineItem {
 				at = r.Decision.LastDeliveryAttemptAt
 			}
 			items = append(items, timelineItem{
-				Done: true, Dot: "➤", Title: replySentTitle(r),
+				Done: true, Title: replySentTitle(r),
 				MetaDate: adminTimeFormat(at), Actor: "System",
 				Note: replySentNote(r),
 			})
 		case "not_sent":
 			items = append(items, timelineItem{
-				Done: true, Dot: "➤", Title: "Reply not sent",
+				Done: true, Title: "Reply not sent",
 				MetaDate: adminTimeFormat(r.Decision.At), Actor: "System",
 				Note: r.Decision.DeliveryDetail,
 			})
 		}
 	}
 
-	if r.GuestConfirmed {
-		at := reservationUpdatedAt(r)
-		items = append(items, timelineItem{
-			Done: true, Dot: "✓", Title: "Confirmed by guest",
-			MetaDate: adminTimeFormat(at), Actor: "Guest",
-			Note: "Guest replied to confirm the stay.",
-		})
-	}
-
-	for _, h := range r.History {
-		if h.Action != "api_state_set" {
-			continue
-		}
-		actor := timelineActorLabel(h.Actor)
-		title := apiHistoryTitle(h.Detail, stored)
-		items = append(items, timelineItem{
-			Done: true, Dot: timelineDotForState(title), Title: title,
-			MetaDate: adminTimeFormat(h.At), Actor: actor, Note: strings.TrimSpace(h.Detail),
-		})
-	}
-
-	if hasCI && hasCO && (stored == "approved" || stored == "cleaning_notified" || stored == "cleaned" ||
-		eff == "approved" || eff == "upcoming" || eff == "in_house" || eff == "completed" || eff == "cleaned") {
-		appendDateMilestones(&items, r, now, ci, co, eff, stored)
+	if hasCI && hasCO && eff != "declined" && eff != "cancelled_guest" && eff != "cancelled_host" && eff != "no_show" && eff != "received" {
+		appendArrivalTimeline(&items, r, now, ci, co, eff)
 	}
 
 	return dedupeTimeline(items)
 }
 
-func appendDateMilestones(items *[]timelineItem, r reservation, now, ci, co time.Time, eff, stored string) {
-	upcomingFrom := ci.AddDate(0, 0, -14)
-	milestones := []struct {
-		state string
-		title string
-		dot   string
-		at    time.Time
-		note  string
-		actor string
-	}{
-		{"upcoming", "Upcoming", "◷", upcomingFrom, "Automatic, by date.",
-			"System"},
-		{"in_house", "Checked in · In the house", "⌂", ci, "Automatic on the arrival date.", "System"},
-		{"completed", "Checked out · Completed", "■", co, "Automatic on the departure date.", "System"},
-	}
-	for _, m := range milestones {
-		done := !sofiaDay(now).Before(sofiaDay(m.at))
-		if m.state == "upcoming" && eff == "approved" && sofiaDay(now).Before(upcomingFrom) {
-			done = false
-		}
-		meta := plannedMeta(m.state, m.at)
-		if done {
-			meta = adminTimeFormat(m.at)
-		}
+func appendArrivalTimeline(items *[]timelineItem, r reservation, now, ci, co time.Time, eff string) {
+	bookPlanned, _ := cleaningBookDeadline(r)
+	if r.CleaningBookedAt.IsZero() && !bookPlanned.IsZero() && (eff == "upcoming" || eff == "approved") && r.DepositPaid {
 		*items = append(*items, timelineItem{
-			Done: done, Future: !done, Dot: m.dot, Title: m.title,
-			MetaDate: meta, Actor: m.actor, Note: m.note,
+			Future: true, TlClass: "tl6-cleanbooked", Title: "Cleaning booked",
+			MetaDate: "Planned: by " + bookPlanned.In(sofiaLoc()).Format("02.01.2006"),
+			Actor: "Ryan's agent", Note: cleaningBookedNote(r),
 		})
 	}
-	if stored == "cleaning_notified" || eff == "cleaning_notified" {
+	arrivalDone := !sofiaDay(now).Before(ci)
+	*items = append(*items, timelineItem{
+		Done: arrivalDone, Future: !arrivalDone, TlClass: "tl6-upcoming", Title: "Arrival",
+		MetaDate: plannedOrAt(arrivalDone, ci), Actor: "System",
+		Note: "Automatic on the arrival date.",
+	})
+	if !sofiaDay(now).Before(co) {
 		*items = append(*items, timelineItem{
-			Done: true, Dot: "◇", Title: "Cleaning company notified",
-			MetaDate: cleaningNotifiedMeta(r), Actor: "Ryan's agent",
-			Note: "Recorded by Ryan's agent after the cleaning company is told. No cleaner integration.",
+			Done: true, TlClass: "tl6-done", Title: "Done",
+			MetaDate: adminTimeFormat(co), Actor: "System",
+			Note: "Automatic on the departure date.",
 		})
-	} else if eff != "declined" && eff != "cancelled_guest" && eff != "cancelled_host" && eff != "no_show" && eff != "received" {
+	} else if eff == "completed" || eff == "in_house" || eff == "upcoming" {
 		*items = append(*items, timelineItem{
-			Future: true, Dot: "◇", Title: "Cleaning company notified",
-			MetaDate: "Planned: after " + formatDisplayDate(r.Checkout) + " · Ryan's agent",
-			Actor: "Ryan's agent",
-			Note: "Recorded by Ryan's agent after the cleaning company is told. No cleaner integration.",
-		})
-	}
-	cleanAt := co.AddDate(0, 0, 2)
-	if stored == "cleaned" || eff == "cleaned" {
-		*items = append(*items, timelineItem{
-			Done: true, Dot: "✦", Title: "Cleaned",
-			MetaDate: cleanedMeta(r, cleanAt), Actor: timelineActorForCleaned(r),
-			Note: "Recorded by Ryan's agent when the villa is cleaned and ready for the next guest.",
-		})
-	} else if stored == "cleaning_notified" || eff == "completed" || eff == "cleaned" || stored == "approved" {
-		done := !sofiaDay(now).Before(cleanAt)
-		if stored == "cleaning_notified" {
-			done = false
-		}
-		meta := "Planned: " + adminTimeFormat(cleanAt)
-		if done && stored != "cleaning_notified" {
-			meta = adminTimeFormat(cleanAt)
-		}
-		*items = append(*items, timelineItem{
-			Done: done, Future: !done, Dot: "✦", Title: "Cleaned",
-			MetaDate: meta, Actor: "System",
-			Note: "Automatic two days after departure if not already recorded.",
+			Future: true, TlClass: "tl6-done", Title: "Done",
+			MetaDate: "Planned: " + co.In(sofiaLoc()).Format("02.01.2006"),
+			Actor: "System", Note: "Automatic on the departure date.",
 		})
 	}
 }
 
-func plannedMeta(state string, at time.Time) string {
-	switch state {
-	case "upcoming":
-		return "Planned: from " + at.Format("02.01.2006") + " (14 days before arrival)"
-	case "in_house":
-		return "Planned: " + at.Format("02.01.2006")
-	case "completed":
-		return "Planned: " + at.Format("02.01.2006")
+func plannedOrAt(done bool, at time.Time) string {
+	if done {
+		return adminTimeFormat(at)
+	}
+	return "Planned: " + at.In(sofiaLoc()).Format("02.01.2006")
+}
+
+func cleaningBookedNote(r reservation) string {
+	ci, ok := parseISODay(r.Checkin)
+	if !ok {
+		return "Book cleaning before arrival."
+	}
+	dayBefore := ci.AddDate(0, 0, -1)
+	return fmt.Sprintf("Cleaning should be completed by the day before arrival (%s).", dayBefore.In(sofiaLoc()).Format("02.01.2006"))
+}
+
+func timelineClassForTitle(title string) string {
+	switch strings.ToLower(title) {
+	case "approved", "deposit paid", "done", "upcoming", "cleaning booked", "cleaning done":
+		return "tl6-paid"
+	case "received", "declined", "awaiting approval":
+		return "tl6-approval"
 	default:
-		return "Planned"
+		return "tl6-paid"
 	}
 }
 
@@ -201,78 +197,27 @@ func apiHistoryTitle(detail, stored string) string {
 	parts := strings.Fields(strings.ReplaceAll(detail, "→", " "))
 	if len(parts) > 0 {
 		last := strings.TrimSpace(parts[len(parts)-1])
-		if _, _, label := stateUILabel(last); label != "" {
+		if _, _, label := stateUILabel(last); label != "" && label != last {
 			return label
+		}
+		switch last {
+		case "approved":
+			return "Approved"
+		case "declined":
+			return "Declined"
+		case "completed":
+			return "Done"
 		}
 	}
 	_, _, label := stateUILabel(stored)
 	return label
 }
 
-func timelineDotForState(title string) string {
-	_, icon, _ := stateUILabel(strings.ToLower(strings.Split(title, " ")[0]))
-	if icon != "" {
-		return icon
-	}
-	return "●"
-}
-
-func timelineDotForAction(action string) string {
-	switch action {
-	case "approved", "approve":
-		return "✓"
-	case "denied", "deny", "declined":
-		return "✕"
-	default:
-		return "●"
-	}
-}
-
-func timelineTitleForAction(h historyEntry) string {
-	switch h.Action {
-	case "approved", "approve":
-		return "Approved"
-	case "denied", "deny":
-		return "Declined"
-	default:
-		return h.Action
-	}
-}
-
-func cleaningNotifiedMeta(r reservation) string {
-	for i := len(r.History) - 1; i >= 0; i-- {
-		h := r.History[i]
-		if h.Action == "api_state_set" && strings.Contains(h.Detail, "cleaning_notified") {
-			return adminTimeFormat(h.At) + " · Ryan's agent"
-		}
-	}
-	return adminTimeFormat(reservationUpdatedAt(r)) + " · Ryan's agent"
-}
-
-func cleanedMeta(r reservation, autoAt time.Time) string {
-	if normalizeStoredStatus(r.Status) == "cleaned" {
-		for i := len(r.History) - 1; i >= 0; i-- {
-			h := r.History[i]
-			if h.Action == "api_state_set" && strings.Contains(h.Detail, "cleaned") {
-				return adminTimeFormat(h.At) + " · Ryan's agent"
-			}
-		}
-	}
-	return adminTimeFormat(autoAt) + " · System"
-}
-
-func timelineActorForCleaned(r reservation) string {
-	if normalizeStoredStatus(r.Status) == "cleaned" {
-		return "Ryan's agent"
-	}
-	return "System"
-}
-
 func dedupeTimeline(items []timelineItem) []timelineItem {
 	seen := map[string]bool{}
 	var out []timelineItem
 	for _, it := range items {
-		key := it.Title + "|" + it.MetaDate
+		key := it.Title + "|" + it.MetaDate + "|" + it.Actor
 		if seen[key] {
 			continue
 		}

@@ -1,0 +1,99 @@
+package main
+
+import (
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+)
+
+func pinSofia(y int, m time.Month, d, h, min, sec int) time.Time {
+	loc := sofiaLoc()
+	return time.Date(y, m, d, h, min, sec, 0, loc).UTC()
+}
+
+func TestDeriveStayTruthTableClosed(t *testing.T) {
+	now := pinSofia(2026, 12, 15, 16, 0, 0)
+	cases := []struct {
+		status string
+		label  string
+		class  string
+		icon   string
+	}{
+		{"declined", "Declined", "s7-closed", "circle-x"},
+		{"cancelled_guest", "Cancelled by guest", "s7-closed", "ban"},
+		{"cancelled_host", "Cancelled by host", "s7-closed", "ban"},
+		{"no_show", "No-show", "s7-closed", "user-x"},
+	}
+	for _, c := range cases {
+		sv := deriveStay(reservation{Status: c.status, Checkin: "2027-01-01", Checkout: "2027-01-03"}, now)
+		require.Equal(t, c.label, sv.Label, c.status)
+		require.Equal(t, c.class, sv.StatusClass, c.status)
+		require.Equal(t, c.icon, sv.Icon, c.status)
+		require.False(t, sv.StatusOverdue)
+	}
+}
+
+func TestDeriveStayDepositBeatsCleaningWait(t *testing.T) {
+	now := pinSofia(2026, 12, 15, 16, 0, 0)
+	r := reservation{
+		Status: "approved", Checkin: "2026-12-25", Checkout: "2026-12-27",
+		ReceivedAt: pinSofia(2026, 12, 15, 10, 0, 0),
+		History: []historyEntry{{At: pinSofia(2026, 12, 15, 10, 0, 0), Action: "received"}, {At: pinSofia(2026, 12, 15, 12, 0, 0), Action: "api_state_set", Actor: "api", Detail: "received → approved"}},
+	}
+	sv := deriveStay(r, now)
+	require.Equal(t, "Awaiting deposit", sv.Label)
+	var labels []string
+	for _, w := range sv.Waiting {
+		labels = append(labels, w.Label)
+	}
+	require.Contains(t, labels, "Deposit payment")
+	require.Contains(t, labels, "Cleaning to be booked")
+}
+
+func TestApprovalOverdueBoundary(t *testing.T) {
+	loc := sofiaLoc()
+	received := time.Date(2026, 12, 15, 10, 0, 0, 0, loc)
+	r := reservation{Status: "received", ReceivedAt: received, Checkin: "2027-02-01", Checkout: "2027-02-03"}
+	deadline := received.Add(2 * time.Hour)
+	sv := deriveStay(r, deadline.Add(-time.Nanosecond))
+	require.False(t, sv.StatusOverdue)
+	require.Equal(t, "s7-approval", sv.StatusClass)
+	sv2 := deriveStay(r, deadline)
+	require.True(t, sv2.StatusOverdue)
+	require.Contains(t, sv2.Label, "1h")
+	require.True(t, sv2.InTodo)
+	require.True(t, sv2.InOverdue)
+}
+
+func TestEuroDisplay(t *testing.T) {
+	require.Equal(t, "€750", euroDisplay("750"))
+	require.Equal(t, "€750", euroDisplay("750.00"))
+	require.Equal(t, "€1,487.50", euroDisplay("1487.50"))
+	require.Equal(t, "€1,487", euroDisplay("1487.00"))
+	require.Equal(t, "€0.50", euroDisplay("0.50"))
+}
+
+func TestGuestConfirmedShowsAwaitingDeposit(t *testing.T) {
+	now := pinSofia(2026, 12, 15, 16, 0, 0)
+	r := reservation{Status: "approved", GuestConfirmed: true, Checkin: "2027-03-01", Checkout: "2027-03-04", ReceivedAt: now}
+	sv := deriveStay(r, now)
+	require.Equal(t, "Awaiting deposit", sv.Label)
+	require.NotContains(t, sv.Label, "Confirmed")
+}
+
+func TestInHouseUnpaidDeposit(t *testing.T) {
+	now := pinSofia(2026, 12, 15, 16, 0, 0)
+	r := reservation{Status: "in_house", Checkin: "2026-12-14", Checkout: "2026-12-18"}
+	sv := deriveStay(r, now)
+	require.Equal(t, "In the house", sv.Label)
+	require.Equal(t, "s7-inhouse", sv.StatusClass)
+	require.False(t, sv.InTodo)
+}
+
+func TestLatenessSamples(t *testing.T) {
+	require.Equal(t, "40h", formatLateness(40*time.Hour))
+	require.Equal(t, "47h", formatLateness(47*time.Hour))
+	require.Equal(t, "2d", formatLateness(48*time.Hour))
+	require.Equal(t, "5d", formatLateness(5*24*time.Hour))
+}

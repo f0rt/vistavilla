@@ -33,31 +33,37 @@ mkdirSync(verifyDataDir, { recursive: true });
 const reservationsPath = join(verifyDataDir, 'reservations.json');
 writeFileSync(reservationsPath, `${JSON.stringify(buildVerifyReservationsSeed(), null, 2)}\n`);
 const verifySessionSecret = 'verify-test-session-secret-32chars!!';
-const serverProc = spawn(serverBin, [], {
-  env: {
-    ...process.env,
-    PORT: String(PORT),
-    STATIC_DIR: root,
-    ENQUIRY_LOG_PATH: join(verifyDataDir, 'enquiries.jsonl'),
-    RESERVATIONS_PATH: join(verifyDataDir, 'reservations.json'),
-    NEWSLETTER_LOG_PATH: join(verifyDataDir, 'newsletter.jsonl'),
-    BACKUP_DIR: join(verifyDataDir, 'backups'),
-    MIN_FILL_SECONDS: '0',
-    ENQUIRY_RATE_LIMIT: '0',
-    SMTP_HOST: '',
-    ADMIN_MAIL_NOOP: '1',
-    ADMIN_MAIL_FAIL_TO: 'notsent-shot@example.com',
-    ADMIN_TEST_LOGIN: '1',
-    ADMIN_HOST: 'admin.test',
-    SESSION_SECRET: verifySessionSecret,
-    ADMIN_ALLOWED_EMAILS: 'admin@example.com',
-    ADMIN_UNDO_HOLD: '200ms',
-    GOOGLE_CLIENT_ID: '',
-    GOOGLE_CLIENT_SECRET: '',
-    ADMIN_API_TOKEN: 'verify-admin-api-token-32chars!!',
-  },
-  stdio: 'pipe',
-});
+
+function spawnVerifyServer() {
+  return spawn(serverBin, [], {
+    env: {
+      ...process.env,
+      PORT: String(PORT),
+      STATIC_DIR: root,
+      ENQUIRY_LOG_PATH: join(verifyDataDir, 'enquiries.jsonl'),
+      RESERVATIONS_PATH: join(verifyDataDir, 'reservations.json'),
+      NEWSLETTER_LOG_PATH: join(verifyDataDir, 'newsletter.jsonl'),
+      BACKUP_DIR: join(verifyDataDir, 'backups'),
+      MIN_FILL_SECONDS: '0',
+      ENQUIRY_RATE_LIMIT: '0',
+      SMTP_HOST: '',
+      ADMIN_MAIL_NOOP: '1',
+      ADMIN_MAIL_FAIL_TO: 'notsent-shot@example.com',
+      ADMIN_TEST_LOGIN: '1',
+      ADMIN_HOST: 'admin.test',
+      SESSION_SECRET: verifySessionSecret,
+      ADMIN_ALLOWED_EMAILS: 'admin@example.com',
+      ADMIN_UNDO_HOLD: '200ms',
+      GOOGLE_CLIENT_ID: '',
+      GOOGLE_CLIENT_SECRET: '',
+      ADMIN_API_TOKEN: 'verify-admin-api-token-32chars!!',
+      ADMIN_NOW: '2026-12-15T14:00:00Z',
+    },
+    stdio: 'pipe',
+  });
+}
+
+let serverProc = spawnVerifyServer();
 
 async function waitForHealthz() {
   for (let i = 0; i < 60; i += 1) {
@@ -2981,6 +2987,17 @@ for (const path of ['/', '/js/pricing.js', '/js/app.js']) {
   if (t.includes('PROMO_MIN_TOTAL_EUR')) fail(`${path} contains PROMO_MIN_TOTAL_EUR`);
 }
 pass('Public assets do not contain PROMO_MIN_TOTAL_EUR');
+
+writeFileSync(reservationsPath, `${JSON.stringify(buildVerifyReservationsSeed(), null, 2)}\n`);
+try {
+  serverProc.kill('SIGTERM');
+} catch {
+  // ignore
+}
+await new Promise((r) => setTimeout(r, 400));
+serverProc = spawnVerifyServer();
+await waitForHealthz();
+pass('Admin verify restarted on fresh reservations seed');
 
 const loginPage = await adminApi.get('/auth/login');
 const loginHtml = await loginPage.text();

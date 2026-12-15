@@ -240,7 +240,7 @@ func TestListNewFirstAndFilters(t *testing.T) {
 	seedRes(t, store, reservation{ID: "enq_3333333333333332", Version: 1, ReceivedAt: t2, Status: "received", Name: "Newer", TotalEurText: "2", Nights: 2, Checkin: "2027-05-03", Checkout: "2027-05-05", History: []historyEntry{{At: t2, Action: "received"}}})
 	seedRes(t, store, reservation{ID: "enq_3333333333333333", Version: 1, ReceivedAt: t2, Status: "approved", Name: "ApprovedOne", TotalEurText: "3", Nights: 1, History: []historyEntry{{At: t2, Action: "received"}}})
 	cookie := loginAdmin(t, e)
-	html := getAdminHTML(t, e, cookie, "/admin?state=received")
+	html := getAdminHTML(t, e, cookie, "/admin?state=awaiting_approval")
 	require.Contains(t, html, "Older")
 	require.Contains(t, html, "Newer")
 	require.NotContains(t, html, "ApprovedOne")

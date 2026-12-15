@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/labstack/echo/v4"
 )
@@ -51,12 +52,21 @@ func (a *adminRuntime) handleAPISetState(c echo.Context) error {
 	if err := json.NewDecoder(c.Request().Body).Decode(&body); err != nil {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid json"})
 	}
-	to := normalizeStoredStatus(strings.TrimSpace(body.State))
-	if !validLifecycleState(to) {
-		return c.JSON(http.StatusBadRequest, map[string]string{"error": "unknown state"})
-	}
+	to := strings.TrimSpace(strings.ToLower(body.State))
 	note := strings.TrimSpace(body.Note)
 	now := a.nowTime()
+
+	if isAPIEventState(to) {
+		return a.handleAPIEvent(c, id, to, note, now)
+	}
+
+	to = normalizeStoredStatus(to)
+	if !validLifecycleState(to) {
+		if to == "cleaning_notified" || to == "cleaned" {
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": "unknown state"})
+		}
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "unknown state"})
+	}
 
 	var effBefore string
 	var overlapMsg string
@@ -90,6 +100,10 @@ func (a *adminRuntime) handleAPISetState(c echo.Context) error {
 			r.Decision = nil
 			r.Pending = nil
 			clearAllDrafts(r)
+			r.DepositPaid = false
+			r.DepositPaidAt = time.Time{}
+			r.CleaningBookedAt = time.Time{}
+			r.CleaningDoneAt = time.Time{}
 		} else {
 			r.Reopened = false
 		}
@@ -112,6 +126,57 @@ func (a *adminRuntime) handleAPISetState(c echo.Context) error {
 	}
 	if errors.Is(err, errOverlapBlock) {
 		return c.JSON(http.StatusConflict, map[string]string{"error": overlapMsg})
+	}
+	if err != nil {
+		return serveNotFound(c)
+	}
+	r, ok := a.store.get(id)
+	if !ok {
+		return serveNotFound(c)
+	}
+	return c.JSON(http.StatusOK, r)
+}
+
+func (a *adminRuntime) handleAPIEvent(c echo.Context, id, event, note string, now time.Time) error {
+	var effBefore string
+	err := a.store.mutate(func(doc *reservationsDoc) error {
+		i, err := docFind(doc, id)
+		if err != nil {
+			return err
+		}
+		r := &doc.Reservations[i]
+		effBefore = effectiveState(*r, now)
+		if !apiCanTransition(*r, now, event) {
+			return errBadTransition
+		}
+		detail := strings.TrimSpace(note)
+		switch event {
+		case "deposit_paid":
+			r.DepositPaid = true
+			r.DepositPaidAt = now
+			if detail == "" {
+				detail = "Deposit recorded."
+			}
+			r.History = append(r.History, historyEntry{At: now, Action: "deposit_paid", Actor: "api", Detail: detail})
+		case "cleaning_booked":
+			r.CleaningBookedAt = now
+			if detail == "" {
+				detail = "Cleaning booked."
+			}
+			r.History = append(r.History, historyEntry{At: now, Action: "cleaning_booked", Actor: "api", Detail: detail})
+		case "cleaning_done":
+			r.CleaningDoneAt = now
+			if detail == "" {
+				detail = "Cleaning marked done."
+			}
+			r.History = append(r.History, historyEntry{At: now, Action: "cleaning_done", Actor: "api", Detail: detail})
+		}
+		r.Version++
+		return nil
+	})
+	if errors.Is(err, errBadTransition) {
+		r, _ := a.store.get(id)
+		return c.JSON(http.StatusConflict, apiConflictJSON(effBefore, r, now))
 	}
 	if err != nil {
 		return serveNotFound(c)
