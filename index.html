@@ -51,37 +51,35 @@
         </span>
       </a>
 
-      <nav class="desktop-nav" aria-label="Основна навигация">
+      <nav class="desktop-nav" aria-label="Основна навигация" data-i18n-aria-label="navMainAria">
         <a href="#gallery" data-nav="gallery" data-i18n="navVilla">Вилата</a>
         <a href="#amenities" data-nav="amenities" data-i18n="navAmenities">Удобства</a>
         <a href="#prices" data-nav="prices" data-i18n="navPrices">Цени</a>
         <a href="#location" data-nav="location" data-i18n="navLocation">Локация</a>
       </nav>
 
-      <h1 class="sr-only" data-i18n="heroBrandTitle">Vista Villa</h1>
-
       <div class="header-actions">
-        <div class="lang-switch" role="group" aria-label="Избор на език">
+        <div class="lang-switch" role="group" aria-label="Избор на език" data-i18n-aria-label="langSwitchAria">
           <button type="button" class="lang-switch__btn" data-lang-btn="bg" aria-pressed="true">BG</button>
           <button type="button" class="lang-switch__btn" data-lang-btn="en" aria-pressed="false">EN</button>
         </div>
 
-        <button type="button" class="themebtn" id="theme-toggle" aria-pressed="false" aria-label="Светла тема" title="Светла / тъмна тема">
+        <button type="button" class="themebtn" id="theme-toggle" aria-pressed="false" aria-label="Светла тема" data-i18n-aria-label="themeToggleAria" data-i18n-title="themeToggleTitle" title="Светла / тъмна тема">
           <span class="ic-sun"><i data-i="sun" class="s"></i></span>
           <span class="ic-moon"><i data-i="moon" class="s"></i></span>
           <span class="themebtn__label" data-i18n="themeLightLabel">Светла</span>
         </button>
 
         <button type="button" class="phone-cta call-link tabular" data-phone-cta>
-          <span class="phone-cta__icon" aria-hidden="true"><i data-i="phone" class="s"></i></span><span class="phone-cta__text" data-i18n="phoneShowBtn">Покажи телефона</span>
+          <span class="phone-cta__icon" aria-hidden="true"><i data-i="phone" class="s"></i></span><span class="phone-cta__text" data-i18n="phoneShowBtnHeader">Обади се</span>
         </button>
 
-        <button type="button" class="menu-btn" id="mobile-menu-btn" aria-expanded="false" aria-controls="mobile-nav" aria-label="Меню">
+        <button type="button" class="menu-btn" id="mobile-menu-btn" aria-expanded="false" aria-controls="mobile-nav" aria-label="Меню" data-i18n-aria-label="navMobileAria">
           <i data-i="menu" class="s"></i>
         </button>
       </div>
     </div>
-    <nav class="mobile-nav container" id="mobile-nav" aria-label="Мобилна навигация">
+    <nav class="mobile-nav container" id="mobile-nav" aria-label="Мобилна навигация" data-i18n-aria-label="navMobileAria">
       <a href="#gallery" data-i18n="navVilla">Вилата</a>
       <a href="#amenities" data-i18n="navAmenities">Удобства</a>
       <a href="#prices" data-i18n="navPrices">Цени</a>
@@ -92,13 +90,15 @@
   <main id="main-content">
     <section class="hero-layout" aria-labelledby="hero-heading">
       <div class="container hero-layout__grid">
+        <div class="hero-layout__left">
         <div class="hero" id="gallery">
           <div class="hero__img-wrap">
             <picture>
               <source srcset="img/living-room-fireplace.webp" type="image/webp">
               <img
                 src="img/living-room-fireplace-enhanced.jpg"
-                alt="Дневна с каменна камина и гледка към планината"
+                alt=""
+                data-i18n-alt="heroImageAlt"
                 width="1600"
                 height="1200"
                 fetchpriority="high"
@@ -107,29 +107,69 @@
             </picture>
           </div>
           <div class="hero__scrim" aria-hidden="true"></div>
-          <span class="hero__badge num" id="hero-promo-badge" hidden data-i18n="heroPromoBadge">−10% промо</span>
-          <div class="hero__counter">
-            <button type="button" class="hero__open" data-open-lightbox="5" aria-label="Отвори галерията">
-              <i data-i="camera" class="s"></i>
-              <span class="num" id="hero-gallery-count">6 / 15</span>
-            </button>
-          </div>
-          <div class="hero__cap">
-            <p id="hero-heading" class="hero__cap-loc">
-              <i data-i="pin" class="s"></i>
-              <span data-i18n="locationTagline">КАТАРИНО · ПИРИН</span>
-            </p>
-            <p class="hero__title" aria-hidden="true">Vista Villa</p>
-            <div aria-live="polite">
-              <div class="hero__price-row num" id="hero-offer-row">
-                <b id="hero-offer-total">€300</b>
-                <span id="hero-offer-caption" data-i18n="heroFromNight">/ нощ · директна резервация</span>
+          <div class="hero__overlay">
+            <div class="hero__top">
+              <span class="hero__badge num" id="hero-promo-badge" hidden data-i18n="heroPromoBadge" data-i18n-compact="heroPromoBadgeShort">−10% промо</span>
+              <div class="hero__counter">
+                <button type="button" class="hero__open" data-open-lightbox="5" aria-label="" data-i18n-aria-label="lightboxOpenGalleryAria">
+                  <i data-i="camera" class="s"></i>
+                  <span class="num" id="hero-gallery-count">6 / 15</span>
+                </button>
               </div>
+            </div>
+            <div class="hero__cap">
+              <h1 id="hero-heading" class="hero__headline">
+                <span class="hero__brand" data-i18n="heroBrandTitle">Vista Villa</span>
+              </h1>
+              <p class="hero__cap-loc">
+                <i data-i="pin" class="s"></i>
+                <span data-i18n="heroLocation">Катарино · Пирин</span>
+              </p>
+              <p class="hero__promise" data-i18n="heroH1Promise">Планинска вила с гледка към Пирин</p>
+              <div class="hero__price-row num" id="hero-offer-row" hidden aria-live="polite">
+                <b id="hero-offer-total">€300</b>
+                <span id="hero-offer-caption"></span>
+              </div>
+              <button type="button" class="cta-primary hero__cta" id="hero-booking-cta" data-action="hero-select-dates">
+                <span data-i18n="heroCtaSelectDates">Изберете дати</span>
+                <i data-i="arrowr" class="s"></i>
+              </button>
             </div>
           </div>
         </div>
 
-        <aside class="booking-card" aria-label="Директна резервация">
+        <div class="hero-layout__amenities section" id="amenities" aria-labelledby="amenities-heading">
+          <h2 id="amenities-heading" class="section__title" data-i18n="amenitiesTitle">Удобства</h2>
+          <ul class="tiles" style="list-style:none;margin:0;padding:0;">
+            <li class="tile">
+              <span class="tile__icon"><i data-i="bed"></i></span>
+              <div><b data-i18n="tileBedrooms">2 спални</b><span data-i18n="tileGuests">до 8 гости</span></div>
+            </li>
+            <li class="tile">
+              <span class="tile__icon"><i data-i="fire"></i></span>
+              <div><b data-i18n="tileFireplace">Камина</b><span data-i18n="tileFireplaceSub">в дневната</span></div>
+            </li>
+            <li class="tile">
+              <span class="tile__icon"><i data-i="pool"></i></span>
+              <div><b data-i18n="tilePoolDist">100–120 м пеша</b><span data-i18n="tilePoolSub">до басейни и СПА</span></div>
+            </li>
+            <li class="tile">
+              <span class="tile__icon"><i data-i="balcony"></i></span>
+              <div><b data-i18n="tileBalcony">Балкон</b><span data-i18n="tileBalconySub">гледка към Пирин</span></div>
+            </li>
+            <li class="tile">
+              <span class="tile__icon"><i data-i="shuttle"></i></span>
+              <div><b data-i18n="tileShuttle">Безплатен трансфер</b><span data-i18n="tileShuttleSub">до гондолата в Банско</span></div>
+            </li>
+            <li class="tile">
+              <span class="tile__icon"><i data-i="wifi"></i></span>
+              <div><b>Wi-Fi</b><span data-i18n="tileWifiSub">100 Mbps</span></div>
+            </li>
+          </ul>
+        </div>
+        </div>
+
+        <aside class="booking-card" aria-label="Директна резервация" data-i18n-aria-label="bookingCardAria">
           <div class="booking-card__head">
             <div class="eyebrow" data-i18n="bookingEyebrow">ДИРЕКТНА РЕЗЕРВАЦИЯ</div>
             <div class="booking-card__rate num">
@@ -202,10 +242,13 @@
 
             <div class="promo-pills num" id="booking-promo-pills" aria-live="polite"></div>
 
-            <div class="promo-row">
+            <p class="promo-toggle-wrap">
+              <button type="button" class="link-btn promo-toggle" id="promo-toggle-btn" aria-expanded="false" aria-controls="promo-row" data-i18n="promoLabel">Имате код?</button>
+            </p>
+            <div class="promo-row" id="promo-row" hidden>
               <i data-i="tag" class="s"></i>
-              <label class="sr-only" for="promo-code" data-i18n="promoLabel">Промо код</label>
-              <input type="text" id="promo-code" name="promo" autocomplete="off" placeholder="Промо код" data-i18n-placeholder="promoLabel">
+              <label class="sr-only" for="promo-code" data-i18n="promoLabel">Имате код?</label>
+              <input type="text" id="promo-code" name="promo" autocomplete="off" placeholder="" data-i18n-placeholder="promoCodePlaceholder">
               <button type="button" class="promo-row__apply" id="promo-apply-btn" data-i18n="promoApply">Приложи</button>
             </div>
             <p class="field__error" id="promo-error" role="alert"></p>
@@ -214,9 +257,12 @@
             <div class="tot" id="booking-totals" aria-live="polite"></div>
 
             <button type="button" class="cta-primary" id="inline-booking-cta" data-action="check-dates">
-              <span data-i18n="ctaCheckDatesMiryana">Провери дати с Миряна</span>
+              <span id="inline-booking-cta-label" data-i18n="ctaSelectDates">Изберете дати</span>
               <i data-i="arrowr" class="s"></i>
             </button>
+            <p class="booking-no-dates">
+              <button type="button" class="link-btn" id="enquiry-no-dates-btn" data-i18n="noDatesLink">Нямате дати още? Задайте въпрос</button>
+            </p>
             <p class="micro-note">
               <i data-i="shield" class="s"></i>
               <span data-i18n="microReplyNote">Отговор лично до 2 ч · без такси</span>
@@ -224,35 +270,6 @@
           </div>
         </aside>
 
-        <div class="hero-layout__amenities section" id="amenities" aria-labelledby="amenities-heading">
-          <h2 id="amenities-heading" class="section__title" data-i18n="amenitiesTitle">Удобства</h2>
-          <ul class="tiles" style="list-style:none;margin:0;padding:0;">
-            <li class="tile">
-              <span class="tile__icon"><i data-i="bed"></i></span>
-              <div><b data-i18n="tileBedrooms">2 спални</b><span data-i18n="tileGuests">до 8 гости</span></div>
-            </li>
-            <li class="tile">
-              <span class="tile__icon"><i data-i="fire"></i></span>
-              <div><b data-i18n="tileFireplace">Камина</b><span data-i18n="tileFireplaceSub">в дневната</span></div>
-            </li>
-            <li class="tile">
-              <span class="tile__icon"><i data-i="pool"></i></span>
-              <div><b data-i18n="tilePoolDist">100–120 м</b><span data-i18n="tilePoolSub">до басейни и СПА</span></div>
-            </li>
-            <li class="tile">
-              <span class="tile__icon"><i data-i="balcony"></i></span>
-              <div><b data-i18n="tileBalcony">Балкон</b><span data-i18n="tileBalconySub">гледка към Пирин</span></div>
-            </li>
-            <li class="tile">
-              <span class="tile__icon"><i data-i="ev"></i></span>
-              <div><b data-i18n="tileEv">EV зарядна</b><span data-i18n="tileEvSub">за електромобил</span></div>
-            </li>
-            <li class="tile">
-              <span class="tile__icon"><i data-i="wifi"></i></span>
-              <div><b>Wi-Fi</b><span data-i18n="tileWifiSub">100 Mbps</span></div>
-            </li>
-          </ul>
-        </div>
       </div>
     </section>
 
@@ -261,19 +278,19 @@
         <h2 id="mosaic-heading" class="section__title" data-i18n="mosaicTitle">Усетете вилата</h2>
         <div class="mosaic">
           <button type="button" class="mosaic__tile" data-open-lightbox="1">
-            <img src="img/thumbs/balcony.webp" alt="Балкон с гледка към Пирин" width="800" height="600" loading="lazy" decoding="async">
+            <img src="img/thumbs/balcony.webp" alt="" data-i18n-alt="mosaicBalconyAlt" width="800" height="600" loading="lazy" decoding="async">
             <span class="mosaic__label" data-i18n="mosaicBalcony">Балконът към Пирин</span>
           </button>
           <button type="button" class="mosaic__tile" data-open-lightbox="4">
-            <img src="img/thumbs/bedroom-2.webp" alt="Топла спалня" width="800" height="600" loading="lazy" decoding="async">
+            <img src="img/thumbs/bedroom-2.webp" alt="" data-i18n-alt="mosaicBedroomAlt" width="800" height="600" loading="lazy" decoding="async">
             <span class="mosaic__label" data-i18n="mosaicBedroom">Топла спалня</span>
           </button>
           <button type="button" class="mosaic__tile" data-open-lightbox="6">
-            <img src="img/thumbs/kitchen.webp" alt="Кухня" width="800" height="600" loading="lazy" decoding="async">
+            <img src="img/thumbs/kitchen.webp" alt="" data-i18n-alt="mosaicKitchenAlt" width="800" height="600" loading="lazy" decoding="async">
             <span class="mosaic__label" data-i18n="mosaicKitchen">Кухня</span>
           </button>
           <button type="button" class="mosaic__tile" data-open-lightbox="11">
-            <img src="img/thumbs/pirin-winter-morning.webp" alt="Зимен Пирин" width="800" height="600" loading="lazy" decoding="async">
+            <img src="img/thumbs/pirin-winter-morning.webp" alt="" data-i18n-alt="mosaicWinterAlt" width="800" height="600" loading="lazy" decoding="async">
             <span class="mosaic__label" data-i18n="mosaicWinter">Зимен Пирин</span>
           </button>
         </div>
@@ -304,13 +321,12 @@
           <h2 class="section__title" data-i18n="hostSectionTitle">Домакин</h2>
           <div class="host-layout">
             <article class="host-card">
+              <img id="host-card-photo" class="host-card__photo" src="img/host-miriana.webp" alt="" data-i18n-alt="hostImageAlt" width="96" height="96" loading="lazy" decoding="async">
               <div class="host-card__head">
-                <img src="img/host-miryana.webp" alt="Миряна, домакин на Vista Villa" width="112" height="112" loading="lazy" decoding="async">
-                <div class="host-card__info">
-                  <div class="host-card__name" data-i18n="hostCardRole">Миряна, домакин</div>
-                  <p class="host-card__sub" data-i18n="hostCardSub">Отговаря лично · BG, EN</p>
-                </div>
+                <div class="host-card__name" data-i18n="hostCardRole">Миряна, домакин</div>
+                <p class="host-card__sub" data-i18n="hostCardSub">Отговаря лично · на български и английски</p>
               </div>
+              <p class="host-card__bio" data-i18n="hostBio"></p>
               <button type="button" class="phone-cta host-call host-card__phone tabular" data-phone-cta>
                 <span class="phone-cta__icon" aria-hidden="true"><i data-i="phone" class="s"></i></span><span class="phone-cta__text" data-i18n="phoneShowBtn">Покажи телефона</span>
               </button>
@@ -328,6 +344,7 @@
       <div class="container">
         <h2 id="location-heading" class="section__title" data-i18n="locationTitle">Локация</h2>
         <p class="field__hint" data-i18n="locationSubtitle">Адрес: к-с Катарино, общ. Разлог (на 9,5 км от Банско). Частна вила в местност Катарино · Пирин.</p>
+        <p class="field__hint location-complex-note" data-i18n="locationComplexNote"></p>
         <div class="chips num" id="distances-chips"></div>
         <div class="map-embed">
           <iframe
@@ -377,12 +394,14 @@
       </a>
       <div class="site-footer__meta">
         <span id="footer-operator">к-с Катарино, общ. Разлог · Частна вила · Директни резервации</span>
-        <button type="button" class="phone-cta phone-cta--footer tabular" data-phone-cta>
-          <span class="phone-cta__icon" aria-hidden="true"><i data-i="phone" class="s"></i></span><span class="phone-cta__text" data-i18n="phoneShowBtn">Покажи телефона</span>
-        </button>
-        <button type="button" class="link-btn" data-open-privacy data-i18n="footerPrivacy">Поверителност</button>
+        <div class="site-footer__actions">
+          <button type="button" class="phone-cta phone-cta--footer tabular" data-phone-cta>
+            <span class="phone-cta__icon" aria-hidden="true"><i data-i="phone" class="s"></i></span><span class="phone-cta__text" data-i18n="phoneShowBtn">Обади се на Миряна</span>
+          </button>
+          <button type="button" class="link-btn" data-open-privacy data-i18n="footerPrivacy">Поверителност</button>
+        </div>
       </div>
-      <div class="lang-switch" role="group" aria-label="Избор на език">
+      <div class="lang-switch" role="group" aria-label="Избор на език" data-i18n-aria-label="langSwitchAria">
         <button type="button" class="lang-switch__btn" data-lang-btn="bg" aria-pressed="true">BG</button>
         <button type="button" class="lang-switch__btn" data-lang-btn="en" aria-pressed="false">EN</button>
       </div>
@@ -391,13 +410,13 @@
 
   <span id="phone-reveal-live" class="sr-only" aria-live="polite"></span>
 
-  <div class="mobile-bar off" id="mobile-bar" role="region" aria-label="Бърза резервация">
+  <div class="mobile-bar" id="mobile-bar" role="region" aria-label="Бърза резервация" data-i18n-aria-label="mobileBarAria">
     <div class="mobile-bar__price num">
       <b id="mobile-bar-rate">€300</b> <span data-i18n="perNightShort">/ нощ</span>
       <span class="mobile-bar__sub" id="mobile-bar-sub"></span>
     </div>
     <button type="button" class="mobile-bar__cta" data-action="check-dates">
-      <span data-i18n="ctaCheckDatesShort">Провери дати</span>
+      <span id="mobile-bar-cta-label" data-i18n="ctaSelectDates">Изберете дати</span>
       <i data-i="arrowr" class="s"></i>
     </button>
   </div>
@@ -416,12 +435,12 @@
     <div class="lightbox" id="lightbox-dialog" role="dialog" aria-modal="true" tabindex="-1">
       <div class="lightbox__bar">
         <span class="num" id="lightbox-counter">1 / 15</span>
-        <button type="button" class="lightbox__close icon-btn" id="lightbox-close" aria-label="Затвори"><span class="icon-btn__glyph" aria-hidden="true"><svg class="i" focusable="false"><use href="#i-close"/></svg></span></button>
+        <button type="button" class="lightbox__close icon-btn" id="lightbox-close" aria-label="Затвори" data-i18n-aria-label="lightboxClose"><span class="icon-btn__glyph" aria-hidden="true"><svg class="i" focusable="false"><use href="#i-close"/></svg></span></button>
       </div>
       <div class="lightbox__stage" id="lightbox-stage">
-        <button type="button" class="lightbox__nav lightbox__nav--prev" id="lightbox-prev" aria-label="Предишна"><i data-i="chevl" class="s"></i></button>
+        <button type="button" class="lightbox__nav lightbox__nav--prev" id="lightbox-prev" aria-label="Предишна" data-i18n-aria-label="lightboxPrev"><i data-i="chevl" class="s"></i></button>
         <img class="lightbox__img" id="lightbox-img" src="" alt="">
-        <button type="button" class="lightbox__nav lightbox__nav--next" id="lightbox-next" aria-label="Следваща"><i data-i="chevr" class="s"></i></button>
+        <button type="button" class="lightbox__nav lightbox__nav--next" id="lightbox-next" aria-label="Следваща" data-i18n-aria-label="lightboxNext"><i data-i="chevr" class="s"></i></button>
       </div>
       <p class="lightbox__caption" id="lightbox-caption"></p>
     </div>
@@ -431,7 +450,7 @@
     <div class="dialog-card enquiry-modal" id="enquiry-dialog" role="dialog" aria-modal="true" aria-labelledby="enquiry-modal-heading" tabindex="-1">
       <div class="dialog-card__head">
         <h2 id="enquiry-modal-heading" data-i18n="formTitle">Запитване</h2>
-        <button type="button" class="icon-btn" id="enquiry-close" aria-label="Затвори"><span class="icon-btn__glyph" aria-hidden="true"><svg class="i" focusable="false"><use href="#i-close"/></svg></span></button>
+        <button type="button" class="icon-btn" id="enquiry-close" aria-label="Затвори" data-i18n-aria-label="modalClose"><span class="icon-btn__glyph" aria-hidden="true"><svg class="i" focusable="false"><use href="#i-close"/></svg></span></button>
       </div>
       <p class="enquiry-modal__summary num" id="enquiry-booking-summary" aria-live="polite"></p>
       <p class="field__hint" id="enquiry-required-hint" data-i18n="formRequiredHint">* задължително поле</p>
@@ -447,12 +466,12 @@
         <input type="text" name="website" id="form-website" class="field__hp" tabindex="-1" autocomplete="off" aria-hidden="true">
         <div class="field">
           <label class="field__label" for="form-name"><span data-i18n="formNameLabel">Име</span><span class="field__req">*</span></label>
-          <input class="field__input" type="text" id="form-name" name="name" required>
+          <input class="field__input" type="text" id="form-name" name="name" required autocomplete="name">
           <div class="field__error" id="err-name" role="alert"></div>
         </div>
         <div class="field">
           <label class="field__label" for="form-contact"><span data-i18n="formContactLabel">Телефон или имейл</span><span class="field__req">*</span></label>
-          <input class="field__input" type="text" id="form-contact" name="contact" required>
+          <input class="field__input" type="text" id="form-contact" name="contact" required enterkeyhint="send">
           <p class="field__hint" data-i18n="formContactHint">Достатъчен е един начин за връзка — телефон или имейл.</p>
           <div class="field__error" id="err-contact" role="alert"></div>
         </div>
@@ -471,8 +490,10 @@
         </div>
         <div class="field__error" id="err-enquiry-dates" role="alert"></div>
         <div class="form-global-error" id="form-global-error" role="alert"></div>
-        <button type="submit" class="cta-primary" id="form-submit-btn" data-i18n="sendRequestBtn">Изпрати запитване</button>
-        <p class="form-reply-note" data-i18n="replyPromiseFooter">Ще ви отговорим до 2 часа</p>
+        <div class="enquiry-form__footer">
+          <button type="submit" class="cta-primary" id="form-submit-btn" data-i18n="sendRequestBtn">Изпрати запитване</button>
+          <p class="form-reply-note" data-i18n="replyPromiseFooter">Ще ви отговорим до 2 часа</p>
+        </div>
       </form>
       <div id="enquiry-confirmation" class="confirmation-box" hidden tabindex="-1" role="status" aria-live="polite">
         <div class="confirmation-box__header">
@@ -495,7 +516,7 @@
     <div class="dialog-card" id="privacy-dialog" role="dialog" aria-modal="true" tabindex="-1">
       <div class="dialog-card__head">
         <h2 id="privacy-heading" data-i18n="privacyTitle">Поверителност и лични данни</h2>
-        <button type="button" class="icon-btn" id="privacy-close" aria-label="Затвори"><span class="icon-btn__glyph" aria-hidden="true"><svg class="i" focusable="false"><use href="#i-close"/></svg></span></button>
+        <button type="button" class="icon-btn" id="privacy-close" aria-label="Затвори" data-i18n-aria-label="modalClose"><span class="icon-btn__glyph" aria-hidden="true"><svg class="i" focusable="false"><use href="#i-close"/></svg></span></button>
       </div>
       <div id="privacy-body"></div>
       <button type="button" class="btn-secondary" id="privacy-close-bottom" data-i18n="modalClose">Затвори</button>
