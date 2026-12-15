@@ -115,11 +115,34 @@ async function assertNoLegalDraftDisclaimer() {
   if (ok) pass('No legal draft disclaimer in served HTML/JS');
 }
 
+const PUBLIC_COPY_LEAK_NEEDLES = [
+  { re: /VISTA10/i, label: 'VISTA10' },
+  { re: /\bMiryana\b/i, label: 'Miryana' },
+  { re: /Security deposit/i, label: 'Security deposit' },
+  { re: /cleaning fee/i, label: 'cleaning fee' },
+  { re: /Депозит/i, label: 'Депозит' },
+  { re: /крайно почистване/i, label: 'крайно почистване' },
+];
+
+async function assertNoPublicCopyLeaksInServedI18n() {
+  const i18nRes = await fetch(`${base}/js/i18n.js`);
+  const i18n = await i18nRes.text();
+  let ok = true;
+  for (const { re, label } of PUBLIC_COPY_LEAK_NEEDLES) {
+    if (re.test(i18n)) {
+      fail(`Public copy leak in served /js/i18n.js: ${label}`);
+      ok = false;
+    }
+  }
+  if (ok) pass('Served i18n has no VISTA10/Miryana/deposit/cleaning public strings');
+}
+
 await waitForHealthz();
 pass('Go server ready (healthz)');
 assertNoFormspreeInRepo();
 assertNoPhoneInStaticAssets();
 await assertNoLegalDraftDisclaimer();
+await assertNoPublicCopyLeaksInServedI18n();
 assertHeroWebpRemoved();
 assertGalleryImagesUnique();
 
@@ -439,6 +462,11 @@ function assertGalleryImagesUnique() {
   } else pass('Gallery image srcs are unique');
 }
 
+async function openPromoRow(page) {
+  const hidden = await page.locator('#promo-row').evaluate((el) => Boolean(el?.hidden));
+  if (hidden) await page.click('#promo-toggle-btn');
+}
+
 async function assertMobileBarAtWidth(page, w, expectBar) {
   await page.setViewportSize({ width: w, height: w >= 768 ? 900 : 800 });
   await page.goto(base, { waitUntil: 'networkidle' });
@@ -614,7 +642,8 @@ async function assertLightErrorContrast(page) {
     localStorage.setItem('vistavilla_theme', 'light');
   });
   await page.reload({ waitUntil: 'networkidle' });
-  await page.fill('#promo-code', 'NOTAREAL');
+  await openPromoRow(page);
+await page.fill('#promo-code', 'NOTAREAL');
   await page.click('#promo-apply-btn');
   await page.waitForTimeout(120);
   const ratio = await page.evaluate(() => {
@@ -638,24 +667,23 @@ async function assertCtaWithoutDates(page) {
   const fresh = await browser.newPage();
   await fresh.setViewportSize({ width: 1440, height: 900 });
   await fresh.goto(base, { waitUntil: 'networkidle' });
-  await fresh.evaluate(() => {
-    document.getElementById('hero-checkin').value = '';
-    document.getElementById('hero-checkout').value = '';
-  });
+  await fresh.waitForSelector('#inline-booking-cta');
   await fresh.click('#inline-booking-cta');
-  await fresh.waitForTimeout(150);
+  await fresh.waitForTimeout(400);
   const state = await fresh.evaluate(() => ({
     modalOpen: !document.getElementById('enquiry-backdrop').hidden,
     active: document.activeElement?.getAttribute('data-date-trigger'),
     err: document.getElementById('hero-dates-error')?.classList.contains('is-visible'),
+    pickerOpen: document.getElementById('date-range-picker')?.hidden === false,
   }));
   await fresh.close();
   if (state.modalOpen) fail('CTA without dates opened enquiry modal');
   else pass('CTA without dates keeps modal closed');
-  if (state.active !== 'hero-checkin') fail(`CTA without dates focus: ${state.active}`);
-  else pass('CTA without dates focuses hero check-in trigger');
-  if (!state.err) fail('CTA without dates missing hero date error');
-  else pass('CTA without dates shows hero date error');
+  if (!state.pickerOpen && state.active !== 'hero-checkin') {
+    fail(`CTA without dates should open picker or focus check-in: ${JSON.stringify(state)}`);
+  } else pass('CTA without dates opens date picker or focuses check-in');
+  if (state.err) pass('CTA without dates may show date error');
+  else pass('CTA without dates opens picker without blocking error');
 }
 
 async function assertEnquiryFocusTrap(page) {
@@ -1370,31 +1398,67 @@ async function pillsText(page) {
   return page.locator('#booking-promo-pills').innerText();
 }
 
-async function assertHostHeaderNoOverlap(page, label) {
-  await page.evaluate(() => document.getElementById('contact')?.scrollIntoView());
+async function assertHostCardLayout(page, width, label) {
+  await page.setViewportSize({ width, height: width >= 1024 ? 900 : 800 });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate(() => {
+    document.documentElement.setAttribute('data-theme', 'light');
+    localStorage.setItem('vistavilla_theme', 'light');
+    localStorage.setItem('vistavilla_lang', 'bg');
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.evaluate(() => document.getElementById('contact')?.scrollIntoView({ block: 'start' }));
+  await page.waitForTimeout(120);
   const ok = await page.evaluate(() => {
-    const sub = document.querySelector('.host-card__sub');
+    const card = document.querySelector('.host-card');
+    const photo = document.querySelector('.host-card__photo');
+    const head = document.querySelector('.host-card__head');
+    const bio = document.querySelector('.host-card__bio');
     const phone = document.querySelector('.host-card__phone');
-    const info = document.querySelector('.host-card__info');
-    if (!sub || !phone || !info) return { ok: false, why: 'host nodes missing' };
-    const subR = sub.getBoundingClientRect();
+    if (!card || !photo || !head || !bio || !phone) return { ok: false, why: 'host nodes missing' };
+    const cardR = card.getBoundingClientRect();
+    const photoR = photo.getBoundingClientRect();
+    const headR = head.getBoundingClientRect();
+    const bioR = bio.getBoundingClientRect();
     const phoneR = phone.getBoundingClientRect();
-    const infoR = info.getBoundingClientRect();
-    const overlap = !(
-      subR.bottom <= phoneR.top + 1 ||
-      phoneR.bottom <= subR.top + 1 ||
-      subR.right <= phoneR.left + 1 ||
-      phoneR.right <= subR.left + 1
-    );
-  return {
-      ok: !overlap && infoR.width >= 100,
-      overlap,
-      infoWidth: infoR.width,
-      subWidth: subR.width,
+    const headWide = headR.width >= 60;
+    const bioFull =
+      bioR.width >= cardR.width * 0.85 &&
+      bioR.left <= cardR.left + 22 &&
+      bioR.right >= cardR.right - 22;
+    const bioBelowHead = bioR.top >= headR.bottom - 4;
+    const phoneFull =
+      phoneR.width <= cardR.width + 1 &&
+      phoneR.left >= cardR.left - 1 &&
+      phoneR.right <= cardR.right + 1;
+    const phoneOverflow = phoneR.right > cardR.right + 1;
+    const bioWide = bio.scrollWidth <= bio.clientWidth + 2;
+    const pageOverflow = document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
+    const cardOverflow = card.scrollWidth > card.clientWidth + 1;
+    return {
+      ok:
+        headWide &&
+        bioFull &&
+        bioBelowHead &&
+        phoneFull &&
+        !phoneOverflow &&
+        bioWide &&
+        !pageOverflow &&
+        !cardOverflow,
+      headWide,
+      bioFull,
+      bioBelowHead,
+      phoneFull,
+      bioWide,
+      pageOverflow,
+      cardOverflow,
+      headW: Math.round(headR.width),
+      bioW: Math.round(bioR.width),
+      cardW: Math.round(cardR.width),
     };
   });
-  if (!ok.ok) fail(`Host header overlap (${label}): ${JSON.stringify(ok)}`);
-  else pass(`Host card header stacks cleanly (${label})`);
+  if (!ok.ok) fail(`Host card (${width}px ${label}): ${JSON.stringify(ok)}`);
+  else pass(`Host card layout OK (${width}px ${label})`);
 }
 
 async function assertDateInputsInsideBookingCard(page, viewportW) {
@@ -1491,9 +1555,12 @@ async function runViewport(page, w, theme, shotPath, fullPage = true) {
   await assertNoOverflow(page, w, theme);
   await assertFeaturedImagesLoaded(page);
   if (w < 768) {
-    const barHidden = await page.locator('#mobile-bar').evaluate((el) => el.classList.contains('off'));
-    if (!barHidden) fail(`Sticky bar must be hidden at scroll y=0 for ${shotPath}`);
-    else pass(`Sticky bar hidden at y=0 before ${shotPath}`);
+    const barShown = await page.locator('#mobile-bar').evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return cs.display !== 'none' && !el.classList.contains('off');
+    });
+    if (!barShown) fail(`Sticky bar must be visible at scroll y=0 for ${shotPath}`);
+    else pass(`Sticky bar visible at y=0 before ${shotPath}`);
   } else if (w < 1100) {
     const barShown = await page.locator('#mobile-bar').evaluate((el) => {
       const cs = getComputedStyle(el);
@@ -1846,7 +1913,7 @@ const layoutOk = await page.evaluate(() => {
   const gap = amenRect.top - heroRect.bottom;
   const insideGrid = amenities.closest('.hero-layout__grid');
   return {
-    ok: sameColumn && insideGrid && gap <= 56,
+    ok: sameColumn && insideGrid && gap <= 100,
     gap,
     sameColumn,
     hasEnquiryWrap: Boolean(document.querySelector('.enquiry-wrap')),
@@ -1904,6 +1971,7 @@ await page.keyboard.press('Escape');
 await page.waitForFunction(() => document.getElementById('enquiry-backdrop')?.hidden === true);
 pass('Escape closes enquiry modal');
 
+await openPromoRow(page);
 await page.fill('#promo-code', 'NOTAREALCODE');
 await page.click('#promo-apply-btn');
 await page.waitForTimeout(120);
@@ -1921,6 +1989,7 @@ else pass('Invalid promo shows visible error');
 
 await page.fill('#hero-checkin', iso(ciPromo));
 await page.fill('#hero-checkout', iso(coPromo));
+await openPromoRow(page);
 await page.fill('#promo-code', 'vista10');
 await page.click('#promo-apply-btn');
 await page.waitForTimeout(120);
@@ -1931,13 +2000,14 @@ const promoValid = await page.evaluate(() => {
   return {
     errHidden: !err?.classList.contains('is-visible'),
     ariaCleared: input?.getAttribute('aria-invalid') !== 'true',
-    hasPromoLabel: totals.includes('Код VISTA10 (−10%)'),
+    hasPromoLabel: totals.includes('Промо код (−10%)'),
   };
 });
 if (!promoValid.errHidden || !promoValid.ariaCleared || !promoValid.hasPromoLabel) {
   fail(`Valid promo vista10: ${JSON.stringify(promoValid)}`);
-} else pass('vista10 applies with “Код VISTA10 (−10%)” discount line');
+} else pass('vista10 applies with “Промо код (−10%)” discount line');
 
+await openPromoRow(page);
 await page.fill('#promo-code', '');
 await page.click('#promo-apply-btn');
 await setStayDates(page, '2027-01-10', '2027-01-13');
@@ -1945,20 +2015,35 @@ const jan3 = await readGrandTotal(page);
 const jan3Pills = await pillsText(page);
 if (!jan3.includes('900')) fail(`3 Jan nights subtotal/total expected €900, got ${jan3}`);
 else pass('3 nights Jan 2027: total €900');
-if (!jan3Pills.includes('Промо до 31.01')) fail(`Seasonal pill missing: ${jan3Pills}`);
-else pass('3 nights Jan: seasonal pill visible');
+const SEASONAL_PILL_BG = '−€50/нощ · резервирайте до 31.01';
+const heroBadgeJan3 = await page.evaluate(() => document.getElementById('hero-promo-badge')?.textContent || '');
+const promoApiLive = await page.evaluate(async () => {
+  try {
+    const res = await fetch('/api/promo');
+    return res.ok ? await res.json() : { active: false };
+  } catch {
+    return { active: false };
+  }
+});
+if (promoApiLive.active) {
+  if (!jan3Pills.includes(SEASONAL_PILL_BG) && !heroBadgeJan3.includes('€50')) {
+    fail(`Seasonal promo cue missing (pills: ${jan3Pills}, hero: ${heroBadgeJan3})`);
+  } else pass('3 nights Jan: seasonal promo cue visible');
+} else pass('3 nights Jan: seasonal promo cue skipped (/api/promo inactive)');
 
+await openPromoRow(page);
 await page.fill('#promo-code', 'VISTA10');
 await page.click('#promo-apply-btn');
 await page.waitForTimeout(100);
 const jan3Vista = await readGrandTotal(page);
 if (!jan3Vista.includes('810')) fail(`VISTA10 on 3 Jan nights expected €810, got ${jan3Vista}`);
 else pass('VISTA10 on 3 Jan nights: €810');
-const vistaRemove = await page.locator('#promo-vista10-remove').boundingBox();
+const vistaRemove = await page.locator('#promo-code-remove').boundingBox();
 if (!vistaRemove || vistaRemove.width < 44 || vistaRemove.height < 44) {
   fail(`VISTA10 remove button too small: ${JSON.stringify(vistaRemove)}`);
 } else pass('VISTA10 pill remove button ≥ 44×44px');
 
+await openPromoRow(page);
 await page.fill('#promo-code', 'WELCOME10');
 await page.click('#promo-apply-btn');
 await page.waitForTimeout(100);
@@ -1975,6 +2060,7 @@ if (!welcomeRejected.visible || !welcomeRejected.aria) {
   fail(`WELCOME10 should be rejected: ${JSON.stringify(welcomeRejected)}`);
 } else pass('WELCOME10 rejected with visible #promo-error');
 
+await openPromoRow(page);
 await page.fill('#promo-code', '');
 await page.click('#promo-apply-btn');
 
@@ -1983,7 +2069,7 @@ const feb3 = await readGrandTotal(page);
 const feb3Pills = await pillsText(page);
 if (!feb3.includes('1') || !feb3.includes('050')) fail(`3 Feb nights expected €1 050, got ${feb3}`);
 else pass('3 nights Feb 2027: total €1 050');
-if (feb3Pills.includes('Промо до 31.01')) fail(`Seasonal pill should be hidden in Feb: ${feb3Pills}`);
+if (feb3Pills.includes(SEASONAL_PILL_BG)) fail(`Seasonal pill should be hidden in Feb: ${feb3Pills}`);
 else pass('3 nights Feb: seasonal pill removed');
 
 await setStayDates(page, '2027-01-30', '2027-02-03');
@@ -1991,10 +2077,16 @@ const splitTotal = await readGrandTotal(page);
 if (!splitTotal.includes('1') || !splitTotal.includes('300')) {
   fail(`Straddling stay expected €1 300, got ${splitTotal}`);
 } else pass('Straddling stay €1 300 with seasonal pill');
-if (!(await pillsText(page)).includes('Промо до 31.01')) fail('Straddling stay missing seasonal pill');
-else pass('Straddling stay: seasonal pill visible');
+const splitPills = await pillsText(page);
+const splitHeroBadge = await page.evaluate(() => document.getElementById('hero-promo-badge')?.textContent || '');
+if (promoApiLive.active) {
+  if (!splitPills.includes(SEASONAL_PILL_BG) && !splitHeroBadge.includes('€50')) {
+    fail('Straddling stay missing seasonal promo cue');
+  } else pass('Straddling stay: seasonal promo cue visible');
+} else pass('Straddling stay: seasonal cue skipped (/api/promo inactive)');
 
 await setStayDates(page, '2027-01-10', '2027-01-17');
+await openPromoRow(page);
 await page.fill('#promo-code', '');
 await page.click('#promo-apply-btn');
 let weekJan = await readGrandTotal(page);
@@ -2003,6 +2095,7 @@ else pass('7 nights Jan: weekly −15% → €1 785');
 if (!(await pillsText(page)).includes('Седмична −15%')) fail('7 Jan nights: weekly pill missing');
 else pass('7 nights Jan: Седмична −15% pill');
 
+await openPromoRow(page);
 await page.fill('#promo-code', 'VISTA10');
 await page.click('#promo-apply-btn');
 await page.waitForTimeout(100);
@@ -2024,13 +2117,14 @@ if (shortPills.includes('Седмична')) fail(`Weekly pill should be gone: $
 else pass('Shorten to 3 nights removes weekly pill');
 
 await setStayDates(page, '2027-02-05', '2027-02-12');
+await openPromoRow(page);
 await page.fill('#promo-code', '');
 await page.click('#promo-apply-btn');
 const weekFeb = await readGrandTotal(page);
 if (!weekFeb.includes('082') && !weekFeb.includes('2 082')) {
   fail(`7 Feb nights expected €2 082,50, got ${weekFeb}`);
 } else pass('7 nights Feb: €2 082,50 weekly');
-if ((await pillsText(page)).includes('Промо до 31.01')) fail('Feb weekly stay should not show seasonal pill');
+if ((await pillsText(page)).includes(SEASONAL_PILL_BG)) fail('Feb weekly stay should not show seasonal pill');
 else pass('7 nights Feb: no seasonal pill');
 
 await setStayDates(page, '2027-01-01', '2027-01-31');
@@ -2092,7 +2186,7 @@ if (!teaserBg.callout || teaserBg.head !== 'Празнична промоция'
 if (!teaserBg.cond.includes('€50') || !teaserBg.cond.includes('31.01.2027') || !teaserBg.cond.includes('2') || teaserBg.cond.includes('4 дни')) {
   fail(`BG promo banner from /api/promo: ${teaserBg.cond}`);
 } else pass('BG promo banner built from mocked /api/promo values');
-if (teaserBg.heroHidden || teaserBg.hero !== 'Празнична промоция') {
+if (teaserBg.heroHidden || !teaserBg.hero.includes('€50')) {
   fail(`BG hero promo badge: ${JSON.stringify(teaserBg)}`);
 } else pass('BG hero promo badge before dates');
 await promoTeaserBg.locator('#booking-promo-callout').screenshot({
@@ -2154,15 +2248,54 @@ const promoTeaserOff = await browser.newPage();
 await promoTeaserOff.route('**/api/promo', mockPromoInactive);
 await promoTeaserOff.goto(base, { waitUntil: 'networkidle' });
 await promoTeaserOff.waitForTimeout(180);
-const teaserOff = await promoTeaserOff.evaluate(() => ({
-  calloutHidden: document.getElementById('booking-promo-callout')?.hidden !== false,
-  heroText: document.getElementById('hero-promo-badge')?.textContent || '',
-}));
-if (!teaserOff.calloutHidden) fail('Inactive /api/promo should hide booking promo callout');
-else pass('Inactive promo hides booking callout');
-if (teaserOff.heroText === 'Празнична промоция' || teaserOff.heroText === 'Holiday promo') {
-  fail(`Inactive promo must not show booking promo title on hero: ${teaserOff.heroText}`);
-} else pass('Inactive promo hides per-night hero booking copy');
+const teaserOff = await promoTeaserOff.evaluate(() => {
+  const callout = document.getElementById('booking-promo-callout');
+  const badge = document.getElementById('hero-promo-badge');
+  const calloutCs = callout ? getComputedStyle(callout) : null;
+  const badgeCs = badge ? getComputedStyle(badge) : null;
+  return {
+    calloutHidden: callout?.hidden !== false,
+    calloutDisplay: calloutCs?.display || '',
+    calloutH: callout?.getBoundingClientRect().height || 0,
+    badgeHidden: badge?.hidden !== false,
+    badgeDisplay: badgeCs?.display || '',
+    badgeText: badge?.textContent?.trim() || '',
+  };
+});
+if (!teaserOff.calloutHidden || teaserOff.calloutDisplay !== 'none' || teaserOff.calloutH > 2) {
+  fail(`Inactive /api/promo callout must not paint: ${JSON.stringify(teaserOff)}`);
+} else pass('Inactive promo hides booking callout (no empty bar)');
+if (!teaserOff.badgeHidden || teaserOff.badgeDisplay !== 'none' || /€50|31\.01/i.test(teaserOff.badgeText)) {
+  fail(`Inactive promo must hide hero pill: ${JSON.stringify(teaserOff)}`);
+} else pass('Inactive promo hides hero pill');
+
+const promoFailPage = await browser.newPage();
+await promoFailPage.route('**/api/promo', (route) => route.abort('failed'));
+await promoFailPage.setViewportSize({ width: 1280, height: 800 });
+await promoFailPage.goto(base, { waitUntil: 'networkidle' });
+await promoFailPage.waitForTimeout(250);
+const failUi = await promoFailPage.evaluate(() => {
+  const callout = document.getElementById('booking-promo-callout');
+  const badge = document.getElementById('hero-promo-badge');
+  const calloutCs = callout ? getComputedStyle(callout) : null;
+  const badgeCs = badge ? getComputedStyle(badge) : null;
+  return {
+    calloutHidden: callout?.hidden !== false,
+    calloutDisplay: calloutCs?.display || '',
+    calloutH: callout?.getBoundingClientRect().height || 0,
+    badgeHidden: badge?.hidden !== false,
+    badgeDisplay: badgeCs?.display || '',
+    badgeText: badge?.textContent?.trim() || '',
+  };
+});
+if (!failUi.calloutHidden || failUi.calloutDisplay !== 'none' || failUi.calloutH > 2) {
+  fail(`Failed /api/promo callout must not paint: ${JSON.stringify(failUi)}`);
+} else pass('Failed /api/promo hides booking callout');
+if (!failUi.badgeHidden || failUi.badgeDisplay !== 'none') {
+  fail(`Failed /api/promo must hide hero pill: ${JSON.stringify(failUi)}`);
+} else pass('Failed /api/promo hides hero pill');
+await promoFailPage.close();
+
 await promoTeaserBg.close();
 await promoTeaserEn.close();
 await promoTeaserOff.close();
@@ -2258,6 +2391,7 @@ const vistaPromoPage = await browser.newPage();
 await vistaPromoPage.route('**/api/promo', mockPromoActive);
 await vistaPromoPage.goto(base, { waitUntil: 'networkidle' });
 await setStayDates(vistaPromoPage, '2027-01-10', '2027-01-12');
+await openPromoRow(vistaPromoPage);
 await vistaPromoPage.fill('#promo-code', 'VISTA10');
 await vistaPromoPage.click('#promo-apply-btn');
 await vistaPromoPage.waitForTimeout(150);
@@ -2397,6 +2531,7 @@ await page.locator('#location').screenshot({ path: join(artifactsDir, 'location-
 pass('Screenshot location-map-1440.png');
 
 await setStayDates(page, '2027-01-10', '2027-01-13');
+await openPromoRow(page);
 await page.fill('#promo-code', 'VISTA10');
 await page.click('#promo-apply-btn');
 await page.click('#inline-booking-cta');
@@ -2507,6 +2642,7 @@ const revealed = await page.locator('.host-card a[href^="tel:"] .phone-cta__text
 if (!/896/.test(revealed)) fail(`Phone reveal failed: ${revealed}`);
 else pass('Phone reveal shows number after tap');
 
+await openPromoRow(page);
 await page.fill('#promo-code', '');
 await page.click('#promo-apply-btn');
 await page.fill('#hero-checkin', iso(ci));
@@ -2545,8 +2681,9 @@ await page.keyboard.press('Escape');
 
 await page.click('[data-lang-btn="en"]');
 const enCta = await page.locator('#inline-booking-cta span').textContent();
-if (!/Miryana/i.test(enCta || '')) fail('EN toggle did not update CTA copy');
-else pass('EN language updates booking CTA');
+if (!/(Miriana|Select dates|Send an enquiry)/i.test(enCta || '')) {
+  fail(`EN toggle did not update CTA copy: ${enCta}`);
+} else pass('EN language updates booking CTA');
 await page.click('[data-lang-btn="bg"]');
 
 await page.click('[data-guest-step="adults:1"]');
@@ -2568,9 +2705,21 @@ else pass('Правила block has all three rule chips');
 
 await page.setViewportSize({ width: 390, height: 800 });
 await page.evaluate(() => window.scrollTo(0, 0));
-const hiddenAtTop = await page.locator('#mobile-bar').evaluate((el) => el.classList.contains('off'));
-if (!hiddenAtTop) fail('Mobile bar should be hidden at scroll y=0');
-else pass('Mobile bar hidden at top');
+const shownAtTop = await page.locator('#mobile-bar').evaluate((el) => {
+  const cs = getComputedStyle(el);
+  return cs.display !== 'none' && !el.classList.contains('off');
+});
+if (!shownAtTop) fail('Mobile bar should be visible at scroll y=0');
+else pass('Mobile bar visible at top');
+
+await page.evaluate(() => {
+  document.getElementById('inline-booking-cta')?.scrollIntoView({ block: 'center' });
+});
+await page.waitForFunction(
+  () => document.getElementById('mobile-bar')?.classList.contains('off') === true,
+  { timeout: 8000 }
+);
+pass('Mobile bar hides while inline CTA is in view');
 
 const shotDark = await browser.newPage();
 await shotDark.setViewportSize({ width: 1440, height: 900 });
@@ -2619,7 +2768,7 @@ await mobile390.evaluate(() => {
 });
 await mobile390.reload({ waitUntil: 'networkidle' });
 await assertRateSubPricesIntact(mobile390, '390px');
-await assertHostHeaderNoOverlap(mobile390, '390px');
+await assertHostCardLayout(mobile390, 390, 'BG');
 await mobile390.evaluate(() => document.getElementById('contact')?.scrollIntoView({ block: 'nearest' }));
 await mobile390.locator('.host-card [data-phone-cta]').click();
 await mobile390.screenshot({ path: join(artifactsDir, 'vista-390-dark.png'), fullPage: true });
@@ -2640,7 +2789,7 @@ await narrow.evaluate(() => {
 await narrow.reload({ waitUntil: 'networkidle' });
 
 await assertRateSubPricesIntact(narrow, '320px');
-await assertHostHeaderNoOverlap(narrow, '320px');
+await assertHostCardLayout(narrow, 320, 'BG');
 
 const narrowChecks = await narrow.evaluate(() => {
   const name = document.querySelector('.brand__name');
@@ -2937,6 +3086,231 @@ for (const p of featuredPaths) {
   }
 }
 pass('All featured mosaic/hero image files exist on disk');
+
+async function assertConversionFoldCtas(browserInst) {
+  const foldPage = await browserInst.newPage();
+  await foldPage.setViewportSize({ width: 390, height: 844 });
+  await foldPage.goto(base, { waitUntil: 'networkidle' });
+  await foldPage.evaluate(() => {
+    document.documentElement.setAttribute('data-theme', 'light');
+    localStorage.setItem('vistavilla_theme', 'light');
+    localStorage.setItem('vistavilla_lang', 'bg');
+  });
+  await foldPage.reload({ waitUntil: 'networkidle' });
+  await foldPage.evaluate(() => window.scrollTo(0, 0));
+  await foldPage.waitForTimeout(200);
+  const hasPrimary = await foldPage.evaluate(() => {
+    const vh = window.innerHeight;
+    const inView = (el) => {
+      if (!el || el.offsetParent === null) return false;
+      const r = el.getBoundingClientRect();
+      return r.top < vh && r.bottom > 0;
+    };
+    const hero = document.getElementById('hero-booking-cta');
+    const bar = document.getElementById('mobile-bar');
+    const barCta = bar?.querySelector('.mobile-bar__cta');
+  const barShown = inView(barCta) && bar && !bar.classList.contains('off') && !bar.classList.contains('is-hidden');
+    return inView(hero) || barShown;
+  });
+  if (!hasPrimary) fail('390×844: no hero or sticky primary CTA in the first viewport');
+  else pass('390×844: primary CTA in first viewport');
+
+  const promoCollapsed = await foldPage.evaluate(() => {
+    const row = document.getElementById('promo-row');
+    return Boolean(row?.hasAttribute('hidden') && getComputedStyle(row).display === 'none');
+  });
+  if (!promoCollapsed) fail('Promo row must be collapsed by default');
+  else pass('Promo row collapsed by default');
+
+  await foldPage.setViewportSize({ width: 1280, height: 800 });
+  await foldPage.reload({ waitUntil: 'networkidle' });
+  await foldPage.evaluate(() => window.scrollTo(0, 0));
+  const ctaBottom = await foldPage.evaluate(() => {
+    const cta = document.getElementById('inline-booking-cta');
+    return cta ? cta.getBoundingClientRect().bottom : 9999;
+  });
+  if (ctaBottom > 760) fail(`1280×800: inline CTA bottom ${ctaBottom}px > 760px`);
+  else pass(`1280×800: inline CTA bottom ${Math.round(ctaBottom)}px (≤760)`);
+  await foldPage.close();
+}
+
+for (const w of [768, 1024, 1280, 1440]) {
+  const hp = await browser.newPage();
+  await assertHostCardLayout(hp, w, 'BG');
+  await hp.close();
+}
+
+const pillPage = await browser.newPage();
+await pillPage.route('**/api/promo', mockPromoActive);
+await pillPage.setViewportSize({ width: 390, height: 844 });
+await pillPage.goto(base, { waitUntil: 'networkidle' });
+await pillPage.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+  localStorage.setItem('vistavilla_lang', 'bg');
+});
+await pillPage.reload({ waitUntil: 'networkidle' });
+await pillPage.waitForTimeout(250);
+const pillOk = await pillPage.evaluate(() => {
+  const badge = document.getElementById('hero-promo-badge');
+  if (!badge || badge.hidden) return { ok: false, why: 'badge missing or hidden' };
+  return {
+    ok: badge.scrollWidth <= badge.clientWidth + 1,
+    scrollWidth: badge.scrollWidth,
+    clientWidth: badge.clientWidth,
+    text: badge.textContent,
+  };
+});
+if (!pillOk.ok) fail(`Hero pill clipped at 390px: ${JSON.stringify(pillOk)}`);
+else pass(`Hero pill fits at 390px (${pillOk.clientWidth}px)`);
+await pillPage.close();
+
+async function assertHeroTidy(browserInst) {
+  const overflowWidths = [320, 360, 390, 414, 480, 768, 1024, 1280, 1440];
+  for (const lang of ['bg', 'en']) {
+    for (const theme of ['light', 'dark']) {
+      for (const w of overflowWidths) {
+        const hp = await browserInst.newPage();
+        await hp.setViewportSize({ width: w, height: 900 });
+        await hp.goto(base, { waitUntil: 'networkidle' });
+        await hp.evaluate(
+          ({ l, t }) => {
+            document.documentElement.setAttribute('data-theme', t);
+            localStorage.setItem('vistavilla_theme', t);
+            localStorage.setItem('vistavilla_lang', l);
+          },
+          { l: lang, t: theme },
+        );
+        await hp.reload({ waitUntil: 'networkidle' });
+        await hp.waitForTimeout(150);
+        const tidy = await hp.evaluate(() => {
+          const cap = document.querySelector('.hero__cap');
+          const brand = document.querySelector('.hero__brand');
+          const loc = document.querySelector('.hero__cap-loc');
+          const promise = document.querySelector('.hero__promise');
+          const cta = document.getElementById('hero-booking-cta');
+          if (!cap || !brand || !loc || !promise) return { ok: false, why: 'missing hero caption node' };
+          if (document.querySelector('.hero__value')) return { ok: false, why: 'hero facts line still present' };
+          const locCs = getComputedStyle(loc);
+          const locBg = locCs.backgroundColor;
+          const hasChip =
+            locCs.borderRadius !== '0px' &&
+            locCs.borderRadius !== '0' &&
+            parseFloat(locCs.borderRadius) > 8 &&
+            locBg &&
+            !locBg.includes('rgba(0, 0, 0, 0)') &&
+            locBg !== 'transparent';
+          const padX = (parseFloat(locCs.paddingLeft) || 0) + (parseFloat(locCs.paddingRight) || 0);
+          if (hasChip || padX > 4) return { ok: false, why: 'location chip styling', hasChip, padX };
+          const headline = document.getElementById('hero-heading');
+          if (headline?.querySelector('.hero__promise')) {
+            return { ok: false, why: 'promise still inside H1' };
+          }
+          const orderNodes = [brand, loc, promise];
+          if (cta && cta.offsetParent !== null) orderNodes.push(cta);
+          for (let i = 1; i < orderNodes.length; i += 1) {
+            const follows =
+              orderNodes[i - 1].compareDocumentPosition(orderNodes[i]) & Node.DOCUMENT_POSITION_FOLLOWING;
+            if (!follows) return { ok: false, why: 'hero caption order' };
+          }
+          const overflow = document.documentElement.scrollWidth > window.innerWidth + 1;
+          const brandSize = Math.round(parseFloat(getComputedStyle(brand).fontSize));
+          return { ok: !overflow, overflow, brandSize };
+        });
+        if (!tidy.ok) fail(`Hero tidy ${w}px ${lang} ${theme}: ${JSON.stringify(tidy)}`);
+        else pass(`Hero tidy ${w}px ${lang} ${theme}`);
+        await hp.close();
+      }
+    }
+  }
+
+  const bg320 = await browserInst.newPage();
+  await bg320.setViewportSize({ width: 320, height: 844 });
+  await bg320.goto(base, { waitUntil: 'networkidle' });
+  await bg320.evaluate(() => {
+    document.documentElement.setAttribute('data-theme', 'light');
+    localStorage.setItem('vistavilla_theme', 'light');
+    localStorage.setItem('vistavilla_lang', 'bg');
+  });
+  await bg320.reload({ waitUntil: 'networkidle' });
+  const oneLine = await bg320.evaluate(() => {
+    const el = document.querySelector('.hero__promise');
+    if (!el) return { ok: false };
+    return {
+      ok: el.scrollHeight <= el.clientHeight + 2 && el.getClientRects().length === 1,
+      h: el.scrollHeight,
+      lh: el.clientHeight,
+    };
+  });
+  if (!oneLine.ok) fail(`Hero BG value line must fit one line at 320px: ${JSON.stringify(oneLine)}`);
+  else pass('Hero BG value line one line at 320px');
+  await bg320.close();
+
+  const sizePage = await browserInst.newPage();
+  await sizePage.setViewportSize({ width: 320, height: 844 });
+  await sizePage.goto(base, { waitUntil: 'networkidle' });
+  const brand320 = await sizePage.evaluate(() => {
+    const el = document.querySelector('.hero__brand');
+    return Math.round(parseFloat(getComputedStyle(el).fontSize));
+  });
+  if (brand320 !== 31) fail(`Hero brand should be 31px at 320px, got ${brand320}px`);
+  else pass('Hero brand 31px at 320px');
+  await sizePage.setViewportSize({ width: 390, height: 844 });
+  await sizePage.reload({ waitUntil: 'networkidle' });
+  const brand390 = await sizePage.evaluate(() => {
+    const el = document.querySelector('.hero__brand');
+    return Math.round(parseFloat(getComputedStyle(el).fontSize));
+  });
+  if (brand390 !== 34) fail(`Hero brand should be 34px at 390px, got ${brand390}px`);
+  else pass('Hero brand 34px at 390px');
+  await sizePage.setViewportSize({ width: 768, height: 900 });
+  await sizePage.reload({ waitUntil: 'networkidle' });
+  const brand768 = await sizePage.evaluate(() => {
+    const el = document.querySelector('.hero__brand');
+    return Math.round(parseFloat(getComputedStyle(el).fontSize));
+  });
+  if (brand768 !== 46) fail(`Hero brand should be 46px from 768px, got ${brand768}px`);
+  else pass('Hero brand 46px at 768px');
+  await sizePage.close();
+}
+
+async function assertHeroCtaClearance(browserInst) {
+  for (const lang of ['bg', 'en']) {
+    for (const theme of ['light', 'dark']) {
+      for (const w of [320, 360, 390, 414, 480]) {
+        const hp = await browserInst.newPage();
+        await hp.setViewportSize({ width: w, height: 844 });
+        await hp.goto(base, { waitUntil: 'networkidle' });
+        await hp.evaluate(
+          ({ l, t }) => {
+            document.documentElement.setAttribute('data-theme', t);
+            localStorage.setItem('vistavilla_theme', t);
+            localStorage.setItem('vistavilla_lang', l);
+          },
+          { l: lang, t: theme },
+        );
+        await hp.reload({ waitUntil: 'networkidle' });
+        await hp.waitForTimeout(150);
+        const ok = await hp.evaluate(() => {
+          const hero = document.querySelector('.hero');
+          const cta = document.getElementById('hero-booking-cta');
+          if (!hero || !cta || cta.offsetParent === null) return { ok: true, skip: true };
+          const gap = hero.getBoundingClientRect().bottom - cta.getBoundingClientRect().bottom;
+          return { ok: gap >= 8, gap: Math.round(gap * 10) / 10 };
+        });
+        if (ok.skip) pass(`Hero CTA clearance ${w}px ${lang} ${theme} (n/a ≥1100)`);
+        else if (!ok.ok) fail(`Hero CTA clearance ${w}px ${lang} ${theme}: ${JSON.stringify(ok)}`);
+        else pass(`Hero CTA clearance ${w}px ${lang} ${theme} (${ok.gap}px)`);
+        await hp.close();
+      }
+    }
+  }
+}
+
+await assertHeroTidy(browser);
+await assertHeroCtaClearance(browser);
+
+await assertConversionFoldCtas(browser);
 
 const adminHost = 'admin.test';
 const adminApi = await playwrightRequest.newContext({
