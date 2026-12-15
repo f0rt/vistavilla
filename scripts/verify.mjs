@@ -3164,6 +3164,35 @@ if (!eyebrowOk.ok) fail(`Hero eyebrow chip/contrast at 390px: ${JSON.stringify(e
 else pass(`Hero eyebrow contrast OK at 390px (${eyebrowOk.ratio}:1)`);
 await eyebrowPage.close();
 
+async function assertHeroCtaClearance(browserInst) {
+  for (const lang of ['bg', 'en']) {
+    for (const w of [320, 360, 390, 414, 480]) {
+      const hp = await browserInst.newPage();
+      await hp.setViewportSize({ width: w, height: 844 });
+      await hp.goto(base, { waitUntil: 'networkidle' });
+      await hp.evaluate((l) => {
+        document.documentElement.setAttribute('data-theme', 'light');
+        localStorage.setItem('vistavilla_theme', 'light');
+        localStorage.setItem('vistavilla_lang', l);
+      }, lang);
+      await hp.reload({ waitUntil: 'networkidle' });
+      await hp.waitForTimeout(150);
+      const ok = await hp.evaluate(() => {
+        const hero = document.querySelector('.hero');
+        const cta = document.getElementById('hero-booking-cta');
+        if (!hero || !cta || cta.offsetParent === null) return { ok: false, why: 'hero or CTA missing' };
+        const gap = hero.getBoundingClientRect().bottom - cta.getBoundingClientRect().bottom;
+        return { ok: gap >= 8, gap: Math.round(gap * 10) / 10 };
+      });
+      if (!ok.ok) fail(`Hero CTA clearance ${w}px ${lang}: ${JSON.stringify(ok)}`);
+      else pass(`Hero CTA clearance ${w}px ${lang} (${ok.gap}px)`);
+      await hp.close();
+    }
+  }
+}
+
+await assertHeroCtaClearance(browser);
+
 await assertConversionFoldCtas(browser);
 
 await browser.close();
