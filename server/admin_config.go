@@ -22,6 +22,7 @@ type adminConfig struct {
 	TestLogin       bool
 	ActionsEnabled  bool
 	APIToken        string
+	ReadToken       string
 	PinnedNow       *time.Time
 	Enabled         bool
 	GoogleTokenURL  string
@@ -95,6 +96,13 @@ func loadAdminConfig() adminConfig {
 			ac.PinnedNow = &tt
 		}
 	}
+
+	readToken := strings.TrimSpace(os.Getenv("ADMIN_READ_TOKEN"))
+	if readToken != "" && ac.APIToken != "" && readToken == ac.APIToken {
+		log.Print("ADMIN_READ_TOKEN must differ from ADMIN_API_TOKEN; read token disabled")
+		readToken = ""
+	}
+	ac.ReadToken = readToken
 
 	if !enabled {
 		log.Print("admin disabled")
