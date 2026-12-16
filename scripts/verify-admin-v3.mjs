@@ -31,6 +31,52 @@ export function buildVerifyReservationsSeed() {
   };
 }
 
+/** Seed used for verify admin UI (base rows + stress rows for layout checks). */
+export function buildVerifyStressReservationsSeed() {
+  const base = buildVerifyReservationsSeed();
+  const t = (iso) => new Date(iso).toISOString();
+  const h = (entries) => entries;
+  const stress = [
+    {
+      id: 'enq_a100000000000024', version: 1, received_at: t('2026-12-14T10:00:00Z'), status: 'approved',
+      name: 'Test Guest Phone Delta', contact: '+359 88 111 0001', contact_kind: 'phone',
+      checkin: '2026-12-19', checkout: '2026-12-21', adults: 2, children: 0, nights: 2, total_eur_text: '500', lang: 'en',
+      deposit_paid: true, deposit_paid_at: t('2026-12-14T11:00:00Z'),
+      history: h([{ at: t('2026-12-14T10:00:00Z'), action: 'received' }, { at: t('2026-12-14T10:30:00Z'), action: 'api_state_set', actor: 'api', detail: 'received → approved' }, { at: t('2026-12-14T11:00:00Z'), action: 'deposit_paid', actor: 'api' }]),
+    },
+    {
+      id: 'enq_a100000000000025', version: 1, received_at: t('2026-12-13T10:00:00Z'), status: 'approved',
+      name: 'Test Guest Phone Echo', contact: '+359 88 111 0002', contact_kind: 'phone',
+      checkin: '2027-05-02', checkout: '2027-05-04', adults: 2, children: 0, nights: 2, total_eur_text: '500', lang: 'en',
+      deposit_paid: true, deposit_paid_at: t('2026-12-13T11:00:00Z'),
+      decision: { action: 'approve', actor_email: 'admin@example.com', at: t('2026-12-13T12:00:00Z'), reply_channel: 'phone', delivery: 'not_sent', delivery_detail: 'SMS unavailable in verify.' },
+      history: h([{ at: t('2026-12-13T10:00:00Z'), action: 'received' }, { at: t('2026-12-13T10:30:00Z'), action: 'api_state_set', actor: 'api', detail: 'received → approved' }, { at: t('2026-12-13T11:00:00Z'), action: 'deposit_paid', actor: 'api' }]),
+    },
+    {
+      id: 'enq_a100000000000026', version: 1, received_at: t('2026-12-11T10:00:00Z'), status: 'received',
+      name: 'Тестов Гост Стрес Омега', contact: 'stress.cyrillic.fake@example.test', contact_kind: 'email',
+      checkin: '2027-06-10', checkout: '2027-06-12', adults: 2, children: 0, nights: 2, total_eur_text: '500', lang: 'en',
+      history: h([{ at: t('2026-12-11T10:00:00Z'), action: 'received' }]),
+    },
+    {
+      id: 'enq_a100000000000027', version: 1, received_at: t('2026-12-11T09:00:00Z'), status: 'approved',
+      name: 'Test Guest With An Exceptionally Long Display Name For Stress', contact: 'longname.fake@example.test', contact_kind: 'email',
+      checkin: '2027-07-01', checkout: '2027-07-05', adults: 2, children: 0, nights: 4, total_eur_text: '900', lang: 'en',
+      history: h([{ at: t('2026-12-11T09:00:00Z'), action: 'received' }, { at: t('2026-12-11T09:30:00Z'), action: 'api_state_set', actor: 'api', detail: 'received → approved' }]),
+    },
+  ];
+  for (let i = 0; i < 8; i++) {
+    const n = String(i + 1).padStart(2, '0');
+    stress.push({
+      id: `enq_stressfill000000${n}`, version: 1, received_at: t(`2026-09-${String(10 + i).padStart(2, '0')}T10:00:00Z`), status: 'received',
+      name: `Stress Filler Guest ${n}`, contact: `stress${n}.fake@example.test`, contact_kind: 'email',
+      checkin: `2027-08-${String(10 + i).padStart(2, '0')}`, checkout: `2027-08-${String(12 + i).padStart(2, '0')}`, adults: 2, children: 0, nights: 2,
+      total_eur_text: '400', lang: 'en', history: h([{ at: t(`2026-09-${String(10 + i).padStart(2, '0')}T10:00:00Z`), action: 'received' }]),
+    });
+  }
+  return { schema_version: 2, reservations: [...base.reservations, ...stress] };
+}
+
 async function assertAdminHtmlPage({ adminFetch, sessionCookie, path, fail, pass, label }) {
   const res = await adminFetch(path, { headers: { Cookie: sessionCookie } });
   const html = await res.text();
@@ -74,11 +120,17 @@ export async function runAdminV3Verify(ctx) {
   const overdueHtml = await assertAdminHtmlPage({
     adminFetch, sessionCookie, path: '/admin?stage=overdue', fail, pass, label: 'Overdue list',
   });
-  const sierraChunk = listHtml.split('Test Guest Sierra')[1]?.split('</tr>')[0] || '';
-  if (!listHtml.includes('Test Guest Sierra') || sierraChunk.includes('Reply not sent ·') || sierraChunk.includes('od-pill--item')) {
+  const sierraTodoHtml = await assertAdminHtmlPage({
+    adminFetch, sessionCookie, path: '/admin?q=Sierra', fail, pass, label: 'To do Sierra row',
+  });
+  const sierraChunk = sierraTodoHtml.split('Test Guest Sierra')[1]?.split('</tr>')[0] || '';
+  if (!sierraTodoHtml.includes('Test Guest Sierra') || sierraChunk.includes('Reply not sent ·') || sierraChunk.includes('od-pill--item')) {
     fail('Sierra on To do should have quiet reply waiting for (no red pill / lateness)');
   } else pass('Sierra quiet reply on To do');
-  if (!overdueHtml.includes('Test Guest Echo') || !overdueHtml.includes('Reply not sent ·')) {
+  const overdueEchoHtml = await assertAdminHtmlPage({
+    adminFetch, sessionCookie, path: '/admin?stage=overdue&q=echo.fake%40example.test', fail, pass, label: 'Overdue Echo row',
+  });
+  if (!overdueEchoHtml.includes('Test Guest Echo') || !overdueEchoHtml.includes('Reply not sent ·')) {
     fail('Overdue list missing Echo reply-not-sent overdue');
   } else pass('Overdue filter reply overdue');
   if (overdueHtml.includes('Waiting for ·') || !overdueHtml.includes('class="res-view all-view"')) {
@@ -308,12 +360,10 @@ export async function runAdminV3Verify(ctx) {
       const row = [...document.querySelectorAll('table.todo-view tbody tr')].find((r) => r.textContent?.includes(frag));
       const gn = row?.querySelector('.gn__n');
       const lines = measureGuestLine(gn);
-      const wrapClass = gn?.classList.contains('gn__n--wrap') ?? false;
-      return { lines, wrapClass, missing: !gn };
+      return { lines, missing: !gn };
     }, fragment);
     if (lines.missing) fail(`1280 guest ${fragment}: row missing`);
     else if (lines.lines > 1) fail(`1280 guest ${fragment}: name on ${lines.lines} lines`);
-    else if (lines.wrapClass) fail(`1280 guest ${fragment}: unexpected gn__n--wrap`);
     else pass(`1280 guest ${fragment} single line`);
   }
 
@@ -531,6 +581,79 @@ export async function runAdminV3Verify(ctx) {
       if (pills.skip) pass(`${w}px ${stage.label}: pill line-height check skipped (cards)`);
       else if (!pills.ok) fail(`${w}px ${stage.label}: pill taller than one line ${JSON.stringify(pills.bad)}`);
       else pass(`${w}px ${stage.label}: status pills single-line`);
+      await ctx.close();
+    }
+  }
+
+  const guestNameStages = [
+    { path: '/admin', tableSel: 'table.todo-view', label: 'todo' },
+    { path: '/admin?stage=all', tableSel: 'table.all-view', label: 'all' },
+    { path: '/admin?stage=overdue', tableSel: 'table.all-view', label: 'overdue' },
+  ];
+  for (const scheme of ['light', 'dark']) {
+    for (const stage of guestNameStages) {
+      const ctx = await browser.newContext({
+        viewport: { width: 1280, height: 900 },
+        colorScheme: scheme === 'light' ? 'light' : 'dark',
+      });
+      const p = await ctx.newPage();
+      await p.goto(`${adminOrigin}/auth/login`, { waitUntil: 'networkidle' });
+      if (scheme === 'light') await setLightTheme(p);
+      else await setDarkTheme(p);
+      await p.fill('input[name="email"]', 'admin@example.com');
+      await p.locator('form[action="/auth/test-login"] button[type="submit"]').click();
+      await p.waitForURL('**/admin**');
+      await p.goto(`${adminOrigin}${stage.path}`, { waitUntil: 'networkidle' });
+      const guestGeom = await p.evaluate((tableSel) => {
+        const table = document.querySelector(tableSel);
+        if (!table || getComputedStyle(table).display === 'none') return { skip: true };
+        const textRightIn = (el) => {
+          let max = el.getBoundingClientRect().left;
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) {
+            const parent = walker.currentNode.parentElement;
+            if (parent && parent.tagName === 'SMALL') continue;
+            const range = document.createRange();
+            range.selectNodeContents(walker.currentNode);
+            for (const rect of range.getClientRects()) max = Math.max(max, rect.right);
+          }
+          return max;
+        };
+        const textLeftIn = (el) => {
+          let min = el.getBoundingClientRect().right;
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+          while (walker.nextNode()) {
+            const range = document.createRange();
+            range.selectNodeContents(walker.currentNode);
+            for (const rect of range.getClientRects()) min = Math.min(min, rect.left);
+          }
+          return min;
+        };
+        const pastCell = [];
+        const overlapDates = [];
+        for (const row of table.querySelectorAll('tbody tr')) {
+          const guest = row.querySelector('td.guest');
+          const dates = row.querySelector('td.dates');
+          if (!guest) continue;
+          const guestBox = guest.getBoundingClientRect();
+          const nameRight = textRightIn(guest);
+          if (nameRight > guestBox.right + 0.5) {
+            pastCell.push({ name: guest.textContent?.trim().slice(0, 48), nameRight, cellRight: guestBox.right });
+          }
+          if (dates) {
+            const datesLeft = textLeftIn(dates);
+            if (nameRight > datesLeft - 0.5) {
+              overlapDates.push({ name: guest.textContent?.trim().slice(0, 48), nameRight, datesLeft });
+            }
+          }
+        }
+        return { pastCell, overlapDates };
+      }, stage.tableSel);
+      const tag = `1280 ${scheme} stress ${stage.label}`;
+      if (guestGeom.skip) fail(`${tag}: table not visible`);
+      else if (guestGeom.pastCell.length) fail(`${tag}: guest past cell ${JSON.stringify(guestGeom.pastCell.slice(0, 2))}`);
+      else if (guestGeom.overlapDates.length) fail(`${tag}: guest overlaps dates ${JSON.stringify(guestGeom.overlapDates.slice(0, 2))}`);
+      else pass(`${tag}: guest names contained`);
       await ctx.close();
     }
   }

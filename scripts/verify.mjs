@@ -2,7 +2,7 @@ import { chromium, request as playwrightRequest } from 'playwright';
 import { execSync, spawn } from 'child_process';
 import { readFileSync, statSync, mkdirSync, readdirSync, existsSync, unlinkSync, writeFileSync } from 'fs';
 import { join } from 'path';
-import { buildVerifyReservationsSeed, runAdminV3Verify } from './verify-admin-v3.mjs';
+import { buildVerifyStressReservationsSeed, runAdminV3Verify } from './verify-admin-v3.mjs';
 import { fileURLToPath } from 'url';
 import { tmpdir } from 'os';
 
@@ -31,7 +31,7 @@ try {
 }
 mkdirSync(verifyDataDir, { recursive: true });
 const reservationsPath = join(verifyDataDir, 'reservations.json');
-writeFileSync(reservationsPath, `${JSON.stringify(buildVerifyReservationsSeed(), null, 2)}\n`);
+writeFileSync(reservationsPath, `${JSON.stringify(buildVerifyStressReservationsSeed(), null, 2)}\n`);
 const verifySessionSecret = 'verify-test-session-secret-32chars!!';
 
 function spawnVerifyServer() {
@@ -3506,7 +3506,7 @@ for (const path of ['/', '/js/pricing.js', '/js/app.js']) {
 }
 pass('Public assets do not contain PROMO_MIN_TOTAL_EUR');
 
-writeFileSync(reservationsPath, `${JSON.stringify(buildVerifyReservationsSeed(), null, 2)}\n`);
+writeFileSync(reservationsPath, `${JSON.stringify(buildVerifyStressReservationsSeed(), null, 2)}\n`);
 try {
   serverProc.kill('SIGTERM');
 } catch {
