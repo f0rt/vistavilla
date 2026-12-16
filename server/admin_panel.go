@@ -11,6 +11,8 @@ import (
 	"time"
 
 	"github.com/labstack/echo/v4"
+
+	"github.com/f0rt/vistavilla/server/adminhtml"
 )
 
 const panelPageSize = 12
@@ -19,11 +21,20 @@ type panelFlag struct {
 	Class, Icon, Label string
 }
 
+type waitItemRow struct {
+	Label, Whom, WaitClass string
+	Icon                   template.HTML
+	IsPill                 bool
+}
+
 type resListRow struct {
-	ID, GuestName, FakeTag, DateRange, Nights, Total, Contact, ContactSub string
-	StateClass, StateIcon, StateLabel                                     string
-	Flags                                                                 []panelFlag
-	UpdatedDate, UpdatedTime                                              string
+	ID, GuestName, FakeTag, DateRange, CardDateRange, Nights, Total, Contact, ContactSub string
+	ContactHTML                                                                        template.HTML
+	StatusClass, StatusLabel                                             string
+	StatusIcon                                                           template.HTML
+	WaitItems, ExtraPills                                                []waitItemRow
+	WarnARIA                                                             string
+	UpdatedDate, UpdatedTime                                             string
 }
 
 func (a *adminRuntime) panelUser(c echo.Context) (name, email, initial string) {
@@ -52,6 +63,19 @@ func isSampleReservation(r reservation) bool {
 	return isSampleEmail(r.Contact) || strings.Contains(r.Name, "FAKE")
 }
 
+func contactDisplayHTML(contact, kind string) template.HTML {
+	if kind == "phone" {
+		return template.HTML(`<span class="contact__val contact__val--phone">` + template.HTMLEscapeString(contact) + `</span>`)
+	}
+	if !strings.Contains(contact, "@") {
+		return template.HTML(template.HTMLEscapeString(contact))
+	}
+	at := strings.Index(contact, "@")
+	local := template.HTMLEscapeString(contact[:at]) + "@"
+	domain := template.HTMLEscapeString(contact[at+1:])
+	return template.HTML(`<span class="contact__val contact__val--email">` + local + "<wbr>" + domain + `</span>`)
+}
+
 func guestDisplayName(r reservation) (name, fake string) {
 	name = strings.TrimSpace(r.Name)
 	if isSampleReservation(r) {
@@ -60,31 +84,81 @@ func guestDisplayName(r reservation) (name, fake string) {
 	return name, fake
 }
 
-func reservationFlags(r reservation, now time.Time, store *reservationStore) []panelFlag {
-	var fs []panelFlag
-	if r.Reopened && normalizeStoredStatus(r.Status) == "received" {
-		fs = append(fs, panelFlag{Class: "fl--reopened", Icon: "↺", Label: "Reopened"})
-	}
-	if r.ContactKind == "phone" {
-		fs = append(fs, panelFlag{Icon: "☎", Label: "Phone guest"})
-	}
-	if r.GuestConfirmed {
-		fs = append(fs, panelFlag{Icon: "✓", Label: "Confirmed by guest"})
-	}
-	if r.ClientTotalMismatch {
-		fs = append(fs, panelFlag{Icon: "≠", Label: "Total differs"})
-	}
-	if replyNotSentFlag(r) {
-		fs = append(fs, panelFlag{Icon: "!", Label: "Reply not sent"})
-	} else if replySentFlag(r) {
-		fs = append(fs, panelFlag{Icon: "➤", Label: "Reply sent"})
-	}
+func reservationWarnARIA(r reservation, now time.Time, store *reservationStore) string {
+	var parts []string
 	if normalizeStoredStatus(r.Status) == "received" && r.Checkin != "" {
 		if store.hasOverlappingReceived(r.ID, r.Checkin, r.Checkout, now) {
-			fs = append(fs, panelFlag{Icon: "⚠", Label: "Overlapping new"})
+			parts = append(parts, "Overlapping new: dates overlap another new enquiry")
 		}
 	}
-	return fs
+	if r.ClientTotalMismatch {
+		parts = append(parts, "Total differs: the guest saw a different total")
+	}
+	return strings.Join(parts, "; ")
+}
+
+func buildWaitRows(items []waitView) []waitItemRow {
+	var out []waitItemRow
+	for _, w := range items {
+		if w.ShowAsPill {
+			continue
+		}
+		icon := waitIconFor(w.Key)
+		out = append(out, waitItemRow{Label: w.Label, Whom: w.Whom, WaitClass: w.WaitClass, Icon: icon})
+	}
+	return out
+}
+
+func buildExtraPills(items []waitView) []waitItemRow {
+	var out []waitItemRow
+	for _, w := range items {
+		if !w.ShowAsPill {
+			continue
+		}
+		out = append(out, waitItemRow{
+			Label: w.Label, Whom: w.Whom, WaitClass: w.WaitClass, IsPill: true,
+			Icon: adminhtml.LucideIconClass("alarm-clock", "si si--od", 14),
+		})
+	}
+	return out
+}
+
+func waitIconFor(key string) template.HTML {
+	switch key {
+	case "approval":
+		return adminhtml.LucideIconClass("inbox", "si si--wait", 14)
+	case "deposit":
+		return adminhtml.LucideIconClass("wallet", "si si--wait", 14)
+	case "clean_book":
+		return adminhtml.LucideIconClass("spray-can", "si si--wait", 14)
+	case "clean_done":
+		return adminhtml.LucideIconClass("calendar-check", "si si--wait", 14)
+	default:
+		return adminhtml.LucideIconClass("inbox", "si si--wait", 14)
+	}
+}
+
+func listRowFromReservation(r reservation, now time.Time, store *reservationStore, todoCols bool) resListRow {
+	gn, fake := guestDisplayName(r)
+	dr := formatTableDateRange(r.Checkin, r.Checkout)
+	sv := deriveStay(r, now)
+	sub := "Email"
+	if r.ContactKind == "phone" {
+		sub = "Phone"
+	}
+	ud, ut := adminTimeFormatLines(reservationUpdatedAt(r))
+	cardDR := formatDisplayDate(r.Checkin) + " – " + formatDisplayDate(r.Checkout)
+	return resListRow{
+		ID: r.ID, GuestName: gn, FakeTag: fake, DateRange: dr, CardDateRange: cardDR,
+		Nights: fmt.Sprintf("%d", r.Nights), Total: euroDisplay(r.TotalEurText),
+		Contact: r.Contact, ContactHTML: contactDisplayHTML(r.Contact, r.ContactKind), ContactSub: sub,
+		StatusClass: sv.StatusClass, StatusLabel: sv.Label,
+		StatusIcon:  adminhtml.LucideIcon(sv.Icon, 16),
+		WaitItems:   buildWaitRows(sv.Waiting),
+		ExtraPills:  buildExtraPills(sv.Waiting),
+		WarnARIA:    reservationWarnARIA(r, now, store),
+		UpdatedDate: ud, UpdatedTime: ut,
+	}
 }
 
 func (s *reservationStore) hasOverlappingReceived(exceptID, checkin, checkout string, now time.Time) bool {
@@ -108,13 +182,15 @@ func (a *adminRuntime) allReservationsFiltered(c echo.Context) []reservation {
 	q := strings.TrimSpace(strings.ToLower(c.QueryParam("q")))
 	stateF := strings.TrimSpace(c.QueryParam("state"))
 	stage := strings.TrimSpace(strings.ToLower(c.QueryParam("stage")))
+	if stage == "" || stage == "todo" {
+		stage = "todo"
+	}
 	var out []reservation
 	for _, r := range a.store.all() {
-		eff := effectiveState(r, now)
-		if stateF != "" && stateF != "all" && normalizeStoredStatus(stateF) != eff {
+		if !stateFilterMatches(r, now, stateF) {
 			continue
 		}
-		if !stageMatches(eff, stage) {
+		if !stageMatchesV7(r, now, stage) {
 			continue
 		}
 		if q != "" {
@@ -125,8 +201,39 @@ func (a *adminRuntime) allReservationsFiltered(c echo.Context) []reservation {
 		}
 		out = append(out, r)
 	}
-	sortReservations(out, c.QueryParam("sort"), now)
+	if stage == "todo" || stage == "overdue" {
+		sortTodoOverdue(out, c.QueryParam("sort"), now)
+	} else {
+		sortReservations(out, c.QueryParam("sort"), now)
+	}
 	return out
+}
+
+func sortTodoOverdue(rs []reservation, sortBy string, now time.Time) {
+	sort.Slice(rs, func(i, j int) bool {
+		oi, di, hi := sortKeyTodoOverdue(rs[i], now)
+		oj, dj, hj := sortKeyTodoOverdue(rs[j], now)
+		if oi != oj {
+			return oi && !oj
+		}
+		if oi && oj && hi && hj && !di.Equal(dj) {
+			return di.Before(dj)
+		}
+		return reservationSortLess(rs[i], rs[j], sortBy)
+	})
+}
+
+func reservationSortLess(a, b reservation, sortBy string) bool {
+	switch strings.TrimSpace(strings.ToLower(sortBy)) {
+	case "updated_asc", "updated (oldest)":
+		return reservationUpdatedAt(a).Before(reservationUpdatedAt(b))
+	case "arrival", "arrival date":
+		return a.Checkin < b.Checkin
+	case "name", "guest name":
+		return strings.ToLower(a.Name) < strings.ToLower(b.Name)
+	default:
+		return reservationUpdatedAt(a).After(reservationUpdatedAt(b))
+	}
 }
 
 func sortReservations(rs []reservation, sortBy string, now time.Time) {
@@ -153,6 +260,13 @@ func sortReservations(rs []reservation, sortBy string, now time.Time) {
 func stageCounts(rs []reservation, now time.Time) map[string]int {
 	counts := map[string]int{"all": len(rs)}
 	for _, r := range rs {
+		sv := deriveStay(r, now)
+		if sv.InTodo {
+			counts["todo"]++
+		}
+		if sv.InOverdue {
+			counts["overdue"]++
+		}
 		eff := effectiveState(r, now)
 		if stageMatches(eff, "active") {
 			counts["active"]++
@@ -162,9 +276,6 @@ func stageCounts(rs []reservation, now time.Time) map[string]int {
 		}
 		if stageMatches(eff, "inhouse") {
 			counts["inhouse"]++
-		}
-		if stageMatches(eff, "turnover") {
-			counts["turnover"]++
 		}
 		if stageMatches(eff, "past") {
 			counts["past"]++
@@ -200,25 +311,18 @@ func (a *adminRuntime) handlePanelReservations(c echo.Context) error {
 	}
 	pageRows := all[start:end]
 
+	stage := strings.TrimSpace(strings.ToLower(c.QueryParam("stage")))
+	if stage == "" || stage == "todo" {
+		stage = "todo"
+	}
+	todoCols := stage == "todo"
+	resViewClass := "all-view"
+	if todoCols {
+		resViewClass = "todo-view"
+	}
 	var rows []resListRow
 	for _, r := range pageRows {
-		gn, fake := guestDisplayName(r)
-		dr := formatDisplayDate(r.Checkin) + " – " + formatDisplayDate(r.Checkout)
-		eff := effectiveState(r, now)
-		cls, icon, label := stateUILabel(eff)
-		ud, ut := adminTimeFormatLines(reservationUpdatedAt(r))
-		sub := "Email"
-		if r.ContactKind == "phone" {
-			sub = "Phone"
-		}
-		rows = append(rows, resListRow{
-			ID: r.ID, GuestName: gn, FakeTag: fake, DateRange: dr,
-			Nights: fmt.Sprintf("%d", r.Nights), Total: euroDisplay(r.TotalEurText),
-			Contact: r.Contact, ContactSub: sub,
-			StateClass: cls, StateIcon: icon, StateLabel: label,
-			Flags: reservationFlags(r, now, a.store),
-			UpdatedDate: ud, UpdatedTime: ut,
-		})
+		rows = append(rows, listRowFromReservation(r, now, a.store, todoCols))
 	}
 
 	uname, uemail, uinit := a.panelUser(c)
@@ -232,7 +336,7 @@ func (a *adminRuntime) handlePanelReservations(c echo.Context) error {
 		"Start": start + 1, "End": end,
 		"Pages": panelPages(page, total, panelPageSize),
 		"Query": c.QueryParam("q"), "StateFilter": c.QueryParam("state"),
-		"Stage": c.QueryParam("stage"), "Sort": c.QueryParam("sort"),
+		"Stage": stage, "Sort": c.QueryParam("sort"), "TodoCols": todoCols, "ResViewClass": resViewClass,
 		"StageCounts": sc, "ResCount": len(a.store.all()), "ContactCount": contactsN,
 		"Tab": "reservations",
 	})
@@ -257,8 +361,7 @@ func (a *adminRuntime) handlePanelReservation(c echo.Context) error {
 		return serveNotFound(c)
 	}
 	now := a.nowTime()
-	eff := effectiveState(r, now)
-	cls, icon, label := stateUILabel(eff)
+	sv := deriveStay(r, now)
 	gn, fake := guestDisplayName(r)
 	uname, uemail, uinit := a.panelUser(c)
 
@@ -271,8 +374,7 @@ func (a *adminRuntime) handlePanelReservation(c echo.Context) error {
 	return a.render(c, "reservation.html", map[string]any{
 		"CSRF": sess.CSRF, "UserName": uname, "UserEmail": uemail, "UserInitial": uinit,
 		"R": r, "GuestName": gn, "FakeTag": fake,
-		"StateClass": cls, "StateIcon": icon, "StateLabel": label,
-		"Flags": reservationFlags(r, now, a.store),
+		"StateClass": sv.StatusClass, "StateIcon": adminhtml.LucideIcon(sv.Icon, 16), "StateLabel": sv.Label,
 		"DateRange": formatDisplayDate(r.Checkin) + " – " + formatDisplayDate(r.Checkout),
 		"Total": euroDisplay(r.TotalEurText), "Guests": guestsLine(r),
 		"Lang": langLabel(r.Lang), "Created": adminTimeFormat(r.ReceivedAt),
@@ -301,12 +403,14 @@ type contactRow struct {
 	Key, Name, FakeTag, Contact, KindLabel, ChannelIcon string
 	ResCount                                            int
 	LastStay                                            string
-	StateClass, StateIcon, StateLabel                   string
+	StateClass, StateLabel                              string
+	StateIcon                                         template.HTML
 }
 
 type contactResRow struct {
 	ID, DateRange, Nights, Total, ReceivedWhen string
-	StateClass, StateIcon, StateLabel          string
+	StateClass, StateLabel                       string
+	StateIcon                                   template.HTML
 }
 
 func contactKey(contact, kind string) string {
@@ -365,12 +469,11 @@ func buildContacts(rs []reservation, now time.Time) []contactRow {
 	for k, a := range m {
 		gn, fake := guestDisplayName(a.latest)
 		kind, icon := channelMeta(a.kind)
-		eff := effectiveState(a.latest, now)
-		cls, stIcon, label := stateUILabel(eff)
+		sv := deriveStay(a.latest, now)
 		out = append(out, contactRow{
 			Key: k, Name: gn, FakeTag: fake, Contact: a.contact, KindLabel: kind, ChannelIcon: icon,
 			ResCount: a.count, LastStay: stayDateRange(a.latest),
-			StateClass: cls, StateIcon: stIcon, StateLabel: label,
+			StateClass: sv.StatusClass, StateIcon: adminhtml.LucideIcon(sv.Icon, 16), StateLabel: sv.Label,
 		})
 	}
 	return out
@@ -480,8 +583,7 @@ func (a *adminRuntime) handlePanelContact(c echo.Context) error {
 
 	var hist []contactResRow
 	for _, r := range matches {
-		eff := effectiveState(r, now)
-		cls, icon, label := stateUILabel(eff)
+		sv := deriveStay(r, now)
 		dr := stayDateRange(r)
 		nights := fmt.Sprintf("%d", r.Nights)
 		if r.Nights == 0 {
@@ -490,7 +592,7 @@ func (a *adminRuntime) handlePanelContact(c echo.Context) error {
 		hist = append(hist, contactResRow{
 			ID: r.ID, DateRange: dr, Nights: nights, Total: euroDisplay(r.TotalEurText),
 			ReceivedWhen: adminTimeFormat(r.ReceivedAt),
-			StateClass: cls, StateIcon: icon, StateLabel: label,
+			StateClass: sv.StatusClass, StateIcon: adminhtml.LucideIcon(sv.Icon, 16), StateLabel: sv.Label,
 		})
 	}
 
@@ -516,6 +618,9 @@ func (a *adminRuntime) panelTemplateFuncs() template.FuncMap {
 		"plus":  func(a, b int) int { return a + b },
 		"minus": func(a, b int) int { return a - b },
 		"index": func(m map[string]int, k string) int { return m[k] },
+		"lucide": func(name string, size int) template.HTML {
+			return adminhtml.LucideIcon(name, size)
+		},
 		"panelQS": func(page int, q, state, stage, sort string) string {
 			v := fmt.Sprintf("?page=%d", page)
 			if q != "" {
@@ -524,7 +629,7 @@ func (a *adminRuntime) panelTemplateFuncs() template.FuncMap {
 			if state != "" {
 				v += "&state=" + url.QueryEscape(state)
 			}
-			if stage != "" {
+			if stage != "" && stage != "todo" {
 				v += "&stage=" + url.QueryEscape(stage)
 			}
 			if sort != "" {

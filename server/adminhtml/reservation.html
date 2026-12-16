@@ -16,8 +16,7 @@
 </div>
 <nav class="crumb" aria-label="Breadcrumb"><a href="/admin">Admin</a><span aria-hidden="true">›</span><a href="/admin">Reservations</a><span aria-hidden="true">›</span><span class="cur" aria-current="page">{{.GuestName}}{{if .FakeTag}} {{.FakeTag}}{{end}}</span></nav>
 <div class="main">
-<div class="detail-head"><h2>{{.GuestName}}{{if .FakeTag}} {{.FakeTag}}{{end}}</h2><span class="st {{.StateClass}}"><span class="ic" aria-hidden="true">{{.StateIcon}}</span>{{.StateLabel}}</span>
-{{range .Flags}}<span class="fl {{.Class}}"><span aria-hidden="true">{{.Icon}}</span>{{.Label}}</span>{{end}}
+<div class="detail-head"><h2>{{.GuestName}}{{if .FakeTag}} {{.FakeTag}}{{end}}</h2><span class="st {{.StateClass}}">{{.StateIcon}}{{.StateLabel}}</span>
 </div>
 <div class="grid2">
 <section class="box" aria-labelledby="h-stay"><h3 id="h-stay">Stay</h3>
@@ -37,7 +36,7 @@
 <section class="box" aria-labelledby="h-tl"><h3 id="h-tl">Timeline</h3>
 <ol class="tl">
 {{range .Timeline}}
-<li class="{{if .Done}}done{{end}}{{if .Future}} future{{end}}"><span class="dot" aria-hidden="true">{{.Dot}}</span>
+<li class="{{if .Done}}done{{end}}{{if .Future}} future{{end}}{{if .TlClass}} {{.TlClass}}{{end}}"><span class="dot" aria-hidden="true">{{.DotHTML}}</span>
 <div class="tl-title">{{.Title}}</div>
 <div class="tl-meta">{{.MetaDate}}{{if .Actor}} · <span class="actor">{{.Actor}}</span>{{end}}</div>
 {{if .Note}}<div class="tl-note">{{.Note}}</div>{{end}}

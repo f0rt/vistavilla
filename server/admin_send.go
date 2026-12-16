@@ -10,6 +10,9 @@ func (a *adminRuntime) nowTime() time.Time {
 	if a.now != nil {
 		return a.now()
 	}
+	if a.admin.PinnedNow != nil {
+		return *a.admin.PinnedNow
+	}
 	return time.Now().UTC()
 }
 

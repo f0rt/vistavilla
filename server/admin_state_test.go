@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -74,10 +73,7 @@ func TestStateAPITransitions(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, rec.Code)
 
 	rec = apiPOST(t, e, "/api/admin/reservations/"+id+"/state", testAPIToken, `{"state":"cleaned"}`)
-	require.Equal(t, http.StatusConflict, rec.Code)
-	var conflict map[string]any
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &conflict))
-	require.Equal(t, "received", conflict["effective_state"])
+	require.Equal(t, http.StatusBadRequest, rec.Code)
 
 	rec = apiPOST(t, e, "/api/admin/reservations/"+id+"/state", testAPIToken, `{"state":"approved","note":"ok"}`)
 	require.Equal(t, http.StatusOK, rec.Code)

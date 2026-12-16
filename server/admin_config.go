@@ -22,6 +22,7 @@ type adminConfig struct {
 	TestLogin       bool
 	ActionsEnabled  bool
 	APIToken        string
+	PinnedNow       *time.Time
 	Enabled         bool
 	GoogleTokenURL  string
 	GoogleAuthURL   string
@@ -82,6 +83,17 @@ func loadAdminConfig() adminConfig {
 		GoogleTokenURL:    "https://oauth2.googleapis.com/token",
 		GoogleAuthURL:     "https://accounts.google.com/o/oauth2/v2/auth",
 		GoogleUserURL:     "https://www.googleapis.com/oauth2/v2/userinfo",
+	}
+
+	if testLogin {
+		if raw := strings.TrimSpace(os.Getenv("ADMIN_NOW")); raw != "" {
+			t, err := time.Parse(time.RFC3339, raw)
+			if err != nil {
+				log.Fatalf("invalid ADMIN_NOW: %v", err)
+			}
+			tt := t.UTC()
+			ac.PinnedNow = &tt
+		}
 	}
 
 	if !enabled {

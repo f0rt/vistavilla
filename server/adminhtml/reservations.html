@@ -15,20 +15,20 @@
   {{template "panel-top-actions" .}}
 </div>
 <nav class="crumb" aria-label="Breadcrumb"><a href="/admin">Admin</a><span aria-hidden="true">›</span><span class="cur" aria-current="page">Reservations</span></nav>
-<nav class="tabs" aria-label="Sections"><a href="/admin" aria-current="page">Reservations <span class="n">({{.ResCount}})</span></a><a href="/admin/contacts">Contacts <span class="n">({{.ContactCount}})</span></a></nav>
 <div class="main">
 <form class="toolbar" method="get" action="/admin">
-<input type="hidden" name="stage" value="{{.Stage}}">
+{{if and (ne .Stage "") (ne .Stage "todo")}}<input type="hidden" name="stage" value="{{.Stage}}">{{end}}
 <label class="search"><span class="mag" aria-hidden="true">⌕</span><input type="search" name="q" value="{{.Query}}" placeholder="Search guest, email or phone" aria-label="Search reservations"></label>
-<span class="sel"><select name="state" aria-label="Filter by state" onchange="this.form.submit()">
-<option value="">All states</option>
-<option value="received" {{if eq .StateFilter "received"}}selected{{end}}>Received</option>
-<option value="approved" {{if eq .StateFilter "approved"}}selected{{end}}>Approved</option>
+<span class="sel"><select name="state" aria-label="Filter by status" onchange="this.form.submit()">
+<option value="">All statuses</option>
+<option value="awaiting_approval" {{if eq .StateFilter "awaiting_approval"}}selected{{end}}>Awaiting approval</option>
+<option value="awaiting_deposit" {{if eq .StateFilter "awaiting_deposit"}}selected{{end}}>Awaiting deposit</option>
+<option value="deposit_paid" {{if eq .StateFilter "deposit_paid"}}selected{{end}}>Deposit paid</option>
+<option value="cleaning_not_booked" {{if eq .StateFilter "cleaning_not_booked"}}selected{{end}}>Cleaning not booked</option>
+<option value="cleaning_booked" {{if eq .StateFilter "cleaning_booked"}}selected{{end}}>Cleaning booked</option>
 <option value="upcoming" {{if eq .StateFilter "upcoming"}}selected{{end}}>Upcoming</option>
 <option value="in_house" {{if eq .StateFilter "in_house"}}selected{{end}}>In the house</option>
-<option value="completed" {{if eq .StateFilter "completed"}}selected{{end}}>Completed</option>
-<option value="cleaning_notified" {{if eq .StateFilter "cleaning_notified"}}selected{{end}}>Cleaning company notified</option>
-<option value="cleaned" {{if eq .StateFilter "cleaned"}}selected{{end}}>Cleaned</option>
+<option value="done" {{if eq .StateFilter "done"}}selected{{end}}>Done</option>
 <option value="declined" {{if eq .StateFilter "declined"}}selected{{end}}>Declined</option>
 <option value="cancelled_guest" {{if eq .StateFilter "cancelled_guest"}}selected{{end}}>Cancelled by guest</option>
 <option value="cancelled_host" {{if eq .StateFilter "cancelled_host"}}selected{{end}}>Cancelled by host</option>
@@ -42,31 +42,39 @@
 </select></span>
 </form>
 <div class="stages" role="group" aria-label="Filter by stage"><span class="lbl">Stage:</span>
-<a class="chip {{if eq .Stage ""}}active{{end}}" href="{{panelQS 1 .Query .StateFilter "" .Sort}}" aria-pressed="{{if eq .Stage ""}}true{{else}}false{{end}}">All <span class="n">({{index .StageCounts "all"}})</span></a>
+<a class="chip chip--todo {{if or (eq .Stage "") (eq .Stage "todo")}}active{{end}}" href="{{panelQS 1 .Query .StateFilter "todo" .Sort}}" aria-pressed="{{if or (eq .Stage "") (eq .Stage "todo")}}true{{else}}false{{end}}">To do <span class="n">({{index .StageCounts "todo"}})</span></a>
+<a class="chip chip--overdue {{if eq .Stage "overdue"}}active{{end}}" href="{{panelQS 1 .Query .StateFilter "overdue" .Sort}}" aria-pressed="{{if eq .Stage "overdue"}}true{{else}}false{{end}}">{{lucide "alarm-clock" 16}} Overdue <span class="n">({{index .StageCounts "overdue"}})</span></a>
+<a class="chip {{if eq .Stage "all"}}active{{end}}" href="{{panelQS 1 .Query .StateFilter "all" .Sort}}" aria-pressed="{{if eq .Stage "all"}}true{{else}}false{{end}}">All <span class="n">({{index .StageCounts "all"}})</span></a>
 <a class="chip {{if eq .Stage "active"}}active{{end}}" href="{{panelQS 1 .Query .StateFilter "active" .Sort}}" aria-pressed="{{if eq .Stage "active"}}true{{else}}false{{end}}">Active <span class="n">({{index .StageCounts "active"}})</span></a>
 <a class="chip {{if eq .Stage "upcoming"}}active{{end}}" href="{{panelQS 1 .Query .StateFilter "upcoming" .Sort}}" aria-pressed="{{if eq .Stage "upcoming"}}true{{else}}false{{end}}">Upcoming <span class="n">({{index .StageCounts "upcoming"}})</span></a>
 <a class="chip {{if eq .Stage "inhouse"}}active{{end}}" href="{{panelQS 1 .Query .StateFilter "inhouse" .Sort}}" aria-pressed="{{if eq .Stage "inhouse"}}true{{else}}false{{end}}">In house <span class="n">({{index .StageCounts "inhouse"}})</span></a>
-<a class="chip {{if eq .Stage "turnover"}}active{{end}}" href="{{panelQS 1 .Query .StateFilter "turnover" .Sort}}" aria-pressed="{{if eq .Stage "turnover"}}true{{else}}false{{end}}">Turnover <span class="n">({{index .StageCounts "turnover"}})</span></a>
 <a class="chip {{if eq .Stage "past"}}active{{end}}" href="{{panelQS 1 .Query .StateFilter "past" .Sort}}" aria-pressed="{{if eq .Stage "past"}}true{{else}}false{{end}}">Past <span class="n">({{index .StageCounts "past"}})</span></a>
 <a class="chip {{if eq .Stage "closed"}}active{{end}}" href="{{panelQS 1 .Query .StateFilter "closed" .Sort}}" aria-pressed="{{if eq .Stage "closed"}}true{{else}}false{{end}}">Closed <span class="n">({{index .StageCounts "closed"}})</span></a>
 </div>
-<div class="panel"><table>
-<thead><tr><th scope="col"><button type="button">Guest <span class="srt" aria-hidden="true">↕</span></button></th><th scope="col"><button type="button">Dates <span class="srt" aria-hidden="true">↕</span></button></th><th scope="col"><button type="button">Nights <span class="srt" aria-hidden="true">↕</span></button></th><th scope="col"><button type="button">Total <span class="srt" aria-hidden="true">↕</span></button></th><th scope="col">Contact</th><th scope="col"><button type="button">State <span class="srt" aria-hidden="true">↕</span></button></th><th scope="col" aria-sort="descending"><button type="button">Updated <span class="srt" aria-hidden="true">↓</span></button></th></tr></thead>
+{{if .TodoCols}}<p class="todo-note">Everything waiting on someone: awaiting approval, awaiting deposit, cleaning not booked, cleaning booked but not done, or a reply not sent. Read-only.</p>{{end}}
+<div class="panel"><table class="res-view {{.ResViewClass}}">
+{{if .TodoCols}}<colgroup><col class="c-guest"><col class="c-dates"><col class="c-total"><col class="c-contact"><col class="c-status"><col class="c-wait"><col class="c-updated"></colgroup>{{else}}<colgroup><col class="c-guest"><col class="c-dates"><col class="c-nights"><col class="c-total"><col class="c-contact"><col class="c-status"><col class="c-updated"></colgroup>{{end}}
+<thead><tr>
+<th scope="col">Guest</th><th scope="col">Dates</th>{{if not .TodoCols}}<th scope="col">Nights</th>{{end}}<th scope="col">Total</th><th scope="col">Contact</th>
+<th scope="col">Status</th>{{if .TodoCols}}<th scope="col">Waiting for ·<br>on whom</th>{{end}}<th scope="col" aria-sort="descending">Updated</th>
+</tr></thead>
 <tbody>
 {{range .Rows}}
 <tr><td class="guest"><a href="/admin/reservations/{{.ID}}"><span class="gn"><span class="gn__n">{{.GuestName}}</span>{{if .FakeTag}}<small class="gn__f">{{.FakeTag}}</small>{{end}}</span></a></td>
-<td class="num">{{.DateRange}}</td><td class="num">{{.Nights}}</td><td class="num">{{.Total}}</td>
-<td class="contact">{{.Contact}}<small>{{.ContactSub}}</small></td>
-<td><span class="st {{.StateClass}}"><span class="ic" aria-hidden="true">{{.StateIcon}}</span>{{.StateLabel}}</span>
-{{if .Flags}}<div class="flags">{{range .Flags}}<span class="fl {{.Class}}"><span aria-hidden="true">{{.Icon}}</span>{{.Label}}</span>{{end}}</div>{{end}}</td>
+<td class="num dates">{{.DateRange}}</td>{{if not $.TodoCols}}<td class="num">{{.Nights}}</td>{{end}}<td class="num">{{.Total}}</td>
+<td class="contact">{{.ContactHTML}}<small>{{.ContactSub}}</small></td>
+<td><span class="stcell"><span class="st {{.StatusClass}}">{{.StatusIcon}}{{.StatusLabel}}</span>
+{{if not $.TodoCols}}{{range .ExtraPills}}<span class="od-pill od-pill--item">{{.Icon}}{{.Label}}</span>{{end}}{{end}}
+{{if .WarnARIA}}<span class="warn" tabindex="0" role="img" aria-label="{{.WarnARIA}}" data-tip="{{.WarnARIA}}"><span aria-hidden="true">⚠</span></span>{{end}}</span></td>
+{{if $.TodoCols}}<td class="wait">{{range $i, $w := .WaitItems}}{{if $i}}<br>{{end}}<span class="wait__item"><span class="wait__a {{$w.WaitClass}}">{{$w.Icon}}<span>{{$w.Label}}</span></span><br><span class="wait__b">{{$w.Whom}}</span></span>{{end}}{{range .ExtraPills}}<br><span class="wait__item"><span class="od-pill od-pill--item">{{.Icon}}{{.Label}}</span><br><span class="wait__b wait__b--pill">{{.Whom}}</span></span>{{end}}</td>{{end}}
 <td class="when">{{.UpdatedDate}}<br>{{.UpdatedTime}}</td></tr>
 {{end}}
 </tbody></table></div>
 <ul class="cards">
 {{range .Rows}}
-<li class="card"><div class="card__top"><span class="card__name"><a href="/admin/reservations/{{.ID}}"><span class="gn"><span class="gn__n">{{.GuestName}}</span>{{if .FakeTag}}<small class="gn__f">{{.FakeTag}}</small>{{end}}</span></a></span><span><span class="st {{.StateClass}}"><span class="ic" aria-hidden="true">{{.StateIcon}}</span>{{.StateLabel}}</span></span></div>
-{{if .Flags}}<div class="flags">{{range .Flags}}<span class="fl {{.Class}}"><span aria-hidden="true">{{.Icon}}</span>{{.Label}}</span>{{end}}</div>{{end}}
-<dl><dt>Dates</dt><dd class="num">{{.DateRange}}</dd><dt>Nights</dt><dd class="num">{{.Nights}}</dd><dt>Total</dt><dd class="num">{{.Total}}</dd><dt>{{.ContactSub}}</dt><dd>{{.Contact}}</dd></dl>
+<li class="card"><div class="card__top"><span class="card__name"><a href="/admin/reservations/{{.ID}}"><span class="gn"><span class="gn__n">{{.GuestName}}</span>{{if .FakeTag}}<small class="gn__f">{{.FakeTag}}</small>{{end}}</span></a></span><span class="stcell"><span class="st {{.StatusClass}}">{{.StatusIcon}}{{.StatusLabel}}</span>{{if not $.TodoCols}}{{range .ExtraPills}}<span class="od-pill od-pill--item">{{.Icon}}{{.Label}}</span>{{end}}{{end}}</span></div>
+{{if $.TodoCols}}{{if or .WaitItems .ExtraPills}}<p class="card__wait">Waiting for:<br>{{range $i, $w := .WaitItems}}<span class="wait__item"><span class="wait__a {{$w.WaitClass}}">{{$w.Icon}}<span>{{$w.Label}}</span></span><br><span class="wait__b">{{$w.Whom}}</span></span>{{end}}{{range .ExtraPills}}<span class="wait__item"><span class="od-pill od-pill--item">{{.Icon}}{{.Label}}</span><br><span class="wait__b wait__b--pill">{{.Whom}}</span></span>{{end}}</p>{{end}}{{end}}
+<dl><dt>Dates</dt><dd class="num">{{.CardDateRange}}</dd><dt>Nights</dt><dd class="num">{{.Nights}}</dd><dt>Total</dt><dd class="num">{{.Total}}</dd><dt>{{.ContactSub}}</dt><dd>{{.ContactHTML}}</dd></dl>
 <p class="card__when">Updated {{.UpdatedDate}} {{.UpdatedTime}}</p></li>
 {{end}}
 </ul>

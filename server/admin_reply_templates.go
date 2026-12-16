@@ -145,6 +145,9 @@ func euroDisplay(token string) string {
 		}
 		b.WriteRune(ch)
 	}
+	if frac == ".00" {
+		return "€" + b.String()
+	}
 	if frac != "" {
 		return "€" + b.String() + frac
 	}

@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-const reservationSchemaVersion = 1
+const reservationSchemaVersion = 2
 
 type historyEntry struct {
 	At     time.Time `json:"at"`
@@ -73,6 +73,10 @@ type reservation struct {
 	ClientTotalEurText         string           `json:"client_total_eur_text,omitempty"`
 	Reopened                   bool             `json:"reopened,omitempty"`
 	GuestConfirmed             bool             `json:"guest_confirmed,omitempty"`
+	DepositPaid                bool             `json:"deposit_paid,omitempty"`
+	DepositPaidAt              time.Time        `json:"deposit_paid_at,omitempty"`
+	CleaningBookedAt           time.Time        `json:"cleaning_booked_at,omitempty"`
+	CleaningDoneAt             time.Time        `json:"cleaning_done_at,omitempty"`
 	History                    []historyEntry   `json:"history"`
 	Pending                    *pendingAction   `json:"pending"`
 	Decision                   *decisionRecord  `json:"decision,omitempty"`
@@ -130,14 +134,17 @@ func (s *reservationStore) load() error {
 	if doc.Reservations == nil {
 		doc.Reservations = []reservation{}
 	}
-	changed := migrateReservationStatuses(&doc)
-	s.doc = doc
+	changed, needV7Backup := migrateReservationStatuses(&doc)
 	if changed {
-		if s.onPreMigrate != nil {
-			_ = s.onPreMigrate(data)
+		if needV7Backup && s.onPreMigrate != nil {
+			if err := s.onPreMigrate(data); err != nil {
+				return err
+			}
 		}
+		s.doc = doc
 		return s.saveLocked()
 	}
+	s.doc = doc
 	return nil
 }
 

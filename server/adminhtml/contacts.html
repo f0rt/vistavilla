@@ -15,7 +15,6 @@
   {{template "panel-top-actions" .}}
 </div>
 <nav class="crumb" aria-label="Breadcrumb"><a href="/admin">Admin</a><span aria-hidden="true">›</span><span class="cur" aria-current="page">Contacts</span></nav>
-<nav class="tabs" aria-label="Sections"><a href="/admin">Reservations <span class="n">({{.ResCount}})</span></a><a href="/admin/contacts" aria-current="page">Contacts <span class="n">({{.ContactCount}})</span></a></nav>
 <div class="main">
 <form class="toolbar" method="get" action="/admin/contacts">
 <label class="search"><span class="mag" aria-hidden="true">⌕</span><input type="search" name="q" value="{{.Query}}" placeholder="Search name, email or phone" aria-label="Search contacts"></label>
@@ -31,7 +30,7 @@
 </select></span>
 </form>
 <div class="panel"><table>
-<thead><tr><th scope="col"><button type="button">Guest <span class="srt" aria-hidden="true">↕</span></button></th><th scope="col">Email / phone</th><th scope="col">Channel</th><th scope="col"><button type="button">Reservations <span class="srt" aria-hidden="true">↕</span></button></th><th scope="col"><button type="button">Last stay or enquiry <span class="srt" aria-hidden="true">↕</span></button></th><th scope="col"><button type="button">Latest state <span class="srt" aria-hidden="true">↕</span></button></th></tr></thead>
+<thead><tr><th scope="col">Guest</th><th scope="col">Email / phone</th><th scope="col">Channel</th><th scope="col">Reservations</th><th scope="col">Last stay or enquiry</th><th scope="col">Latest state</th></tr></thead>
 <tbody>
 {{range .Rows}}
 <tr><td class="guest"><a href="/admin/contacts/{{.Key}}"><span class="gn"><span class="gn__n">{{.Name}}</span>{{if .FakeTag}}<small class="gn__f">{{.FakeTag}}</small>{{end}}</span></a></td>
