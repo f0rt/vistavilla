@@ -637,6 +637,13 @@ svg.i.l {
   text-align: center;
   font-size: 14px;
 }
+.promo-toggle-wrap .link-btn,
+.booking-no-dates .link-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+}
 .eyebrow {
   font-size: 11.5px;
   font-weight: 650;
@@ -1751,6 +1758,9 @@ body.date-picker-open .sel {
   min-height: 0;
   overflow-y: auto;
   padding-bottom: 8px;
+}
+.enquiry-modal .enquiry-form[hidden] {
+  display: none;
 }
 .enquiry-form {
   scroll-padding-bottom: 120px;

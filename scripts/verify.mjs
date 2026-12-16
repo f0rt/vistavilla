@@ -686,6 +686,72 @@ async function assertCtaWithoutDates(page) {
   else pass('CTA without dates opens picker without blocking error');
 }
 
+async function assertEnquiryFormHiddenOnSuccess(page, label) {
+  const state = await page.evaluate(() => {
+    const form = document.getElementById('enquiry-form');
+    const submit = document.getElementById('form-submit-btn');
+    const formCs = form ? getComputedStyle(form) : null;
+    const submitCs = submit ? getComputedStyle(submit) : null;
+    return {
+      formHiddenAttr: form?.hidden === true,
+      formDisplay: formCs?.display ?? '',
+      submitDisplay: submitCs?.display ?? '',
+      formVisible: Boolean(form && formCs?.display !== 'none' && form.getBoundingClientRect().height > 0),
+      submitVisible: Boolean(
+        submit && submitCs?.display !== 'none' && submit.offsetParent !== null && submit.getBoundingClientRect().height > 0
+      ),
+      confOpen: document.getElementById('enquiry-confirmation')?.hidden === false,
+    };
+  });
+  if (!state.confOpen) fail(`${label}: confirmation not visible`);
+  if (!state.formHiddenAttr) fail(`${label}: enquiry form missing hidden attribute`);
+  if (state.formDisplay !== 'none') fail(`${label}: enquiry form display ${state.formDisplay}, expected none`);
+  if (state.formVisible) fail(`${label}: enquiry form still has layout box after success`);
+  if (state.submitVisible) fail(`${label}: submit button still visible after success`);
+  else pass(`${label}: enquiry form and submit hidden after success`);
+
+  for (let i = 0; i < 24; i += 1) {
+    await page.keyboard.press('Tab');
+    const activeId = await page.evaluate(() => document.activeElement?.id || '');
+    if (activeId === 'form-submit-btn') {
+      fail(`${label}: submit button reached via Tab after success`);
+      return;
+    }
+  }
+  pass(`${label}: submit button not in Tab order after success`);
+}
+
+async function assertBookingLinkTapTargets390(page) {
+  const sizes = await page.evaluate(() => {
+    const promo = document.getElementById('promo-toggle-btn');
+    const noDates = document.getElementById('enquiry-no-dates-btn');
+    return {
+      promo: Math.round(promo?.getBoundingClientRect().height ?? 0),
+      noDates: Math.round(noDates?.getBoundingClientRect().height ?? 0),
+    };
+  });
+  if (sizes.promo < 44) fail(`390px: promo toggle height ${sizes.promo}px < 44px`);
+  else pass(`390px: promo toggle height ${sizes.promo}px (≥44px)`);
+  if (sizes.noDates < 44) fail(`390px: no-dates link height ${sizes.noDates}px < 44px`);
+  else pass(`390px: no-dates link height ${sizes.noDates}px (≥44px)`);
+}
+
+async function openEnquiryAndSubmitSuccess(page) {
+  await setStayDates(page, '2027-01-10', '2027-01-13');
+  await page.click('#inline-booking-cta');
+  await page.waitForSelector('#enquiry-backdrop:not([hidden])');
+  await page.fill('#form-name', 'Verify Guest');
+  await page.fill('#form-contact', 'verify@example.com');
+  const submitResp = page.waitForResponse(
+    (r) => r.url().includes('/api/enquiry') && r.request().method() === 'POST',
+    { timeout: 15000 }
+  );
+  await page.click('#form-submit-btn');
+  const status = (await submitResp).status();
+  if (status !== 200) fail(`Enquiry POST for success UI returned ${status}`);
+  await page.waitForSelector('#enquiry-confirmation:not([hidden])');
+}
+
 async function assertEnquiryFocusTrap(page) {
   await setStayDates(page, '2027-02-10', '2027-02-13');
   await page.click('#inline-booking-cta');
@@ -2744,6 +2810,84 @@ await shotLight.reload({ waitUntil: 'networkidle' });
 await shotLight.screenshot({ path: join(artifactsDir, 'vista-1440-light.png'), fullPage: true });
 pass('Screenshot vista-1440-light.png');
 await shotLight.close();
+
+const mockEnquiryOk = async (route) => {
+  if (route.request().method() === 'POST') {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ok: true }),
+    });
+    return;
+  }
+  await route.continue();
+};
+
+const tapTargets390 = await browser.newPage();
+await tapTargets390.setViewportSize({ width: 390, height: 800 });
+await tapTargets390.goto(base, { waitUntil: 'networkidle' });
+await tapTargets390.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+});
+await tapTargets390.reload({ waitUntil: 'networkidle' });
+await assertBookingLinkTapTargets390(tapTargets390);
+await tapTargets390.locator('.booking-card__body').screenshot({
+  path: join(artifactsDir, 'booking-link-tap-targets-390-light.png'),
+});
+pass('Screenshot booking-link-tap-targets-390-light.png');
+await tapTargets390.close();
+
+const enquiryForm1280 = await browser.newPage();
+await enquiryForm1280.setViewportSize({ width: 1280, height: 800 });
+await enquiryForm1280.goto(base, { waitUntil: 'networkidle' });
+await enquiryForm1280.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+});
+await enquiryForm1280.reload({ waitUntil: 'networkidle' });
+await setStayDates(enquiryForm1280, '2027-01-10', '2027-01-13');
+await enquiryForm1280.click('#inline-booking-cta');
+await enquiryForm1280.waitForSelector('#enquiry-backdrop:not([hidden])');
+await enquiryForm1280.locator('#enquiry-dialog').screenshot({
+  path: join(artifactsDir, 'enquiry-form-1280-light.png'),
+});
+pass('Screenshot enquiry-form-1280-light.png');
+await enquiryForm1280.close();
+
+const enquirySuccess390 = await browser.newPage();
+await enquirySuccess390.route('**/api/enquiry', mockEnquiryOk);
+await enquirySuccess390.setViewportSize({ width: 390, height: 800 });
+await enquirySuccess390.goto(base, { waitUntil: 'networkidle' });
+await enquirySuccess390.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+});
+await enquirySuccess390.reload({ waitUntil: 'networkidle' });
+await openEnquiryAndSubmitSuccess(enquirySuccess390);
+await assertEnquiryFormHiddenOnSuccess(enquirySuccess390, '390px enquiry success');
+await enquirySuccess390.locator('#enquiry-dialog').screenshot({
+  path: join(artifactsDir, 'enquiry-success-390-light.png'),
+});
+pass('Screenshot enquiry-success-390-light.png');
+await enquirySuccess390.close();
+
+const enquirySuccess1280 = await browser.newPage();
+await enquirySuccess1280.route('**/api/enquiry', mockEnquiryOk);
+await enquirySuccess1280.setViewportSize({ width: 1280, height: 800 });
+await enquirySuccess1280.goto(base, { waitUntil: 'networkidle' });
+await enquirySuccess1280.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_theme', 'light');
+});
+await enquirySuccess1280.reload({ waitUntil: 'networkidle' });
+await openEnquiryAndSubmitSuccess(enquirySuccess1280);
+await assertEnquiryFormHiddenOnSuccess(enquirySuccess1280, '1280px enquiry success');
+await enquirySuccess1280.locator('#enquiry-dialog').screenshot({
+  path: join(artifactsDir, 'enquiry-success-1280-light.png'),
+});
+pass('Screenshot enquiry-success-1280-light.png');
+await enquirySuccess1280.close();
 
 const modalSuccess = await browser.newPage();
 await modalSuccess.setViewportSize({ width: 1440, height: 900 });
