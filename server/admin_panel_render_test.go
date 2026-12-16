@@ -11,6 +11,12 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestGuestNameLongWrapClass(t *testing.T) {
+	require.False(t, guestNameNeedsWrap("Test Guest Yankee"))
+	require.False(t, guestNameNeedsWrap(strings.Repeat("x", 28)))
+	require.True(t, guestNameNeedsWrap(strings.Repeat("x", 29)))
+}
+
 func TestReservationListEmailContactUsesWbr(t *testing.T) {
 	e, _, _, store := newAdminTestEcho(t)
 	now := time.Date(2026, 12, 15, 14, 0, 0, 0, time.UTC)

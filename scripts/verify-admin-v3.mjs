@@ -183,6 +183,9 @@ export async function runAdminV3Verify(ctx) {
   await setLightTheme(page);
   await assertLightBody(page, 'overdue-1280-light');
   await saveShot(page, 'overdue-1280-light.png');
+  await page.goto(`${adminOrigin}/admin?stage=all`, { waitUntil: 'networkidle' });
+  await assertLightBody(page, 'all-1280-light');
+  await saveShot(page, 'all-1280-light.png');
   await desk.close();
 
   ({ ctx: desk, page } = await loginDesk());
@@ -241,6 +244,152 @@ export async function runAdminV3Verify(ctx) {
   });
   if (allGap == null || allGap < 16) fail(`All dates→nights gap ${allGap}`);
   else pass('All dates column spacing at 1280');
+
+  await page.goto(`${adminOrigin}/admin`, { waitUntil: 'networkidle' });
+  const todoCols1280 = await page.evaluate(() => {
+    const table = document.querySelector('table.todo-view');
+    const panel = document.querySelector('.panel');
+    const row = table?.querySelector('tbody tr');
+    if (!table || !row || getComputedStyle(table).display === 'none') return { skip: true };
+    const guest = row.querySelector('td.guest');
+    const status = row.querySelector('td:nth-child(6)');
+    const tw = table.getBoundingClientRect().width;
+    return {
+      guestW: guest?.getBoundingClientRect().width ?? 0,
+      statusW: status?.getBoundingClientRect().width ?? 0,
+      tableW: tw,
+      panelW: panel?.clientWidth ?? 0,
+      tableFits: table.scrollWidth <= (panel?.clientWidth ?? 0) + 1,
+    };
+  });
+  await page.goto(`${adminOrigin}/admin`, { waitUntil: 'networkidle' });
+  if (todoCols1280.skip) fail('1280 todo column measure: table missing');
+  else {
+    if (todoCols1280.guestW < 158) fail(`1280 todo guest col ${Math.round(todoCols1280.guestW)}px < 158`);
+    else pass(`1280 todo guest col ${Math.round(todoCols1280.guestW)}px`);
+    if (todoCols1280.statusW > 270) fail(`1280 todo status col ${Math.round(todoCols1280.statusW)}px > 270`);
+    else pass(`1280 todo status col ${Math.round(todoCols1280.statusW)}px`);
+    if (!todoCols1280.tableFits) fail('1280 todo table overflow');
+    else pass('1280 todo table no horizontal overflow');
+  }
+
+  const ordinaryNames = ['Yankee', 'Charlie', 'Uniform'];
+  for (const fragment of ordinaryNames) {
+    await page.goto(`${adminOrigin}/admin?q=${encodeURIComponent(fragment)}`, { waitUntil: 'networkidle' });
+    const lines = await page.evaluate((frag) => {
+      const measureGuestLine = (gn) => {
+        if (!gn) return null;
+        const range = document.createRange();
+        range.selectNodeContents(gn);
+        const tops = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+        return tops.size;
+      };
+      const row = [...document.querySelectorAll('table.todo-view tbody tr')].find((r) => r.textContent?.includes(frag));
+      const gn = row?.querySelector('.gn__n');
+      const lines = measureGuestLine(gn);
+      const wrapClass = gn?.classList.contains('gn__n--wrap') ?? false;
+      return { lines, wrapClass, missing: !gn };
+    }, fragment);
+    if (lines.missing) fail(`1280 guest ${fragment}: row missing`);
+    else if (lines.lines > 1) fail(`1280 guest ${fragment}: name on ${lines.lines} lines`);
+    else if (lines.wrapClass) fail(`1280 guest ${fragment}: unexpected gn__n--wrap`);
+    else pass(`1280 guest ${fragment} single line`);
+  }
+
+  await page.goto(`${adminOrigin}/admin?stage=all`, { waitUntil: 'networkidle' });
+  const allCols1280 = await page.evaluate(() => {
+    const table = document.querySelector('table.all-view');
+    const panel = document.querySelector('.panel');
+    const row = table?.querySelector('tbody tr');
+    if (!table || !row) return { skip: true };
+    const guest = row.querySelector('td.guest');
+    const contact = row.querySelector('td.contact');
+    const status = row.querySelector('td .stcell')?.closest('td');
+    const when = row.querySelector('td.when');
+    const tw = table.getBoundingClientRect().width;
+    const panelR = panel?.getBoundingClientRect().right ?? 0;
+    let whenTextR = when?.getBoundingClientRect().left ?? 0;
+    if (when) {
+      const range = document.createRange();
+      range.selectNodeContents(when);
+      for (const rect of range.getClientRects()) whenTextR = Math.max(whenTextR, rect.right);
+    }
+    return {
+      guestW: guest?.getBoundingClientRect().width ?? 0,
+      contactW: contact?.getBoundingClientRect().width ?? 0,
+      statusW: status?.getBoundingClientRect().width ?? 0,
+      whenW: when?.getBoundingClientRect().width ?? 0,
+      statusPct: (status?.getBoundingClientRect().width ?? 0) / tw,
+      updatedPad: panelR - whenTextR,
+      tableFits: table.scrollWidth <= (panel?.clientWidth ?? 0) + 1,
+    };
+  });
+  if (allCols1280.skip) fail('1280 all column measure: table missing');
+  else {
+    if (allCols1280.guestW < 158) fail(`1280 all guest col ${Math.round(allCols1280.guestW)}px`);
+    else pass(`1280 all guest col ${Math.round(allCols1280.guestW)}px`);
+    if (allCols1280.contactW < 136) fail(`1280 all contact col ${Math.round(allCols1280.contactW)}px`);
+    else pass(`1280 all contact col ${Math.round(allCols1280.contactW)}px`);
+    if (allCols1280.whenW < 85) fail(`1280 all updated col ${Math.round(allCols1280.whenW)}px`);
+    else pass(`1280 all updated col ${Math.round(allCols1280.whenW)}px`);
+    if (allCols1280.statusPct < 0.30 || allCols1280.statusPct > 0.36) fail(`1280 all status ${(allCols1280.statusPct * 100).toFixed(1)}%`);
+    else pass(`1280 all status ~${(allCols1280.statusPct * 100).toFixed(1)}%`);
+    if (allCols1280.updatedPad < 12) fail(`1280 all updated right pad ${Math.round(allCols1280.updatedPad)}px`);
+    else pass(`1280 all updated right pad ${Math.round(allCols1280.updatedPad)}px`);
+    if (!allCols1280.tableFits) fail('1280 all table overflow');
+    else pass('1280 all table no horizontal overflow');
+  }
+
+  await page.goto(`${adminOrigin}/admin?stage=overdue`, { waitUntil: 'networkidle' });
+  const odCols1280 = await page.evaluate(() => {
+    const table = document.querySelector('table.all-view');
+    const panel = document.querySelector('.panel');
+    const row = table?.querySelector('tbody tr');
+    if (!table || !row) return { skip: true };
+    const guest = row.querySelector('td.guest');
+    const status = row.querySelector('td .stcell')?.closest('td');
+    const tw = table.getBoundingClientRect().width;
+    return {
+      guestW: guest?.getBoundingClientRect().width ?? 0,
+      statusPct: (status?.getBoundingClientRect().width ?? 0) / tw,
+      tableFits: table.scrollWidth <= (panel?.clientWidth ?? 0) + 1,
+    };
+  });
+  if (odCols1280.skip) fail('1280 overdue column measure: table missing');
+  else {
+    if (odCols1280.guestW < 158) fail(`1280 overdue guest col ${Math.round(odCols1280.guestW)}px`);
+    else pass(`1280 overdue guest col ${Math.round(odCols1280.guestW)}px`);
+    if (odCols1280.statusPct < 0.30 || odCols1280.statusPct > 0.36) fail(`1280 overdue status ${(odCols1280.statusPct * 100).toFixed(1)}%`);
+    else pass(`1280 overdue status ~${(odCols1280.statusPct * 100).toFixed(1)}%`);
+    if (!odCols1280.tableFits) fail('1280 overdue table overflow');
+    else pass('1280 overdue table no horizontal overflow');
+  }
+
+  const contacts1100Ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, colorScheme: 'light' });
+  const contacts1100 = await contacts1100Ctx.newPage();
+  await contacts1100.goto(`${adminOrigin}/auth/login`, { waitUntil: 'networkidle' });
+  await contacts1100.fill('input[name="email"]', 'admin@example.com');
+  await contacts1100.locator('form[action="/auth/test-login"] button[type="submit"]').click();
+  await contacts1100.waitForURL('**/admin**');
+  await contacts1100.goto(`${adminOrigin}/admin/contacts`, { waitUntil: 'networkidle' });
+  await contacts1100.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
+  const contactsFit1100 = await contacts1100.evaluate(() => {
+    const table = document.querySelector('table.contacts-view');
+    const panel = table?.closest('.panel');
+    if (!table || !panel || getComputedStyle(table).display === 'none') return { skip: true };
+    return {
+      ok: table.scrollWidth <= panel.clientWidth + 1,
+      scrollW: table.scrollWidth,
+      panelW: panel.clientWidth,
+    };
+  });
+  if (contactsFit1100.skip) fail('1100 contacts table not visible');
+  else if (!contactsFit1100.ok) fail(`1100 contacts overflow scroll=${contactsFit1100.scrollW} panel=${contactsFit1100.panelW}`);
+  else pass(`1100 contacts table fits panel (${contactsFit1100.panelW}px)`);
+  await contacts1100.screenshot({ path: join(artifactsDir, 'contacts-1100-light.png'), fullPage: true });
+  if (statSync(join(artifactsDir, 'contacts-1100-light.png')).size < 5000) fail('contacts-1100-light.png too small');
+  else pass('Screenshot contacts-1100-light.png');
+  await contacts1100Ctx.close();
 
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light' });
   const mpage = await mobile.newPage();

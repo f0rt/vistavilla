@@ -60,7 +60,7 @@
 </tr></thead>
 <tbody>
 {{range .Rows}}
-<tr><td class="guest"><a href="/admin/reservations/{{.ID}}"><span class="gn"><span class="gn__n">{{.GuestName}}</span>{{if .FakeTag}}<small class="gn__f">{{.FakeTag}}</small>{{end}}</span></a></td>
+<tr><td class="guest"><a href="/admin/reservations/{{.ID}}"><span class="gn"><span class="gn__n{{if .GuestNameLong}} gn__n--wrap{{end}}">{{.GuestName}}</span>{{if .FakeTag}}<small class="gn__f">{{.FakeTag}}</small>{{end}}</span></a></td>
 <td class="num dates">{{.DateRange}}</td>{{if not $.TodoCols}}<td class="num">{{.Nights}}</td>{{end}}<td class="num">{{.Total}}</td>
 <td class="contact">{{.ContactHTML}}<small>{{.ContactSub}}</small></td>
 <td><span class="stcell"><span class="st {{.StatusClass}}">{{.StatusIcon}}{{.StatusLabel}}</span>
@@ -72,7 +72,7 @@
 </tbody></table></div>
 <ul class="cards">
 {{range .Rows}}
-<li class="card"><div class="card__top"><span class="card__name"><a href="/admin/reservations/{{.ID}}"><span class="gn"><span class="gn__n">{{.GuestName}}</span>{{if .FakeTag}}<small class="gn__f">{{.FakeTag}}</small>{{end}}</span></a></span><span class="stcell"><span class="st {{.StatusClass}}">{{.StatusIcon}}{{.StatusLabel}}</span>{{if not $.TodoCols}}{{range .ExtraPills}}<span class="od-pill od-pill--item">{{.Icon}}{{.Label}}</span>{{end}}{{end}}</span></div>
+<li class="card"><div class="card__top"><span class="card__name"><a href="/admin/reservations/{{.ID}}"><span class="gn"><span class="gn__n{{if .GuestNameLong}} gn__n--wrap{{end}}">{{.GuestName}}</span>{{if .FakeTag}}<small class="gn__f">{{.FakeTag}}</small>{{end}}</span></a></span><span class="stcell"><span class="st {{.StatusClass}}">{{.StatusIcon}}{{.StatusLabel}}</span>{{if not $.TodoCols}}{{range .ExtraPills}}<span class="od-pill od-pill--item">{{.Icon}}{{.Label}}</span>{{end}}{{end}}</span></div>
 {{if $.TodoCols}}{{if or .WaitItems .ExtraPills}}<p class="card__wait">Waiting for:<br>{{range $i, $w := .WaitItems}}<span class="wait__item"><span class="wait__a {{$w.WaitClass}}">{{$w.Icon}}<span>{{$w.Label}}</span></span><br><span class="wait__b">{{$w.Whom}}</span></span>{{end}}{{range .ExtraPills}}<span class="wait__item"><span class="od-pill od-pill--item">{{.Icon}}{{.Label}}</span><br><span class="wait__b wait__b--pill">{{.Whom}}</span></span>{{end}}</p>{{end}}{{end}}
 <dl><dt>Dates</dt><dd class="num">{{.CardDateRange}}</dd><dt>Nights</dt><dd class="num">{{.Nights}}</dd><dt>Total</dt><dd class="num">{{.Total}}</dd><dt>{{.ContactSub}}</dt><dd>{{.ContactHTML}}</dd></dl>
 <p class="card__when">Updated {{.UpdatedDate}} {{.UpdatedTime}}</p></li>
