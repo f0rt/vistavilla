@@ -43,6 +43,7 @@ func registerAdminRoutes(e *echo.Echo, a *adminRuntime, oauthLimiter echo.Middle
 	gate := hostGateMiddleware(a.admin)
 	noindex := noindexMiddleware()
 	sess := requireSession(a.admin, a.trusted)
+	sessOrRead := requireSessionOrReadToken(a.admin)
 
 	e.GET("/admin/static/admin.css", handleAdminCSS, gate, noindex)
 	e.GET("/admin/static/panel.css", handlePanelCSS, gate, noindex)
@@ -70,8 +71,8 @@ func registerAdminRoutes(e *echo.Echo, a *adminRuntime, oauthLimiter echo.Middle
 	e.POST("/admin/reservations/:id/mark-phone-replied", a.handleMarkPhoneReplied, gate, noindex, sess, legacy)
 	e.POST("/admin/reservations/:id/reset-draft", a.handleResetDraft, gate, noindex, sess, legacy)
 
-	e.GET("/api/admin/reservations", a.handleAPIList, gate, noindex, sess)
-	e.GET("/api/admin/reservations/:id", a.handleAPIGet, gate, noindex, sess)
+	e.GET("/api/admin/reservations", a.handleAPIList, gate, noindex, sessOrRead)
+	e.GET("/api/admin/reservations/:id", a.handleAPIGet, gate, noindex, sessOrRead)
 	e.GET("/api/admin/backup", a.handleAPIBackup, gate, noindex, sess)
 	a.registerStateAPI(e, gate, noindex)
 
@@ -613,7 +614,9 @@ func (a *adminRuntime) handleAPIList(c echo.Context) error {
 
 func (a *adminRuntime) handleAPIGet(c echo.Context) error {
 	id := c.Param("id")
-	a.processDueSends(a.nowTime())
+	if !adminReadOnlyRequest(c) {
+		a.processDueSends(a.nowTime())
+	}
 	r, ok := a.store.get(id)
 	if !ok {
 		return serveNotFound(c)

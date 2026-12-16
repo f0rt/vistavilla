@@ -217,6 +217,8 @@ func noindexMiddleware() echo.MiddlewareFunc {
 	}
 }
 
+const ctxAdminReadOnly = "adminReadOnlyAPI"
+
 func requireSession(cfg adminConfig, trusted []*net.IPNet) echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
@@ -231,6 +233,45 @@ func requireSession(cfg adminConfig, trusted []*net.IPNet) echo.MiddlewareFunc {
 			return next(c)
 		}
 	}
+}
+
+func bearerCredential(h string) (string, bool) {
+	if !strings.HasPrefix(h, "Bearer ") {
+		return "", false
+	}
+	return strings.TrimSpace(strings.TrimPrefix(h, "Bearer ")), true
+}
+
+func bearerTokenOK(got, want string) bool {
+	wantB := []byte(want)
+	gotB := []byte(got)
+	if len(gotB) != len(wantB) {
+		return false
+	}
+	return subtle.ConstantTimeCompare(gotB, wantB) == 1
+}
+
+func requireSessionOrReadToken(cfg adminConfig) echo.MiddlewareFunc {
+	return func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c echo.Context) error {
+			if sess, ok := getSession(c, cfg); ok {
+				c.Set("adminSession", sess)
+				return next(c)
+			}
+			if cfg.ReadToken != "" {
+				if tok, ok := bearerCredential(c.Request().Header.Get("Authorization")); ok && bearerTokenOK(tok, cfg.ReadToken) {
+					c.Set(ctxAdminReadOnly, true)
+					return next(c)
+				}
+			}
+			return c.JSON(http.StatusUnauthorized, map[string]string{"error": "authentication required"})
+		}
+	}
+}
+
+func adminReadOnlyRequest(c echo.Context) bool {
+	v, _ := c.Get(ctxAdminReadOnly).(bool)
+	return v
 }
 
 func adminSession(c echo.Context) sessionPayload {
