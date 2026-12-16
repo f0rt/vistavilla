@@ -315,12 +315,13 @@ td.wait { white-space: normal; vertical-align: top; }
   .todo-view col.c-guest { width: 15.5%; } .todo-view col.c-dates { width: 13%; } .todo-view col.c-total { width: 8.5%; }
   .todo-view col.c-contact { width: 13.5%; } .todo-view col.c-status { width: 24%; } .todo-view col.c-wait { width: 18%; } .todo-view col.c-updated { width: 7.5%; }
   .todo-view .wait__a > span { white-space: nowrap; }
-  .all-view col.c-guest { width: 15.5%; } .all-view col.c-contact { width: 13.5%; }
-  .all-view col.c-status { width: 33%; } .all-view col.c-updated { width: 8.6%; }
-  .all-view td.when, .all-view thead th:last-child { padding-right: 14px; }
-  .all-view .stcell { flex-wrap: wrap; row-gap: 4px; column-gap: 6px; }
   .res-view td.guest .gn__n { white-space: nowrap; }
   .res-view td.guest .gn__n.gn__n--wrap { white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
+}
+@media (min-width: 1280px) and (max-width: 1439px) {
+  .all-view col.c-guest { width: 14%; } .all-view col.c-contact { width: 14%; }
+  .all-view col.c-status { width: 35%; } .all-view col.c-updated { width: 7.5%; }
+  .all-view .stcell { flex-wrap: wrap; row-gap: 4px; column-gap: 6px; }
 }
 .w6-approval .si, .w6-deposit .si, .w6-cleanopen .si, .w6-cleanbooked .si,
 :root:not([data-theme='light']) .w6-approval .si, :root:not([data-theme='light']) .w6-deposit .si, :root:not([data-theme='light']) .w6-cleanopen .si, :root:not([data-theme='light']) .w6-cleanbooked .si { color: var(--muted); }

@@ -131,6 +131,13 @@ export async function runAdminV3Verify(ctx) {
     }, themeKey);
   };
 
+  const setDarkTheme = async (p) => {
+    await p.evaluate((key) => {
+      localStorage.setItem(key, 'dark');
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }, themeKey);
+  };
+
   const assertLightBody = async (p, label) => {
     const ok = await p.evaluate(() => {
       const theme = document.documentElement.getAttribute('data-theme');
@@ -340,16 +347,12 @@ export async function runAdminV3Verify(ctx) {
   });
   if (allCols1280.skip) fail('1280 all column measure: table missing');
   else {
-    if (allCols1280.guestW < 158) fail(`1280 all guest col ${Math.round(allCols1280.guestW)}px`);
+    if (allCols1280.guestW < 138) fail(`1280 all guest col ${Math.round(allCols1280.guestW)}px`);
     else pass(`1280 all guest col ${Math.round(allCols1280.guestW)}px`);
-    if (allCols1280.contactW < 136) fail(`1280 all contact col ${Math.round(allCols1280.contactW)}px`);
+    if (allCols1280.contactW < 138) fail(`1280 all contact col ${Math.round(allCols1280.contactW)}px`);
     else pass(`1280 all contact col ${Math.round(allCols1280.contactW)}px`);
-    if (allCols1280.whenW < 85) fail(`1280 all updated col ${Math.round(allCols1280.whenW)}px`);
-    else pass(`1280 all updated col ${Math.round(allCols1280.whenW)}px`);
-    if (allCols1280.statusPct < 0.30 || allCols1280.statusPct > 0.36) fail(`1280 all status ${(allCols1280.statusPct * 100).toFixed(1)}%`);
+    if (allCols1280.statusPct < 0.34 || allCols1280.statusPct > 0.36) fail(`1280 all status ${(allCols1280.statusPct * 100).toFixed(1)}%`);
     else pass(`1280 all status ~${(allCols1280.statusPct * 100).toFixed(1)}%`);
-    if (allCols1280.updatedPad < 12) fail(`1280 all updated right pad ${Math.round(allCols1280.updatedPad)}px`);
-    else pass(`1280 all updated right pad ${Math.round(allCols1280.updatedPad)}px`);
     if (!allCols1280.tableFits) fail('1280 all table overflow');
     else pass('1280 all table no horizontal overflow');
   }
@@ -371,9 +374,9 @@ export async function runAdminV3Verify(ctx) {
   });
   if (odCols1280.skip) fail('1280 overdue column measure: table missing');
   else {
-    if (odCols1280.guestW < 158) fail(`1280 overdue guest col ${Math.round(odCols1280.guestW)}px`);
+    if (odCols1280.guestW < 138) fail(`1280 overdue guest col ${Math.round(odCols1280.guestW)}px`);
     else pass(`1280 overdue guest col ${Math.round(odCols1280.guestW)}px`);
-    if (odCols1280.statusPct < 0.30 || odCols1280.statusPct > 0.36) fail(`1280 overdue status ${(odCols1280.statusPct * 100).toFixed(1)}%`);
+    if (odCols1280.statusPct < 0.34 || odCols1280.statusPct > 0.36) fail(`1280 overdue status ${(odCols1280.statusPct * 100).toFixed(1)}%`);
     else pass(`1280 overdue status ~${(odCols1280.statusPct * 100).toFixed(1)}%`);
     if (!odCols1280.tableFits) fail('1280 overdue table overflow');
     else pass('1280 overdue table no horizontal overflow');
@@ -529,6 +532,69 @@ export async function runAdminV3Verify(ctx) {
       else if (!pills.ok) fail(`${w}px ${stage.label}: pill taller than one line ${JSON.stringify(pills.bad)}`);
       else pass(`${w}px ${stage.label}: status pills single-line`);
       await ctx.close();
+    }
+  }
+
+  const sierraPillStages = [
+    { path: '/admin?stage=all&q=Sierra', label: 'all' },
+    { path: '/admin?stage=overdue&q=Sierra', label: 'overdue' },
+  ];
+  for (const w of [1280, 1440]) {
+    for (const scheme of ['light', 'dark']) {
+      for (const stage of sierraPillStages) {
+        const ctx = await browser.newContext({
+          viewport: { width: w, height: 900 },
+          colorScheme: scheme === 'light' ? 'light' : 'dark',
+        });
+        const p = await ctx.newPage();
+        await p.goto(`${adminOrigin}/auth/login`, { waitUntil: 'networkidle' });
+        if (scheme === 'light') await setLightTheme(p);
+        else await setDarkTheme(p);
+        await p.fill('input[name="email"]', 'admin@example.com');
+        await p.locator('form[action="/auth/test-login"] button[type="submit"]').click();
+        await p.waitForURL('**/admin**');
+        await p.goto(`${adminOrigin}${stage.path}`, { waitUntil: 'networkidle' });
+        const geom = await p.evaluate(() => {
+          const row = [...document.querySelectorAll('table.all-view tbody tr')].find((r) =>
+            r.textContent?.includes('Sierra'),
+          );
+          if (!row) return { missing: true };
+          const statusTd = row.querySelector('td .stcell')?.closest('td');
+          const when = row.querySelector('td.when');
+          if (!statusTd || !when) return { missing: true };
+          const statusBox = statusTd.getBoundingClientRect();
+          let whenTextLeft = when.getBoundingClientRect().right;
+          const range = document.createRange();
+          range.selectNodeContents(when);
+          for (const rect of range.getClientRects()) whenTextLeft = Math.min(whenTextLeft, rect.left);
+          const pastCell = [];
+          let maxPillRight = statusBox.left;
+          for (const pill of statusTd.querySelectorAll('.st, .od-pill')) {
+            const pr = pill.getBoundingClientRect().right;
+            maxPillRight = Math.max(maxPillRight, pr);
+            if (pr > statusBox.right + 0.5) {
+              pastCell.push({
+                text: pill.textContent?.trim().slice(0, 48),
+                pillRight: pr,
+                cellRight: statusBox.right,
+              });
+            }
+          }
+          return {
+            pastCell,
+            pillOverlapsWhen: maxPillRight > whenTextLeft - 1,
+            maxPillRight,
+            whenTextLeft,
+          };
+        });
+        const tag = `${w}px ${scheme} ${stage.label} Sierra`;
+        if (geom.missing) fail(`${tag}: row missing`);
+        else if (geom.pastCell.length) fail(`${tag}: pill past status cell ${JSON.stringify(geom.pastCell)}`);
+        else if (geom.pillOverlapsWhen) {
+          fail(`${tag}: pills overlap Updated (pillRight=${geom.maxPillRight} whenLeft=${geom.whenTextLeft})`);
+        } else pass(`${tag}: pills contained, Updated clear`);
+        await ctx.close();
+      }
     }
   }
 
