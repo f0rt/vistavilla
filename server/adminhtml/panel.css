@@ -283,6 +283,7 @@ td.wait { white-space: normal; vertical-align: top; }
   table.res-view { display: none !important; }
   .panel:has(.res-view) { display: none; }
   .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+  .main:has(.panel > table:not(.res-view)) > .cards { display: none !important; }
 }
 @media (min-width: 1280px) {
   .cards { display: none; }
@@ -320,15 +321,6 @@ td.wait { white-space: normal; vertical-align: top; }
   .all-view .stcell { flex-wrap: wrap; row-gap: 4px; column-gap: 6px; }
   .res-view td.guest .gn__n { white-space: nowrap; }
   .res-view td.guest .gn__n.gn__n--wrap { white-space: normal; overflow-wrap: anywhere; word-break: break-word; }
-}
-@media (min-width: 1100px) {
-  .panel table.contacts-view { table-layout: fixed; width: 100%; }
-  .contacts-view col.c-guest { width: 17%; } .contacts-view col.c-contact { width: 26%; } .contacts-view col.c-channel { width: 11%; }
-  .contacts-view col.c-res { width: 9%; } .contacts-view col.c-stay { width: 17%; } .contacts-view col.c-state { width: 20%; }
-  .contacts-view td.contact { overflow-wrap: anywhere; word-break: break-word; min-width: 0; }
-  .contacts-view td.guest { min-width: 0; overflow: hidden; }
-  .contacts-view td.guest .gn__n { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .contacts-view .st { max-width: 100%; white-space: normal; }
 }
 .w6-approval .si, .w6-deposit .si, .w6-cleanopen .si, .w6-cleanbooked .si,
 :root:not([data-theme='light']) .w6-approval .si, :root:not([data-theme='light']) .w6-deposit .si, :root:not([data-theme='light']) .w6-cleanopen .si, :root:not([data-theme='light']) .w6-cleanbooked .si { color: var(--muted); }

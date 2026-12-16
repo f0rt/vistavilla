@@ -29,8 +29,7 @@
 <option value="reservations" {{if eq .Sort "reservations"}}selected{{end}}>Reservations</option>
 </select></span>
 </form>
-<div class="panel"><table class="contacts-view">
-<colgroup><col class="c-guest"><col class="c-contact"><col class="c-channel"><col class="c-res"><col class="c-stay"><col class="c-state"></colgroup>
+<div class="panel"><table>
 <thead><tr><th scope="col">Guest</th><th scope="col">Email / phone</th><th scope="col">Channel</th><th scope="col">Reservations</th><th scope="col">Last stay or enquiry</th><th scope="col">Latest state</th></tr></thead>
 <tbody>
 {{range .Rows}}

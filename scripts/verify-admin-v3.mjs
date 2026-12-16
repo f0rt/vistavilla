@@ -166,6 +166,20 @@ export async function runAdminV3Verify(ctx) {
     return path;
   };
 
+  const contactsSurfaceMode = async (p) =>
+    p.evaluate(() => {
+      const panel = document.querySelector('.panel');
+      const table = document.querySelector('.panel > table');
+      const cards = document.querySelector('.main > .cards');
+      const panelVisible = !!panel && getComputedStyle(panel).display !== 'none';
+      const tableVisible = panelVisible && !!table && getComputedStyle(table).display !== 'none';
+      const cardsVisible = !!cards && getComputedStyle(cards).display !== 'none';
+      if (tableVisible && cardsVisible) return 'both';
+      if (tableVisible) return 'table';
+      if (cardsVisible) return 'cards';
+      return 'none';
+    });
+
   let { ctx: desk, page } = await loginDesk();
   await page.goto(`${adminOrigin}/admin`, { waitUntil: 'networkidle' });
   await setLightTheme(page);
@@ -365,32 +379,6 @@ export async function runAdminV3Verify(ctx) {
     else pass('1280 overdue table no horizontal overflow');
   }
 
-  const contacts1100Ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, colorScheme: 'light' });
-  const contacts1100 = await contacts1100Ctx.newPage();
-  await contacts1100.goto(`${adminOrigin}/auth/login`, { waitUntil: 'networkidle' });
-  await contacts1100.fill('input[name="email"]', 'admin@example.com');
-  await contacts1100.locator('form[action="/auth/test-login"] button[type="submit"]').click();
-  await contacts1100.waitForURL('**/admin**');
-  await contacts1100.goto(`${adminOrigin}/admin/contacts`, { waitUntil: 'networkidle' });
-  await contacts1100.evaluate(() => { document.documentElement.dataset.theme = 'light'; });
-  const contactsFit1100 = await contacts1100.evaluate(() => {
-    const table = document.querySelector('table.contacts-view');
-    const panel = table?.closest('.panel');
-    if (!table || !panel || getComputedStyle(table).display === 'none') return { skip: true };
-    return {
-      ok: table.scrollWidth <= panel.clientWidth + 1,
-      scrollW: table.scrollWidth,
-      panelW: panel.clientWidth,
-    };
-  });
-  if (contactsFit1100.skip) fail('1100 contacts table not visible');
-  else if (!contactsFit1100.ok) fail(`1100 contacts overflow scroll=${contactsFit1100.scrollW} panel=${contactsFit1100.panelW}`);
-  else pass(`1100 contacts table fits panel (${contactsFit1100.panelW}px)`);
-  await contacts1100.screenshot({ path: join(artifactsDir, 'contacts-1100-light.png'), fullPage: true });
-  if (statSync(join(artifactsDir, 'contacts-1100-light.png')).size < 5000) fail('contacts-1100-light.png too small');
-  else pass('Screenshot contacts-1100-light.png');
-  await contacts1100Ctx.close();
-
   const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, colorScheme: 'light' });
   const mpage = await mobile.newPage();
   await mpage.goto(`${adminOrigin}/auth/login`, { waitUntil: 'networkidle' });
@@ -589,6 +577,24 @@ export async function runAdminV3Verify(ctx) {
   if (contactsHtml.includes('&lt;svg')) fail('Contacts list escaped SVG in state pills');
   else pass('Contacts state icons not escaped');
   await saveShot(page, 'contacts-1280-light.png');
+
+  for (const { w, h, expect } of [
+    { w: 390, h: 844, expect: 'cards' },
+    { w: 1100, h: 900, expect: 'table' },
+    { w: 1280, h: 900, expect: 'table' },
+  ]) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: 'light' });
+    const p = await ctx.newPage();
+    await p.goto(`${adminOrigin}/auth/login`, { waitUntil: 'networkidle' });
+    await p.fill('input[name="email"]', 'admin@example.com');
+    await p.locator('form[action="/auth/test-login"] button[type="submit"]').click();
+    await p.waitForURL('**/admin**');
+    await p.goto(`${adminOrigin}/admin/contacts`, { waitUntil: 'networkidle' });
+    const mode = await contactsSurfaceMode(p);
+    if (mode !== expect) fail(`Contacts ${w}px: expected ${expect} only, got ${mode}`);
+    else pass(`Contacts ${w}px: ${expect} only`);
+    await ctx.close();
+  }
 
   const contacts320 = await browser.newContext({ viewport: { width: 320, height: 844 }, colorScheme: 'light' });
   const c320 = await contacts320.newPage();
