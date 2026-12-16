@@ -34,6 +34,7 @@ func main() {
 	}
 
 	cfg := loadConfig()
+	logEnquiryWebhookStartup(cfg)
 	recipients, err := resolveEnquiryRecipients(cfg)
 	if err != nil {
 		log.Fatal(err)

@@ -234,6 +234,14 @@ func (s *reservationStore) listByStatus(status string) []reservation {
 	return out
 }
 
+func (s *reservationStore) listAll() []reservation {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := append([]reservation(nil), s.doc.Reservations...)
+	sortReservationsByReceived(out)
+	return out
+}
+
 func sortReservationsByReceived(rs []reservation) {
 	for i := 0; i < len(rs); i++ {
 		for j := i + 1; j < len(rs); j++ {
