@@ -16,7 +16,7 @@ No session cookie or CSRF token is required. When `ADMIN_READ_TOKEN` is unset, t
 
 ### `GET /api/admin/reservations`
 
-Query: optional `status` (same values as the panel; default `received`).
+Query: optional `status` (same stored values as the panel; default `received`). Use `status=all` to return every reservation regardless of status.
 
 Returns a JSON array of objects with:
 

@@ -75,6 +75,8 @@ type serverConfig struct {
 	MinFillSeconds float64
 	SMTPDialTimeout  time.Duration
 	SMTPTotalTimeout time.Duration
+	EnquiryWebhookURL    string
+	EnquiryWebhookSecret string
 }
 
 func loadConfig() serverConfig {
@@ -93,7 +95,9 @@ func loadConfig() serverConfig {
 		EnquiryFrom:    os.Getenv("ENQUIRY_FROM"),
 		TelegramToken:  os.Getenv("TELEGRAM_BOT_TOKEN"),
 		TelegramChatID: os.Getenv("TELEGRAM_CHAT_ID"),
-		MinFillSeconds: envFloat("MIN_FILL_SECONDS", 3),
+		MinFillSeconds:        envFloat("MIN_FILL_SECONDS", 3),
+		EnquiryWebhookURL:     strings.TrimSpace(os.Getenv("ENQUIRY_WEBHOOK_URL")),
+		EnquiryWebhookSecret:  strings.TrimSpace(os.Getenv("ENQUIRY_WEBHOOK_SECRET")),
 	}
 }
 
@@ -232,6 +236,7 @@ func handleEnquiry(cfg serverConfig, store *reservationStore) echo.HandlerFunc {
 		}
 
 		go deliverEnquiry(cfg, rec, resID)
+		go deliverEnquiryWebhook(cfg, resID, rec.ReceivedAt)
 
 		return c.JSON(http.StatusOK, map[string]bool{"ok": true})
 	}

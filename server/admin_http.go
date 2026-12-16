@@ -587,23 +587,37 @@ func (a *adminRuntime) handleResetDraft(c echo.Context) error {
 	return c.Redirect(http.StatusFound, a.adminDetailURL(id))
 }
 
+type adminAPIListRow struct {
+	ID           string `json:"id"`
+	Status       string `json:"status"`
+	Name         string `json:"name"`
+	Checkin      string `json:"checkin"`
+	Checkout     string `json:"checkout"`
+	Nights       int    `json:"nights"`
+	TotalEurText string `json:"total_eur_text"`
+	ReceivedAt   string `json:"received_at"`
+	Age          string `json:"age"`
+}
+
 func (a *adminRuntime) handleAPIList(c echo.Context) error {
-	status := normalizeStoredStatus(c.QueryParam("status"))
-	if status == "" {
-		status = "received"
+	raw := c.QueryParam("status")
+	q := strings.TrimSpace(strings.ToLower(raw))
+	var rs []reservation
+	if q == "all" {
+		rs = a.store.listAll()
+	} else {
+		status := normalizeStoredStatus(raw)
+		if status == "" {
+			status = "received"
+		}
+		rs = a.store.listByStatus(status)
 	}
-	rs := a.store.listByStatus(status)
 	now := a.nowTime()
 	enc := json.NewEncoder(c.Response())
 	enc.SetEscapeHTML(true)
-	type row struct {
-		ID, Status, Name, Checkin, Checkout, TotalEurText string
-		Nights                                            int
-		ReceivedAt, Age                                   string
-	}
-	out := make([]row, 0)
+	out := make([]adminAPIListRow, 0)
 	for _, r := range rs {
-		out = append(out, row{
+		out = append(out, adminAPIListRow{
 			ID: r.ID, Status: r.Status, Name: r.Name, Checkin: r.Checkin, Checkout: r.Checkout,
 			Nights: r.Nights, TotalEurText: r.TotalEurText,
 			ReceivedAt: r.ReceivedAt.Format(time.RFC3339), Age: formatAge(now.Sub(r.ReceivedAt)),

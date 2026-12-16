@@ -44,7 +44,7 @@ func TestReadTokenListAndGet(t *testing.T) {
 	var list []map[string]any
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &list))
 	require.NotEmpty(t, list)
-	require.Equal(t, id, list[0]["ID"])
+	require.Equal(t, id, list[0]["id"])
 
 	rec = apiGET(t, e, "/api/admin/reservations/"+id, testReadToken)
 	require.Equal(t, http.StatusOK, rec.Code)
