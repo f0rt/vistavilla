@@ -2869,7 +2869,15 @@ if (!badContact.aria || !badContact.visible) fail(`Invalid contact inline error:
 else pass('Invalid contact shows aria-invalid and visible error');
 
 await page.fill('#form-contact', 'guest@example.com');
+const reservationCount = (raw) => {
+  try {
+    return JSON.parse(raw).reservations?.length ?? 0;
+  } catch {
+    return -1;
+  }
+};
 const logBefore = existsSync(reservationsPath) ? readFileSync(reservationsPath, 'utf8').trim() : '';
+const countBefore = reservationCount(logBefore);
 const submitResp = page.waitForResponse(
   (r) => r.url().includes('/api/enquiry') && r.request().method() === 'POST',
   { timeout: 15000 }
@@ -2912,12 +2920,17 @@ if (!mapTitleEn || !/map/i.test(mapTitleEn)) {
 await page.locator('.site-header [data-lang-btn="bg"]').click({ force: true });
 await page.waitForTimeout(80);
 let logAfter = existsSync(reservationsPath) ? readFileSync(reservationsPath, 'utf8').trim() : '';
-for (let i = 0; i < 40 && (!logAfter || logAfter === logBefore); i += 1) {
+let countAfter = reservationCount(logAfter);
+for (let i = 0; i < 40 && countAfter <= countBefore; i += 1) {
   await page.waitForTimeout(100);
   logAfter = existsSync(reservationsPath) ? readFileSync(reservationsPath, 'utf8').trim() : '';
+  countAfter = reservationCount(logAfter);
 }
-if (!logAfter || logAfter === logBefore) fail('reservations.json did not grow after valid submit');
-else pass('Valid enquiry saved to reservations.json');
+if (countAfter <= countBefore || !logAfter.includes('guest@example.com')) {
+  fail(
+    `reservations.json did not grow after valid submit (count ${countBefore}→${countAfter}, POST ${enquiryStatus})`,
+  );
+} else pass('Valid enquiry saved to reservations.json');
 await page.keyboard.press('Escape');
 
 const honeypot = await page.evaluate(
