@@ -13,6 +13,8 @@ const WEEKDAYS_EN = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
  *   onCheckinOnly: (checkin: string) => void,
  *   onClose: () => void,
  *   getMinBookingLeadDays: () => number,
+ *   getAvailability: () => { loaded: boolean, ranges: {start:string,end:string}[], closed: string[], from: string, to: string },
+ *   onRefetchRequest?: (hint?: { viewYear: number, viewMonth: number }) => void,
  * }} hooks
  */
 export function createDateRangePicker(hooks) {
@@ -23,6 +25,8 @@ export function createDateRangePicker(hooks) {
   const prevBtn = document.getElementById('date-picker-prev');
   const nextBtn = document.getElementById('date-picker-next');
   const anchor = document.getElementById('date-picker-anchor');
+  const loadErrorEl = document.getElementById('date-picker-load-error');
+  const legendEl = document.getElementById('date-picker-legend');
   if (!root || !grid || !monthLabel) {
     return { open: () => {}, close: () => {}, isOpen: () => false };
   }
@@ -53,6 +57,85 @@ export function createDateRangePicker(hooks) {
     return typeof n === 'number' && n >= 0 ? n : 0;
   }
 
+  function availability() {
+    const raw = hooks.getAvailability?.();
+    if (!raw) {
+      return { loaded: false, ranges: [], closed: [], from: '', to: '' };
+    }
+    return {
+      loaded: Boolean(raw.loaded),
+      ranges: Array.isArray(raw.ranges) ? raw.ranges : [],
+      closed: Array.isArray(raw.closed) ? raw.closed : [],
+      from: typeof raw.from === 'string' ? raw.from : '',
+      to: typeof raw.to === 'string' ? raw.to : '',
+    };
+  }
+
+  function availabilityLoaded() {
+    return availability().loaded;
+  }
+
+  function isoInHalfOpen(iso, start, endExclusive) {
+    return Boolean(iso && start && endExclusive && iso >= start && iso < endExclusive);
+  }
+
+  function isClosedDate(iso) {
+    return availability().closed.includes(iso);
+  }
+
+  function isExpandedStayDay(iso) {
+    if (!iso) return false;
+    for (const r of availability().ranges) {
+      const expStart = addDaysIso(r.start, -2);
+      const expEnd = addDaysIso(r.end, 2);
+      if (isoInHalfOpen(iso, expStart, expEnd)) return true;
+    }
+    return false;
+  }
+
+  function isUnavailableCheckinDay(iso) {
+    if (!availabilityLoaded()) return false;
+    return isExpandedStayDay(iso) || isClosedDate(iso);
+  }
+
+  function maxCheckoutIso(checkinIso) {
+    if (!checkinIso || !availabilityLoaded()) return checkinIso;
+    let cap = '9999-12-31';
+    for (const r of availability().ranges) {
+      const zPlus2 = addDaysIso(r.end, 2);
+      if (checkinIso < zPlus2) {
+        const yMinus2 = addDaysIso(r.start, -2);
+        if (yMinus2 < cap) cap = yMinus2;
+      }
+    }
+    for (const d of availability().closed) {
+      if (d >= checkinIso && d < cap) cap = d;
+    }
+    return cap;
+  }
+
+  function stayWouldConflict(ci, co) {
+    if (!ci || !co || co <= ci || !availabilityLoaded()) return true;
+    for (const r of availability().ranges) {
+      const existStart = addDaysIso(r.start, -2);
+      const existEnd = addDaysIso(r.end, 2);
+      if (ci < existEnd && existStart < co) return true;
+    }
+    let cur = ci;
+    while (cur < co) {
+      if (isClosedDate(cur)) return true;
+      cur = addDaysIso(cur, 1);
+    }
+    return false;
+  }
+
+  function isUnavailableCheckoutDay(iso, checkinIso) {
+    if (!iso || !checkinIso || iso <= checkinIso || !availabilityLoaded()) return false;
+    const cap = maxCheckoutIso(checkinIso);
+    if (iso > cap) return true;
+    return stayWouldConflict(checkinIso, iso);
+  }
+
   function checkinTooSoon(iso) {
     const minLead = minBookingLeadDays();
     if (minLead <= 0) return false;
@@ -76,17 +159,39 @@ export function createDateRangePicker(hooks) {
     return pendingCheckin;
   }
 
-  function isDisabled(iso) {
+  function isPastOrLeadBlocked(iso) {
     if (!iso || !parseIsoDate(iso)) return true;
     if (iso < todayIso()) return true;
     if (phase === 'checkin' && checkinTooSoon(iso)) return true;
+    return false;
+  }
+
+  function isDisabled(iso) {
+    if (isPastOrLeadBlocked(iso)) return true;
+    if (!availabilityLoaded()) {
+      return iso >= todayIso();
+    }
     const ci = checkoutMinIso();
-    if (phase === 'checkout' && ci && iso < ci) return true;
+    if (phase === 'checkout' && ci && iso <= ci) return true;
+    if (phase === 'checkin' && isUnavailableCheckinDay(iso)) return true;
+    if (phase === 'checkout' && ci && isUnavailableCheckoutDay(iso, ci)) return true;
+    return false;
+  }
+
+  function isUnavailableStyled(iso) {
+    if (!availabilityLoaded() || isPastOrLeadBlocked(iso)) return false;
+    if (phase === 'checkin') return isUnavailableCheckinDay(iso);
+    const ci = checkoutMinIso();
+    if (phase === 'checkout' && ci) return isUnavailableCheckoutDay(iso, ci);
     return false;
   }
 
   function rangeWouldCrossDisabled(fromIso, toIso) {
     if (!fromIso || !toIso || toIso <= fromIso) return true;
+    if (!availabilityLoaded()) return true;
+    if (stayWouldConflict(fromIso, toIso)) return true;
+    const cap = maxCheckoutIso(fromIso);
+    if (toIso > cap) return true;
     let cur = addDaysIso(fromIso, 1);
     while (cur < toIso) {
       if (cur < todayIso()) return true;
@@ -120,7 +225,9 @@ export function createDateRangePicker(hooks) {
     const start = rangeStartIso();
     const end = rangeEndIso();
     const isStart = start && iso === start;
-    if (isDisabled(iso) && !isStart) classes.push('cal-day--disabled');
+    const unavailable = isUnavailableStyled(iso) && !isStart;
+    if (unavailable) classes.push('cal-day--unavailable');
+    else if (isDisabled(iso) && !isStart) classes.push('cal-day--disabled');
     if (start && end && iso > start && iso < end) classes.push('cal-day--in-range');
     if (isStart) {
       classes.push('cal-day--range-start');
@@ -144,10 +251,48 @@ export function createDateRangePicker(hooks) {
     return classes.join(' ');
   }
 
+  function dayAriaLabel(iso, dayNum) {
+    const t = dict();
+    const bits = [String(dayNum)];
+    if (isUnavailableStyled(iso)) bits.push(t.datePickerDayUnavailable || 'unavailable');
+    if (isDisabled(iso) && !isUnavailableStyled(iso) && isPastOrLeadBlocked(iso)) {
+      bits.push(lang() === 'bg' ? 'недостъпна' : 'not selectable');
+    }
+    return bits.join(', ');
+  }
+
+  function updateLegendCopy() {
+    if (!legendEl) return;
+    const t = dict();
+    legendEl.querySelectorAll('[data-i18n]').forEach((el) => {
+      const key = el.getAttribute('data-i18n');
+      if (key && typeof t[key] === 'string') el.textContent = t[key];
+    });
+  }
+
+  function updateLoadError() {
+    if (!loadErrorEl) return;
+    const t = dict();
+    if (!open || availabilityLoaded()) {
+      loadErrorEl.textContent = '';
+      loadErrorEl.hidden = true;
+      return;
+    }
+    loadErrorEl.textContent = t.datePickerLoadError || '';
+    loadErrorEl.hidden = !loadErrorEl.textContent;
+  }
+
   function updateNavLabels() {
     const t = dict();
     if (prevBtn) prevBtn.setAttribute('aria-label', t.datePickerPrevMonth || 'Previous month');
     if (nextBtn) nextBtn.setAttribute('aria-label', t.datePickerNextMonth || 'Next month');
+    updateLegendCopy();
+    updateLoadError();
+    grid.querySelectorAll('button[data-iso]').forEach((btn) => {
+      const iso = btn.dataset.iso;
+      if (!iso) return;
+      btn.setAttribute('aria-label', dayAriaLabel(iso, parseInt(iso.slice(-2), 10)));
+    });
   }
 
   function updateNightCount() {
@@ -198,8 +343,12 @@ export function createDateRangePicker(hooks) {
     btn.className = dayClasses(iso);
     btn.setAttribute('tabindex', focusIso === iso ? '0' : '-1');
     const start = rangeStartIso();
-    const disable = isDisabled(iso) && !(start && iso === start);
+    const disable = (isDisabled(iso) || isUnavailableStyled(iso)) && !(start && iso === start);
     btn.disabled = disable;
+    if (disable) btn.setAttribute('aria-disabled', 'true');
+    else btn.removeAttribute('aria-disabled');
+    const dayNum = parseInt(iso.slice(-2), 10);
+    btn.setAttribute('aria-label', dayAriaLabel(iso, dayNum));
   }
 
   function renderGrid() {
@@ -259,6 +408,7 @@ export function createDateRangePicker(hooks) {
     });
     grid.appendChild(cells);
     updateNightCount();
+    updateLoadError();
   }
 
   function refreshDayClasses() {
@@ -434,6 +584,7 @@ export function createDateRangePicker(hooks) {
     if (!anchor || !root.classList.contains('date-picker--portal')) return;
     const bodyEl = document.getElementById('date-picker-body');
     const headEl = root.querySelector('.date-picker__head');
+    const legendH = legendEl?.offsetHeight ?? 0;
     const margin = 8;
     const minTop = Math.max(margin, headerBottomPx() + 4);
     const rect = anchor.getBoundingClientRect();
@@ -459,9 +610,10 @@ export function createDateRangePicker(hooks) {
     const maxRootH = window.innerHeight - margin - top;
     root.style.maxHeight = `${maxRootH}px`;
     const headH = headEl?.offsetHeight ?? 0;
+    const loadErrH = loadErrorEl && !loadErrorEl.hidden ? loadErrorEl.offsetHeight + 8 : 0;
     const pad = 24;
     if (bodyEl) {
-      bodyEl.style.maxHeight = `${Math.max(120, maxRootH - headH - pad)}px`;
+      bodyEl.style.maxHeight = `${Math.max(120, maxRootH - headH - legendH - loadErrH - pad)}px`;
     }
   }
 
@@ -483,6 +635,21 @@ export function createDateRangePicker(hooks) {
     portalListenersAttached = false;
   }
 
+  function monthOutsideAvailabilityWindow() {
+    const av = availability();
+    if (!av.from || !av.to) return true;
+    const monthStart = isoFromParts(viewYear, viewMonth, 1);
+    const daysInMonth = new Date(Date.UTC(viewYear, viewMonth + 1, 0)).getUTCDate();
+    const monthEnd = isoFromParts(viewYear, viewMonth, daysInMonth);
+    return monthEnd < av.from || monthStart > av.to;
+  }
+
+  function requestAvailabilityIfNeeded() {
+    const stale = !availabilityLoaded();
+    if (!stale && !monthOutsideAvailabilityWindow()) return;
+    hooks.onRefetchRequest?.({ viewYear, viewMonth });
+  }
+
   function openPicker(mode = 'checkin') {
     lastFocus = document.activeElement;
     open = true;
@@ -496,6 +663,7 @@ export function createDateRangePicker(hooks) {
     hoverIso = '';
     focusIso = pendingCheckin || ci || todayIso();
     setViewFromIso(focusIso);
+    requestAvailabilityIfNeeded();
     renderGrid();
     updateNightCount();
     const focusAfterOpen = focusIso;
@@ -585,6 +753,7 @@ export function createDateRangePicker(hooks) {
       viewMonth = 11;
       viewYear -= 1;
     }
+    if (monthOutsideAvailabilityWindow()) requestAvailabilityIfNeeded();
     renderGrid();
     positionPortal();
     (firstFocusableInPicker() || prevBtn)?.focus({ preventScroll: true });
@@ -596,6 +765,7 @@ export function createDateRangePicker(hooks) {
       viewMonth = 0;
       viewYear += 1;
     }
+    if (monthOutsideAvailabilityWindow()) requestAvailabilityIfNeeded();
     renderGrid();
     positionPortal();
     (firstFocusableInPicker() || nextBtn)?.focus({ preventScroll: true });
@@ -636,6 +806,14 @@ export function createDateRangePicker(hooks) {
     focusAfterClose,
     refreshNightCount: updateNightCount,
     refreshA11y: updateNavLabels,
+    refreshAvailability() {
+      if (open) {
+        renderGrid();
+        positionPortal();
+      } else {
+        updateLoadError();
+      }
+    },
     completeAndFocus() {
       focusAfterClose();
     },

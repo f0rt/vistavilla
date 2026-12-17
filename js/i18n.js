@@ -216,6 +216,10 @@ export const TRANSLATIONS = {
     datePickPlaceholder: 'Изберете',
     datePickerPrevMonth: 'Предишен месец',
     datePickerNextMonth: 'Следващ месец',
+    datePickerLegendUnavailable: 'Недостъпна (заета или буфер)',
+    datePickerLegendClosed: 'Затворен ден',
+    datePickerDayUnavailable: 'недостъпна',
+    datePickerLoadError: 'Календарът за наличност не се зареди. Опитайте отново след малко.',
     phoneShowBtn: 'Обади се на Миряна',
     phoneShowBtnHeader: 'Обади се',
     hostCardSub: `${SITE_CONFIG.host.nameBg} · отговаря лично · BG, EN`,
@@ -388,7 +392,8 @@ export const TRANSLATIONS = {
     tierChangeNotice:
       'От 1 февруари 2027 г. нощувката става €350 (седмично €2\u00A0450, месечно €10\u00A0500). При престой, който обхваща и двата периода, калкулаторът изчислява всяка нощ по точната ѝ тарифа.',
     calcTitle: 'Калкулатор за престоя',
-    calcSubtitle: 'Без календар за заетост — въведете желаните дати, а домакинът ще потвърди лично.',
+    calcSubtitle:
+      'Календарът показва дни, в които не можете да настаните — изберете свободни дати; домакинът потвърждава лично.',
     rulesTitle: 'Правила и удобства на престоя',
     rulesKnownTitle: 'Основни правила',
     rulesKnown: [
@@ -601,6 +606,10 @@ export const TRANSLATIONS = {
     datePickPlaceholder: 'Select',
     datePickerPrevMonth: 'Previous month',
     datePickerNextMonth: 'Next month',
+    datePickerLegendUnavailable: 'Unavailable (booked or buffer)',
+    datePickerLegendClosed: 'Closed day',
+    datePickerDayUnavailable: 'unavailable',
+    datePickerLoadError: 'The availability calendar did not load. Please try again shortly.',
     phoneShowBtn: 'Call Miriana',
     phoneShowBtnHeader: 'Call',
     hostCardSub: `${SITE_CONFIG.host.nameEn} · personal replies · BG, EN`,
@@ -773,7 +782,8 @@ export const TRANSLATIONS = {
     tierChangeNotice:
       'From 1 February 2027 the rate updates to €350/night (€2,450 weekly, €10,500 monthly). Stays crossing 1 February are calculated accurately night by night.',
     calcTitle: 'Stay total calculator',
-    calcSubtitle: 'No public availability calendar — select your requested dates and the host will confirm personally.',
+    calcSubtitle:
+      'The calendar marks dates you cannot book — choose open dates; the host still confirms personally.',
     rulesTitle: 'House rules & practical details',
     rulesKnownTitle: 'Key rules',
     rulesKnown: [

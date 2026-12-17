@@ -65,6 +65,18 @@ let apiPromo = {
 /** Minimum calendar days before arrival (from /api/config). */
 let bookingLeadDays = 4;
 
+/** @type {{ loaded: boolean, ranges: {start:string,end:string}[], closed: string[], from: string, to: string, fetchedAt: number }} */
+const availabilityState = {
+  loaded: false,
+  ranges: [],
+  closed: [],
+  from: '',
+  to: '',
+  fetchedAt: 0,
+};
+
+let availabilityInFlight = null;
+
 const SVG_CHECK = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>`;
 const SVG_INFO = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>`;
 const SVG_CLOCK = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>`;
@@ -601,12 +613,91 @@ function updateDateDisplays() {
   });
 }
 
+function monthIsoBounds(year, month) {
+  const pad = (n) => String(n).padStart(2, '0');
+  const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return {
+    start: `${year}-${pad(month + 1)}-01`,
+    end: `${year}-${pad(month + 1)}-${pad(daysInMonth)}`,
+  };
+}
+
+async function fetchAvailabilityWindow(from, to, { force = false } = {}) {
+  const today = sofiaTodayIso();
+  const rangeFrom = from < today ? today : from;
+  const rangeTo = to;
+  if (
+    !force &&
+    availabilityState.loaded &&
+    availabilityState.from <= rangeFrom &&
+    availabilityState.to >= rangeTo &&
+    Date.now() - availabilityState.fetchedAt <= 30000
+  ) {
+    return;
+  }
+  if (availabilityInFlight) {
+    await availabilityInFlight;
+    return;
+  }
+  availabilityInFlight = (async () => {
+    try {
+      const q = new URLSearchParams({ from: rangeFrom, to: rangeTo });
+      const res = await fetch(`/api/availability?${q}`);
+      if (!res.ok) throw new Error('availability HTTP');
+      const data = await res.json();
+      availabilityState.loaded = true;
+      availabilityState.ranges = Array.isArray(data.ranges) ? data.ranges : [];
+      availabilityState.closed = Array.isArray(data.closed) ? data.closed : [];
+      availabilityState.from = typeof data.from === 'string' ? data.from : rangeFrom;
+      availabilityState.to = typeof data.to === 'string' ? data.to : rangeTo;
+      availabilityState.fetchedAt = Date.now();
+    } catch (_) {
+      availabilityState.loaded = false;
+      availabilityState.ranges = [];
+      availabilityState.closed = [];
+      availabilityState.from = '';
+      availabilityState.to = '';
+      availabilityState.fetchedAt = 0;
+    } finally {
+      availabilityInFlight = null;
+      dateRangePicker?.refreshAvailability?.();
+    }
+  })();
+  await availabilityInFlight;
+}
+
+function handleAvailabilityRefetch(hint) {
+  const today = sofiaTodayIso();
+  let from = availabilityState.from || today;
+  let to = availabilityState.to || addDaysIso(today, 540);
+  if (hint && typeof hint.viewYear === 'number' && typeof hint.viewMonth === 'number') {
+    const { start, end } = monthIsoBounds(hint.viewYear, hint.viewMonth);
+    if (!availabilityState.loaded || start < from || end > to) {
+      if (start < from) from = start < today ? today : start;
+      if (end > to) to = end;
+    } else if (availabilityState.loaded && Date.now() - availabilityState.fetchedAt <= 30000) {
+      return;
+    }
+  } else if (availabilityState.loaded && Date.now() - availabilityState.fetchedAt <= 30000) {
+    return;
+  }
+  void fetchAvailabilityWindow(from, to);
+}
+
 function initDateCellTriggers() {
   dateRangePicker = createDateRangePicker({
     getLang: () => state.lang,
     getMinBookingLeadDays: () => bookingLeadDays,
     getCheckin: () => state.checkin,
     getCheckout: () => state.checkout,
+    getAvailability: () => ({
+      loaded: availabilityState.loaded,
+      ranges: availabilityState.ranges,
+      closed: availabilityState.closed,
+      from: availabilityState.from,
+      to: availabilityState.to,
+    }),
+    onRefetchRequest: (hint) => handleAvailabilityRefetch(hint),
     onCheckinOnly: (iso) => {
       syncDates('checkin', iso, { clearCheckout: true, skipCheckoutSuggest: true });
     },
@@ -2021,7 +2112,11 @@ async function loadBookingApi() {
       // default bookingLeadDays
     }
   })();
-  await Promise.all([loadPromo, loadConfig]);
+  const loadAvailability = (async () => {
+    const today = sofiaTodayIso();
+    await fetchAvailabilityWindow(today, addDaysIso(today, 540), { force: true });
+  })();
+  await Promise.all([loadPromo, loadConfig, loadAvailability]);
   initDateConstraints();
   renderBookingLeadNote();
   renderPricingUI();
@@ -2062,6 +2157,18 @@ function bootstrap() {
     // Ignore
   }
   applyLanguage(savedLang);
+}
+
+if (typeof window !== 'undefined') {
+  window.__vistavillaBooking = {
+    getAvailability: () => ({
+      loaded: availabilityState.loaded,
+      ranges: availabilityState.ranges,
+      closed: availabilityState.closed,
+      from: availabilityState.from,
+      to: availabilityState.to,
+    }),
+  };
 }
 
 bootstrap();

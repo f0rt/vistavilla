@@ -219,6 +219,17 @@
                   <p class="date-picker__nights num date-picker__nights--empty" id="date-picker-night-count" aria-live="polite"></p>
                   <div id="date-picker-grid"></div>
                 </div>
+                <p class="date-picker__load-error" id="date-picker-load-error" role="status" hidden></p>
+                <div class="date-picker__legend" id="date-picker-legend" aria-hidden="true">
+                  <span class="date-picker__legend-item">
+                    <span class="date-picker__legend-swatch date-picker__legend-swatch--unavailable" aria-hidden="true"></span>
+                    <span data-i18n="datePickerLegendUnavailable"></span>
+                  </span>
+                  <span class="date-picker__legend-item">
+                    <span class="date-picker__legend-swatch date-picker__legend-swatch--closed" aria-hidden="true"></span>
+                    <span data-i18n="datePickerLegendClosed"></span>
+                  </span>
+                </div>
               </div>
               </div>
               <p class="field__error field__error--dates" id="hero-dates-error" role="alert"></p>
