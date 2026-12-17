@@ -2576,9 +2576,99 @@ if (mapLinks.openHref !== OFFICIAL_GPAGE) {
   fail(`After JS #location-map-open href: expected ${OFFICIAL_GPAGE}, got ${mapLinks.openHref}`);
 } else pass('After JS #location-map-open href is official Google Business listing');
 
-async function assertMapLinkButtons(mapPage, viewportWidth, shotName) {
+const MAP_DIRECTIONS_HREF =
+  'https://www.google.com/maps/dir/?api=1&destination=41.8880796,23.4252059';
+const MAP_EMBED_SRC_PREFIX = 'https://maps.google.com/maps?q=41.8880796,23.4252059';
+
+async function assertMapLinkIconContract(mapPage) {
+  const icons = await mapPage.evaluate(
+    ({ openHref, dirHref, embedPrefix }) => {
+      const GMAPS_FILLS = ['#1a73e8', '#ea4335', '#4285f4', '#fbbc04', '#34a853'];
+      const open = document.getElementById('location-map-open');
+      const dir = document.getElementById('location-map-directions');
+      const iframe = document.getElementById('location-map-embed');
+      const gmaps = open?.querySelector('svg.map-link__icon--gmaps');
+      const paths = gmaps ? [...gmaps.querySelectorAll('path')] : [];
+      const pathFills = paths.map((p) => (p.getAttribute('fill') || '').toLowerCase());
+      const gmapsPathsOk =
+        paths.length === 5 && GMAPS_FILLS.every((c) => pathFills.includes(c));
+      const gmapsNoWhite = paths.every((p) => {
+        const f = (p.getAttribute('fill') || '').toLowerCase();
+        return f !== '#fff' && f !== '#ffffff' && f !== 'white';
+      });
+      const gmapsNoCircle = !gmaps?.querySelector('circle');
+      const dirSvg = dir?.querySelector('svg.map-link__icon--directions');
+      const directionsFillOk = dirSvg?.getAttribute('fill') === 'currentColor';
+      const gmapsBox = gmaps?.getBoundingClientRect();
+      const dirBox = dirSvg?.getBoundingClientRect();
+      const near = (a, b) => Math.abs(a - b) < 1.5;
+      const gmapsSizeOk =
+        gmapsBox && near(gmapsBox.width, 14) && near(gmapsBox.height, 20);
+      const dirSizeOk = dirBox && near(dirBox.width, 20) && near(dirBox.height, 20);
+      const auditExternal = (el) => {
+        const ext = el?.querySelector('svg.map-link__external');
+        return (
+          ext &&
+          ext.getAttribute('width') === '14' &&
+          ext.getAttribute('height') === '14' &&
+          ext.getAttribute('viewBox') === '0 0 24 24' &&
+          ext.getAttribute('fill') === 'none' &&
+          ext.querySelectorAll('path').length === 3
+        );
+      };
+      return {
+        gmapsPathsOk,
+        gmapsNoWhite,
+        gmapsNoCircle,
+        directionsFillOk,
+        gmapsSizeOk,
+        dirSizeOk,
+        openHref: open?.href,
+        dirHref: dir?.href,
+        iframeSrc: iframe?.src || '',
+        openLabelKey: open?.querySelector('span[data-i18n]')?.getAttribute('data-i18n'),
+        dirLabelKey: dir?.querySelector('span[data-i18n]')?.getAttribute('data-i18n'),
+        externalOpenOk: auditExternal(open),
+        externalDirOk: auditExternal(dir),
+        openHrefOk: open?.href === openHref,
+        dirHrefOk: dir?.href === dirHref,
+        iframeOk: (iframe?.src || '').startsWith(embedPrefix),
+      };
+    },
+    {
+      openHref: OFFICIAL_GPAGE,
+      dirHref: MAP_DIRECTIONS_HREF,
+      embedPrefix: MAP_EMBED_SRC_PREFIX,
+    },
+  );
+  const iconChecks = [
+    ['gmaps 5 brand paths', icons.gmapsPathsOk],
+    ['gmaps no white path', icons.gmapsNoWhite],
+    ['gmaps no circle', icons.gmapsNoCircle],
+    ['directions fill currentColor', icons.directionsFillOk],
+    ['gmaps icon 14×20', icons.gmapsSizeOk],
+    ['directions icon 20×20', icons.dirSizeOk],
+    ['open href unchanged', icons.openHrefOk],
+    ['directions href unchanged', icons.dirHrefOk],
+    ['iframe src unchanged', icons.iframeOk],
+    ['open label i18n key', icons.openLabelKey === 'openGoogleMaps'],
+    ['directions label i18n key', icons.dirLabelKey === 'openGoogleDirections'],
+    ['open external icon unchanged', icons.externalOpenOk],
+    ['directions external icon unchanged', icons.externalDirOk],
+  ];
+  for (const [label, ok] of iconChecks) {
+    if (!ok) fail(`Map button icon contract: ${label} — ${JSON.stringify(icons)}`);
+    else pass(`Map button icon contract: ${label}`);
+  }
+  return iconChecks.every(([, ok]) => ok);
+}
+
+async function assertMapLinkButtons(mapPage, viewportWidth, shotName, theme = 'light') {
   await mapPage.setViewportSize({ width: viewportWidth, height: 800 });
-  await mapPage.evaluate(() => document.getElementById('location')?.scrollIntoView({ block: 'start' }));
+  await mapPage.evaluate((t) => {
+    document.documentElement.setAttribute('data-theme', t);
+    document.getElementById('location')?.scrollIntoView({ block: 'start' });
+  }, theme);
   await mapPage.waitForTimeout(200);
   const checks = await mapPage.evaluate(() => {
     const open = document.getElementById('location-map-open');
@@ -2610,23 +2700,29 @@ async function assertMapLinkButtons(mapPage, viewportWidth, shotName) {
     fail(`Horizontal overflow at ${viewportWidth}px map section`);
     return false;
   }
-  await mapPage.locator('.map-links').screenshot({ path: join(artifactsDir, shotName) });
-  pass(`Screenshot ${shotName}`);
+  if (shotName) {
+    await mapPage.locator('.map-links').screenshot({ path: join(artifactsDir, shotName) });
+    pass(`Screenshot ${shotName}`);
+  }
   return true;
 }
 
 const mapBtnPage = await browser.newPage();
 await mapBtnPage.goto(base, { waitUntil: 'networkidle' });
-await assertMapLinkButtons(mapBtnPage, 390, 'map-buttons-390-light.png');
-await assertMapLinkButtons(mapBtnPage, 320, 'map-buttons-320-light.png');
+await assertMapLinkIconContract(mapBtnPage);
+await assertMapLinkButtons(mapBtnPage, 1440, 'map-buttons-1440-light.png', 'light');
+await assertMapLinkButtons(mapBtnPage, 390, 'map-buttons-390-light.png', 'light');
+await assertMapLinkButtons(mapBtnPage, 1440, 'map-buttons-1440-dark.png', 'dark');
+await assertMapLinkButtons(mapBtnPage, 390, 'map-buttons-390-dark.png', 'dark');
+await assertMapLinkButtons(mapBtnPage, 320, null, 'light');
 await mapBtnPage.close();
 
 const mapBtnBgPage = await browser.newPage();
 await mapBtnBgPage.goto(base, { waitUntil: 'networkidle' });
 await mapBtnBgPage.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
-await assertMapLinkButtons(mapBtnBgPage, 320, 'map-buttons-320-bg-light.png');
+await assertMapLinkButtons(mapBtnBgPage, 320, 'map-buttons-320-bg-light.png', 'light');
 await mapBtnBgPage.close();
-pass('Map buttons: SVG aria-hidden, rel noopener, target _blank, height ≥ 44px');
+pass('Map buttons: official icons, external link chrome, height ≥ 44px (desktop + mobile)');
 
 await page.setViewportSize({ width: 1440, height: 900 });
 await page.evaluate(() => document.getElementById('location')?.scrollIntoView({ block: 'start' }));

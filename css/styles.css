@@ -1694,6 +1694,17 @@ body.date-picker-open .sel {
 .map-link__external {
   flex-shrink: 0;
 }
+.map-link__icon--gmaps {
+  width: 14px;
+  height: 20px;
+  stroke: none;
+}
+.map-link__icon--directions {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+  stroke: none;
+}
 .map-link__external {
   opacity: 0.65;
 }
