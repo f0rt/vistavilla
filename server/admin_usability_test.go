@@ -397,3 +397,26 @@ func extractVer(t *testing.T, html string) string {
 }
 
 var errSMTPTest = errors.New("dial refused")
+
+func TestLegacyDetailOverlapPanelListsClashes(t *testing.T) {
+	e, art, _, store := newAdminTestEcho(t)
+	now := mustSofia(t, 2027, 1, 1)
+	art.setNow(now.UTC())
+	seedRes(t, store, reservation{
+		ID: "enq_a1a1a1a1a1a1a1a1", Status: "approved",
+		Checkin: "2027-01-10", Checkout: "2027-01-14", Name: "Alpha",
+		Contact: "a@example.test", ContactKind: "email", Nights: 4,
+	})
+	id := "enq_c3c3c3c3c3c3c3c3"
+	seedRes(t, store, reservation{
+		ID: id, Status: "received", Checkin: "2027-01-14", Checkout: "2027-01-17",
+		Name: "Gap Guest", Contact: "c@example.test", ContactKind: "email", Nights: 3,
+		DraftStep: "confirm", DraftAction: "approve", Version: 1,
+	})
+	cookie := loginAdmin(t, e)
+	html := getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
+	require.Contains(t, html, "overlap-panel")
+	require.Contains(t, html, "gap day")
+	require.Contains(t, html, "Earliest check-in without clash")
+	require.Contains(t, html, `name="override_buffer"`)
+}

@@ -883,12 +883,14 @@ body.date-picker-open .sel {
   font: 400 12px/1 var(--font);
 }
 .date-picker__legend-swatch--unavailable {
-  color: #7a8794;
+  color: #8794a2;
   text-decoration: line-through;
   text-decoration-thickness: 1.5px;
+  background: transparent;
+  border-color: var(--line);
 }
 [data-theme='light'] .date-picker__legend-swatch--unavailable {
-  color: #5a6470;
+  color: #646e7a;
 }
 .date-picker__legend-swatch--past {
   opacity: 0.45;
@@ -897,6 +899,9 @@ body.date-picker-open .sel {
 .date-picker__retry {
   margin-left: 4px;
   font-size: inherit;
+  min-height: 44px;
+  padding: 10px 12px;
+  vertical-align: middle;
 }
 .enquiry-modal__dates-error.is-visible {
   margin: 8px 0 4px;

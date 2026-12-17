@@ -65,7 +65,7 @@ let apiPromo = {
 /** Minimum calendar days before arrival (from /api/config). */
 let bookingLeadDays = 4;
 
-/** @type {{ loaded: boolean, loading: boolean, failed: boolean, ranges: {start:string,end:string}[], closed: string[], from: string, to: string, fetchedAt: number }} */
+/** @type {{ loaded: boolean, loading: boolean, failed: boolean, ranges: {start:string,end:string}[], closed: string[], from: string, to: string, windows: {from:string,to:string}[], fetchedAt: number }} */
 const availabilityState = {
   loaded: false,
   loading: false,
@@ -74,6 +74,7 @@ const availabilityState = {
   closed: [],
   from: '',
   to: '',
+  windows: [],
   fetchedAt: 0,
 };
 
@@ -636,27 +637,76 @@ function mergeClosedDates(existing, incoming) {
   return [...new Set([...existing, ...incoming].filter(Boolean))].sort();
 }
 
+function mergeLoadedWindows(windows, from, to) {
+  if (!from || !to || from > to) return windows;
+  const next = [...windows, { from, to }].sort((a, b) => a.from.localeCompare(b.from));
+  const out = [];
+  for (const w of next) {
+    if (!out.length || w.from > addDaysIso(out[out.length - 1].to, 1)) {
+      out.push({ from: w.from, to: w.to });
+    } else if (w.to > out[out.length - 1].to) {
+      out[out.length - 1].to = w.to;
+    }
+  }
+  return out;
+}
+
+function gapsInLoadedRange(from, to, windows) {
+  if (!from || !to || from > to) return [];
+  if (!windows.length) return [{ from, to }];
+  const gaps = [];
+  let cur = from;
+  for (const w of windows) {
+    if (w.to < cur) continue;
+    if (w.from > to) break;
+    if (w.from > cur) gaps.push({ from: cur, to: addDaysIso(w.from, -1) });
+    const nextCur = addDaysIso(w.to, 1);
+    if (nextCur > cur) cur = nextCur;
+    if (cur > to) return gaps;
+  }
+  if (cur <= to) gaps.push({ from: cur, to });
+  return gaps;
+}
+
+function isRangeFullyLoaded(from, to, windows) {
+  return gapsInLoadedRange(from, to, windows).length === 0;
+}
+
+async function fillAvailabilityGaps(from, to) {
+  let guard = 0;
+  while (guard < 24) {
+    guard += 1;
+    const gaps = gapsInLoadedRange(from, to, availabilityState.windows);
+    if (!gaps.length) return;
+    const g = gaps[0];
+    await fetchAvailabilityWindow(g.from, g.to, { force: true });
+  }
+}
+
 async function fetchAvailabilityWindow(from, to, { force = false } = {}) {
   const today = sofiaTodayIso();
   const rangeFrom = from < today ? today : from;
   const rangeTo = to;
+  const fresh = Date.now() - availabilityState.fetchedAt <= 30000;
   if (
     !force &&
     availabilityState.loaded &&
-    availabilityState.from <= rangeFrom &&
-    availabilityState.to >= rangeTo &&
-    Date.now() - availabilityState.fetchedAt <= 30000
+    fresh &&
+    isRangeFullyLoaded(rangeFrom, rangeTo, availabilityState.windows)
   ) {
     return;
   }
   if (availabilityInFlight) {
     await availabilityInFlight;
-    return;
+    const stillGaps = gapsInLoadedRange(rangeFrom, rangeTo, availabilityState.windows);
+    if (!force && fresh && stillGaps.length === 0) return;
   }
   availabilityInFlight = (async () => {
     availabilityState.loading = true;
     availabilityState.failed = false;
     dateRangePicker?.refreshAvailability?.();
+    const requestedFrom = rangeFrom;
+    const requestedTo = rangeTo;
     try {
       const q = new URLSearchParams({ from: rangeFrom, to: rangeTo });
       const res = await fetch(`/api/availability?${q}`);
@@ -666,29 +716,29 @@ async function fetchAvailabilityWindow(from, to, { force = false } = {}) {
       const newClosed = Array.isArray(data.closed) ? data.closed : [];
       const dataFrom = typeof data.from === 'string' ? data.from : rangeFrom;
       const dataTo = typeof data.to === 'string' ? data.to : rangeTo;
-      if (availabilityState.loaded && !force) {
+      if (availabilityState.loaded) {
         availabilityState.ranges = mergeStayRanges(availabilityState.ranges, newRanges);
         availabilityState.closed = mergeClosedDates(availabilityState.closed, newClosed);
         availabilityState.from =
           !availabilityState.from || dataFrom < availabilityState.from ? dataFrom : availabilityState.from;
         availabilityState.to =
-          !availabilityState.to || dataTo > availabilityState.to ? dataTo : availabilityState.to;
-      } else if (force && availabilityState.loaded) {
-        availabilityState.ranges = mergeStayRanges(availabilityState.ranges, newRanges);
-        availabilityState.closed = mergeClosedDates(availabilityState.closed, newClosed);
-        availabilityState.from =
-          !availabilityState.from || dataFrom < availabilityState.from ? dataFrom : availabilityState.from;
-        availabilityState.to =
-          !availabilityState.to || dataTo > availabilityState.to ? dataTo : availabilityState.to;
+          !availabilityState.to || dataTo > availabilityState.to ? availabilityState.to : availabilityState.to;
       } else {
         availabilityState.ranges = newRanges;
         availabilityState.closed = newClosed;
         availabilityState.from = dataFrom;
         availabilityState.to = dataTo;
       }
+      availabilityState.windows = mergeLoadedWindows(availabilityState.windows, dataFrom, dataTo);
       availabilityState.loaded = true;
       availabilityState.failed = false;
       availabilityState.fetchedAt = Date.now();
+      const gaps = gapsInLoadedRange(requestedFrom, requestedTo, availabilityState.windows);
+      if (gaps.length) {
+        queueMicrotask(() => {
+          void fillAvailabilityGaps(requestedFrom, requestedTo);
+        });
+      }
     } catch (_) {
       availabilityState.failed = true;
       if (!availabilityState.loaded) {
@@ -696,6 +746,7 @@ async function fetchAvailabilityWindow(from, to, { force = false } = {}) {
         availabilityState.closed = [];
         availabilityState.from = '';
         availabilityState.to = '';
+        availabilityState.windows = [];
       }
     } finally {
       availabilityState.loading = false;
@@ -715,7 +766,13 @@ function handleAvailabilityRefetch(hint) {
     const padTo = addDaysIso(end, 5);
     const from = padFrom < today ? today : padFrom;
     const to = padTo;
-    void fetchAvailabilityWindow(from, to, { force });
+    const gaps = availabilityState.loaded
+      ? gapsInLoadedRange(from, to, availabilityState.windows)
+      : [{ from, to }];
+    if (gaps.length === 0 && !force && Date.now() - availabilityState.fetchedAt <= 30000) return;
+    for (const g of gaps.length ? gaps : [{ from, to }]) {
+      void fetchAvailabilityWindow(g.from, g.to, { force });
+    }
     return;
   }
   let from = availabilityState.from || today;
@@ -740,6 +797,7 @@ function initDateCellTriggers() {
       closed: availabilityState.closed,
       from: availabilityState.from,
       to: availabilityState.to,
+      windows: availabilityState.windows,
       fetchedAt: availabilityState.fetchedAt,
     }),
     onRefetchRequest: (hint) => handleAvailabilityRefetch(hint),
@@ -2220,6 +2278,7 @@ if (typeof window !== 'undefined') {
       closed: availabilityState.closed,
       from: availabilityState.from,
       to: availabilityState.to,
+      windows: availabilityState.windows,
       fetchedAt: availabilityState.fetchedAt,
     }),
   };

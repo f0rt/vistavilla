@@ -195,7 +195,7 @@ func (a *adminRuntime) handleAdminList(c echo.Context) error {
 	now := a.nowTime()
 	for _, r := range rs {
 		dr := formatDisplayDate(r.Checkin) + " – " + formatDisplayDate(r.Checkout)
-		ol, blocked, _ := overlapApprovedWarning(a, r)
+		ol, blocked, _, _ := overlapApprovedWarning(a, r)
 		it := item{
 			ID: r.ID, Name: r.Name, DateRange: dr, NightsLabel: nightsLabel(r.Nights),
 			Total: euroDisplay(r.TotalEurText), Age: formatAge(now.Sub(r.ReceivedAt)),
@@ -271,7 +271,11 @@ func (a *adminRuntime) renderDetail(c echo.Context, r reservation) error {
 			overlapNew = "Another new enquiry asks for overlapping dates."
 		}
 	}
-	overlapWarn, overlapBlocked, overlapAllowOverride := overlapApprovedWarning(a, r)
+	overlapWarn, overlapBlocked, overlapAllowOverride, approveConflict := overlapApprovedWarning(a, r)
+	overlapEarliest := ""
+	if approveConflict != nil && approveConflict.EarliestCheckin != "" {
+		overlapEarliest = formatDisplayDate(approveConflict.EarliestCheckin)
+	}
 	draftAction := r.DraftAction
 	if draftAction == "" {
 		draftAction = "approve"
@@ -310,7 +314,8 @@ func (a *adminRuntime) renderDetail(c echo.Context, r reservation) error {
 		"DateRange": formatDisplayDate(r.Checkin) + " – " + formatDisplayDate(r.Checkout),
 		"Total": euroDisplay(r.TotalEurText), "PromoLabel": promo,
 		"OverlapNewLine": overlapNew, "OverlapWarning": overlapWarn, "OverlapBlocked": overlapBlocked,
-		"OverlapAllowOverride": overlapAllowOverride,
+		"OverlapAllowOverride": overlapAllowOverride, "ApproveConflict": approveConflict,
+		"OverlapEarliestDisplay": overlapEarliest,
 		"Pending": r.Pending, "PendingLine": pendingLine, "PendingSeconds": pendingSec,
 		"StatusBadge": statusBadge(r.Status), "GuestsLabel": guestsLabel(r.Adults, r.Children),
 		"NightsLabel": nightsLabel(r.Nights), "TelHref": telHref(r.Contact),

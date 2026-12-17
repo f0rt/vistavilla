@@ -119,7 +119,7 @@ const proc = spawn(serverBin, [], {
     ADMIN_HOST: 'admin.test',
     SESSION_SECRET: 'verify-test-session-secret-32chars!!',
     ADMIN_ALLOWED_EMAILS: 'admin@example.com',
-    ADMIN_NOW: '2027-01-01T12:00:00Z',
+    ADMIN_NOW: '2027-06-15T12:00:00Z',
   },
   stdio: 'pipe',
 });
@@ -130,18 +130,16 @@ for (let i = 0; i < 50; i++) {
   await new Promise((r) => setTimeout(r, 100));
 }
 
-async function setStayDates(page, checkin, checkout) {
-  await page.fill('#hero-checkin', checkin);
-  await page.fill('#hero-checkout', checkout);
-  await page.waitForTimeout(100);
+function clampAvailability(from, to, maxSpan = 120) {
+  let wf = from;
+  let wt = to;
+  const span = Math.round((Date.parse(`${wt}T00:00:00Z`) - Date.parse(`${wf}T00:00:00Z`)) / 86400000) + 1;
+  if (span > maxSpan) {
+    const end = new Date(Date.parse(`${wf}T00:00:00Z`) + (maxSpan - 1) * 86400000);
+    wt = end.toISOString().slice(0, 10);
+  }
+  return { from: wf, to: wt };
 }
-
-const fixture = {
-  from: '2027-07-01',
-  to: '2028-01-01',
-  ranges: [{ start: '2027-07-20', end: '2027-07-25' }],
-  closed: [],
-};
 
 const browser = await chromium.launch({
   args: ['--host-resolver-rules=MAP admin.test 127.0.0.1'],
@@ -149,12 +147,18 @@ const browser = await chromium.launch({
 const page = await browser.newPage();
 await page.route('**/api/availability**', async (route) => {
   const url = new URL(route.request().url());
-  const from = url.searchParams.get('from') || fixture.from;
-  const to = url.searchParams.get('to') || fixture.to;
+  const reqFrom = url.searchParams.get('from') || '2027-07-01';
+  const reqTo = url.searchParams.get('to') || '2028-01-01';
+  const { from, to } = clampAvailability(reqFrom, reqTo);
   await route.fulfill({
     status: 200,
     contentType: 'application/json',
-    body: JSON.stringify({ ...fixture, from, to }),
+    body: JSON.stringify({
+      from,
+      to,
+      ranges: [{ start: '2027-07-20', end: '2027-07-25' }],
+      closed: from <= '2027-07-22' && to >= '2027-07-22' ? ['2027-07-22'] : [],
+    }),
   });
 });
 await page.setViewportSize({ width: 390, height: 844 });
@@ -169,49 +173,56 @@ await page.waitForFunction(() => window.__vistavillaBooking?.getAvailability?.()
 
 await page.click('[data-date-trigger="hero-checkin"]');
 for (let i = 0; i < 12; i++) {
-  if ((await page.locator('button[data-iso="2027-07-20"]').count()) > 0) break;
+  if ((await page.locator('button[data-iso="2027-07-17"]').count()) > 0) break;
   await page.click('#date-picker-next');
 }
-await page.locator('#date-picker-legend').screenshot({
-  path: join(artifactsDir, 'review2-legend-390-en-light.png'),
-});
-
-await page.locator('button[data-iso="2027-07-20"]').click({ force: true });
-await page.waitForTimeout(100);
+await page.locator('button[data-iso="2027-07-17"]').click({ force: true });
+await page.waitForTimeout(120);
 await page.locator('#date-range-picker').screenshot({
-  path: join(artifactsDir, 'review2-checkout-fade-390-en-light.png'),
+  path: join(artifactsDir, 'review3-checkout-enabled-gap-390-light.png'),
 });
 
-await setStayDates(page, '2027-07-22', '2027-07-27');
-await page.click('#inline-booking-cta');
-await page.waitForSelector('#enquiry-backdrop:not([hidden])');
-await page.fill('#form-name', 'Shot Guest');
-await page.fill('#form-contact', 'shot@example.test');
-const resp = page.waitForResponse((r) => r.url().includes('/api/enquiry') && r.request().method() === 'POST');
-await page.click('#form-submit-btn');
-await resp;
-await page.locator('#enquiry-dialog').screenshot({
-  path: join(artifactsDir, 'review2-enquiry-422-top-390-en-light.png'),
-});
 await page.close();
 
-const adminPage = await browser.newPage();
-await adminPage.goto(`http://admin.test:${PORT}/admin/test-login`, { waitUntil: 'networkidle' });
-await adminPage.goto(`http://admin.test:${PORT}/admin/legacy/reservations/enq_b2b2b2b2b2b2b2b2`, {
-  waitUntil: 'networkidle',
+const retryPage = await browser.newPage();
+await retryPage.route('**/api/availability**', (route) => route.abort('failed'));
+await retryPage.setViewportSize({ width: 390, height: 844 });
+await retryPage.goto(base, { waitUntil: 'networkidle' });
+await retryPage.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'light');
+  localStorage.setItem('vistavilla_lang', 'en');
 });
+await retryPage.click('[data-date-trigger="hero-checkin"]');
+await retryPage.waitForSelector('[data-load-retry]', { timeout: 8000 });
+await retryPage.locator('#date-range-picker').screenshot({
+  path: join(artifactsDir, 'review3-try-again-390-light.png'),
+});
+await retryPage.close();
+
+const adminCtx = await browser.newContext({
+  baseURL: `http://admin.test:${PORT}`,
+});
+const adminPage = await adminCtx.newPage();
+await adminPage.goto('/auth/login', { waitUntil: 'networkidle' });
+await adminPage.locator('form[action="/auth/test-login"] button[type="submit"]').click();
+await adminPage.waitForURL(/\/admin/);
+await adminPage.goto('/admin/legacy/reservations/enq_c3c3c3c3c3c3c3c3', { waitUntil: 'networkidle' });
 await adminPage.screenshot({
-  path: join(artifactsDir, 'review2-admin-night-overlap-en-light.png'),
+  path: join(artifactsDir, 'review3-admin-gap-detail-light.png'),
   fullPage: true,
 });
-await adminPage.goto(`http://admin.test:${PORT}/admin/legacy/reservations/enq_c3c3c3c3c3c3c3c3`, {
-  waitUntil: 'networkidle',
+await adminPage.evaluate(() => {
+  document.documentElement.setAttribute('data-theme', 'dark');
+  try {
+    localStorage.setItem('vv_admin_theme', 'dark');
+  } catch (_) {}
 });
+await adminPage.reload({ waitUntil: 'networkidle' });
 await adminPage.screenshot({
-  path: join(artifactsDir, 'review2-admin-gap-override-en-light.png'),
+  path: join(artifactsDir, 'review3-admin-gap-detail-dark.png'),
   fullPage: true,
 });
 
 proc.kill();
 await browser.close();
-console.log('saved review2 screenshots to', artifactsDir);
+console.log('saved review3 screenshots to', artifactsDir);

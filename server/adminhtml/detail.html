@@ -1,11 +1,19 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>{{.R.Name}} — reservation</title>
 <link rel="stylesheet" href="/admin/static/admin.css">
+<script>
+(function () {
+  try {
+    var t = localStorage.getItem('vv_admin_theme');
+    if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* ignore */ }
+})();
+</script>
 <noscript>{{if .Pending}}<meta http-equiv="refresh" content="2">{{end}}</noscript>
 {{if .Pending}}
 <script>
@@ -96,7 +104,25 @@ document.addEventListener('DOMContentLoaded', function () {
 </dl>
 </section>
 
-{{if .OverlapWarning}}
+{{if .ApproveConflict}}
+<section class="overlap-panel" aria-labelledby="overlap-heading">
+<h2 id="overlap-heading" class="overlap-heading">Date clash</h2>
+<p class="warn-banner overlap-summary">{{.OverlapWarning}}</p>
+{{if .ApproveConflict.Clashes}}
+<ul class="overlap-clash-list">
+{{range .ApproveConflict.Clashes}}
+<li><span class="overlap-clash-with">{{.With}}</span> <span class="overlap-clash-kind">({{if eq .Kind "gap"}}gap day{{else}}{{.Kind}}{{end}})</span></li>
+{{end}}
+</ul>
+{{end}}
+{{if .ApproveConflict.EarliestCheckin}}
+<p class="meta overlap-earliest"><strong>Earliest check-in without clash:</strong> {{.OverlapEarliestDisplay}}</p>
+{{end}}
+{{if and .OverlapAllowOverride (eq .DraftAction "approve")}}
+<p class="meta overlap-override-hint">Night overlaps cannot be approved. Gap-only clashes may be approved with an explicit session override on confirm.</p>
+{{end}}
+</section>
+{{else if .OverlapWarning}}
 <p class="warn-banner">{{.OverlapWarning}}</p>
 {{end}}
 {{if .OverlapNewLine}}<p class="meta">{{.OverlapNewLine}}</p>{{end}}

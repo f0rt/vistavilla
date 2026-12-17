@@ -46,7 +46,7 @@ func handleAvailabilityAPI(store *reservationStore) echo.HandlerFunc {
 			return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid range"})
 		}
 		if wt.Before(wf) {
-			wt = wf
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid range"})
 		}
 		span := int(wt.Sub(wf).Hours()/24) + 1
 		const maxSpan = 120

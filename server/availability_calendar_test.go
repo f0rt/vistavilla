@@ -475,6 +475,14 @@ func TestRetrySendHonorsBufferOverride(t *testing.T) {
 	require.Equal(t, http.StatusFound, rec.Code, rec.Body.String())
 }
 
+func TestAvailabilityAPIRejectsInvertedRange(t *testing.T) {
+	e, _, _, _ := newAdminTestEcho(t)
+	req := publicRequest(http.MethodGet, "/api/availability?from=2027-06-15&to=2027-06-01")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+}
+
 func TestAvailabilityAPIClampsWideRange(t *testing.T) {
 	e, art, _, store := newAdminTestEcho(t)
 	now := mustSofia(t, 2027, 6, 1)
