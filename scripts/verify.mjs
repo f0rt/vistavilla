@@ -2868,6 +2868,10 @@ const badContact = await page.evaluate(() => ({
 if (!badContact.aria || !badContact.visible) fail(`Invalid contact inline error: ${JSON.stringify(badContact)}`);
 else pass('Invalid contact shows aria-invalid and visible error');
 
+await page.evaluate(() => {
+  const hp = document.getElementById('form-website');
+  if (hp) hp.value = '';
+});
 await page.fill('#form-contact', 'guest@example.com');
 const reservationCount = (raw) => {
   try {
@@ -2883,7 +2887,7 @@ const submitResp = page.waitForResponse(
     if (!r.url().includes('/api/enquiry') || r.request().method() !== 'POST') return false;
     try {
       const body = r.request().postDataJSON();
-      return body?.contact === 'guest@example.com';
+      return body?.contact === 'guest@example.com' && !String(body?.website || '').trim();
     } catch {
       return false;
     }
@@ -2892,8 +2896,10 @@ const submitResp = page.waitForResponse(
 );
 await page.click('#form-submit-btn');
 let enquiryStatus = 0;
+let submitResponse;
 try {
-  enquiryStatus = (await submitResp).status();
+  submitResponse = await submitResp;
+  enquiryStatus = submitResponse.status();
 } catch (e) {
   const dbg = await page.evaluate(() => ({
     global: document.getElementById('form-global-error')?.textContent,
@@ -2934,9 +2940,20 @@ for (let i = 0; i < 40 && countAfter <= countBefore; i += 1) {
   logAfter = existsSync(reservationsPath) ? readFileSync(reservationsPath, 'utf8').trim() : '';
   countAfter = reservationCount(logAfter);
 }
+let postDebug = {};
+try {
+  postDebug = submitResponse?.request().postDataJSON() || {};
+} catch {
+  postDebug = {};
+}
 if (countAfter <= countBefore || !logAfter.includes('guest@example.com')) {
   fail(
-    `reservations.json did not grow after valid submit (count ${countBefore}→${countAfter}, POST ${enquiryStatus})`,
+    `reservations.json did not grow after valid submit (count ${countBefore}→${countAfter}, POST ${enquiryStatus}, body ${JSON.stringify({
+      checkin: postDebug.checkin,
+      checkout: postDebug.checkout,
+      website: postDebug.website,
+      form_started_at: postDebug.form_started_at,
+    })})`,
   );
 } else pass('Valid enquiry saved to reservations.json');
 await page.keyboard.press('Escape');

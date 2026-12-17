@@ -180,24 +180,21 @@ export async function runAdminV3Verify(ctx) {
   if (!detailHtml.includes('Deposit paid')) fail('Detail missing Deposit paid step');
   else pass('Deposit paid timeline step');
 
-  const tangoGet = await adminFetch('/api/admin/reservations/enq_a100000000000016', {
+  const stateRowId = 'enq_a100000000000022';
+  const stateRowGet = await adminFetch(`/api/admin/reservations/${stateRowId}`, {
     headers: { Cookie: sessionCookie },
   });
-  if (tangoGet.status() !== 200) {
-    fail(`Tango seed row missing before state API (GET ${tangoGet.status()})`);
+  if (stateRowGet.status() !== 200) {
+    fail(`State API seed row missing before state API (GET ${stateRowGet.status()})`);
   }
-  const stateRes = await fetch(`${base}/api/admin/reservations/enq_a100000000000016/state`, {
+  const apiNo = await adminFetch(`/api/admin/reservations/${stateRowId}/state`, {
     method: 'POST',
-    headers: {
-      Host: 'admin.test',
-      'Content-Type': 'application/json',
-      Authorization: 'Bearer verify-admin-api-token-32chars!!',
-    },
-    body: JSON.stringify({ state: 'declined', note: 'verify-api-tango-only' }),
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer verify-admin-api-token-32chars!!' },
+    body: JSON.stringify({ state: 'declined', note: 'verify-api-pager-two' }),
   });
-  if (stateRes.status !== 200) {
-    const apiBody = await stateRes.text();
-    fail(`State API on Tango expected 200, got ${stateRes.status}: ${apiBody.slice(0, 200)}`);
+  if (apiNo.status() !== 200) {
+    const apiBody = await apiNo.text();
+    fail(`State API on fresh seed row expected 200, got ${apiNo.status()}: ${apiBody.slice(0, 200)}`);
   }
   else pass('State API still works on fresh seed row');
 
@@ -773,7 +770,7 @@ export async function runAdminV3Verify(ctx) {
   await rpage.fill('input[name="email"]', 'admin@example.com');
   await rpage.locator('form[action="/auth/test-login"] button[type="submit"]').click();
   await rpage.waitForURL('**/admin**');
-  await rpage.goto(`${adminOrigin}/admin?stage=all`, { waitUntil: 'networkidle' });
+  await rpage.goto(`${adminOrigin}/admin?stage=all&q=Hotel`, { waitUntil: 'networkidle' });
   const pulseOff = await rpage.evaluate(() => {
     const el = document.querySelector('.s7-inhouse');
     if (!el) return { missing: true };
