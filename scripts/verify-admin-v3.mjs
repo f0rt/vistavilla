@@ -112,7 +112,7 @@ async function assertAdminAssets(adminFetch, sessionCookie, fail, pass) {
 
 export async function runAdminV3Verify(ctx) {
   const {
-    adminFetch, sessionCookie, adminOrigin, browser, artifactsDir, pass, fail,
+    adminFetch, sessionCookie, adminOrigin, browser, artifactsDir, pass, fail, base,
   } = ctx;
 
   await assertAdminAssets(adminFetch, sessionCookie, fail, pass);
@@ -186,14 +186,18 @@ export async function runAdminV3Verify(ctx) {
   if (tangoGet.status() !== 200) {
     fail(`Tango seed row missing before state API (GET ${tangoGet.status()})`);
   }
-  const apiNo = await adminFetch('/api/admin/reservations/enq_a100000000000016/state', {
+  const stateRes = await fetch(`${base}/api/admin/reservations/enq_a100000000000016/state`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer verify-admin-api-token-32chars!!' },
+    headers: {
+      Host: 'admin.test',
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer verify-admin-api-token-32chars!!',
+    },
     body: JSON.stringify({ state: 'declined', note: 'verify-api-tango-only' }),
   });
-  if (apiNo.status() !== 200) {
-    const apiBody = await apiNo.text();
-    fail(`State API on Tango expected 200, got ${apiNo.status()}: ${apiBody.slice(0, 200)}`);
+  if (stateRes.status !== 200) {
+    const apiBody = await stateRes.text();
+    fail(`State API on Tango expected 200, got ${stateRes.status}: ${apiBody.slice(0, 200)}`);
   }
   else pass('State API still works on fresh seed row');
 

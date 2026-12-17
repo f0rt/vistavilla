@@ -2879,8 +2879,16 @@ const reservationCount = (raw) => {
 const logBefore = existsSync(reservationsPath) ? readFileSync(reservationsPath, 'utf8').trim() : '';
 const countBefore = reservationCount(logBefore);
 const submitResp = page.waitForResponse(
-  (r) => r.url().includes('/api/enquiry') && r.request().method() === 'POST',
-  { timeout: 15000 }
+  (r) => {
+    if (!r.url().includes('/api/enquiry') || r.request().method() !== 'POST') return false;
+    try {
+      const body = r.request().postDataJSON();
+      return body?.contact === 'guest@example.com';
+    } catch {
+      return false;
+    }
+  },
+  { timeout: 15000 },
 );
 await page.click('#form-submit-btn');
 let enquiryStatus = 0;

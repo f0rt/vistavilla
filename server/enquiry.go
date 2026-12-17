@@ -171,7 +171,7 @@ func handleEnquiry(cfg serverConfig, store *reservationStore) echo.HandlerFunc {
 		if started == 0 {
 			started = in.ClientTimestamp
 		}
-		if started > 0 {
+		if cfg.MinFillSeconds > 0 && started > 0 {
 			elapsed := float64(time.Now().UnixMilli()-started) / 1000
 			if elapsed < cfg.MinFillSeconds {
 				return c.JSON(http.StatusOK, map[string]bool{"ok": true})

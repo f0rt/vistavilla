@@ -121,7 +121,7 @@ export async function runAdminCalendarVerify(ctx) {
   const postRes = await adminFetch('/api/admin/closed-ranges', {
     method: 'POST',
     headers: { Cookie: sessionCookie, 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-    body: JSON.stringify({ from: '2027-02-22', to: '2027-02-22', reason: 'owner_use', note: 'verify csrf post' }),
+    body: JSON.stringify({ from: '2027-11-10', to: '2027-11-10', reason: 'owner_use', note: 'verify csrf post' }),
   });
   if (postRes.status() !== 201) fail(`Close via session POST failed: ${postRes.status()}`);
   else pass('Close range via session POST (CSRF)');
