@@ -31,8 +31,9 @@ func (a *adminRuntime) checkAPIToken(c echo.Context) (bool, error) {
 }
 
 type apiStateBody struct {
-	State string `json:"state"`
-	Note  string `json:"note"`
+	State          string `json:"state"`
+	Note           string `json:"note"`
+	OverrideBuffer bool   `json:"override_buffer"`
 }
 
 func (a *adminRuntime) handleAPISetState(c echo.Context) error {
@@ -70,6 +71,7 @@ func (a *adminRuntime) handleAPISetState(c echo.Context) error {
 
 	var effBefore string
 	var overlapMsg string
+	var overlapConflict *approveConflict
 	err := a.store.mutate(func(doc *reservationsDoc) error {
 		i, err := docFind(doc, id)
 		if err != nil {
@@ -84,12 +86,13 @@ func (a *adminRuntime) handleAPISetState(c echo.Context) error {
 			if r.Checkin == "" || r.Checkout == "" {
 				return errMissingDates
 			}
-			other, err := overlapBlockingDoc(doc, r.ID, r.Checkin, r.Checkout, now)
-			if err != nil {
-				return err
-			}
-			if other != nil {
-				overlapMsg = fmtOverlapErr(*other)
+			conflict, msg := detectApproveConflict(doc, r.ID, r.Checkin, r.Checkout, now)
+			if conflict != nil {
+				if body.OverrideBuffer {
+					// token/API path never honors override
+				}
+				overlapMsg = msg
+				overlapConflict = conflict
 				return errOverlapBlock
 			}
 		}
@@ -125,7 +128,7 @@ func (a *adminRuntime) handleAPISetState(c echo.Context) error {
 		return c.JSON(http.StatusConflict, map[string]string{"error": "dates missing"})
 	}
 	if errors.Is(err, errOverlapBlock) {
-		return c.JSON(http.StatusConflict, map[string]string{"error": overlapMsg})
+		return c.JSON(http.StatusConflict, approveConflictJSON(overlapMsg, overlapConflict))
 	}
 	if err != nil {
 		return serveNotFound(c)

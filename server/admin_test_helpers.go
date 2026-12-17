@@ -74,6 +74,7 @@ func newAdminTestEcho(t *testing.T) (*echo.Echo, *adminRuntime, *fakeMailer, *re
 	api.POST("/newsletter", handleNewsletter(cfg))
 	api.GET("/promo", handlePromoAPI(cfg.BookingPromo))
 	api.GET("/config", handleConfigAPI(cfg.BookingRules))
+	api.GET("/availability", handleAvailabilityAPI(store))
 
 	return e, art, fake, store
 }

@@ -123,6 +123,7 @@ func main() {
 	api := e.Group("/api")
 	api.GET("/promo", handlePromoAPI(cfg.BookingPromo))
 	api.GET("/config", handleConfigAPI(cfg.BookingRules))
+	api.GET("/availability", handleAvailabilityAPI(store))
 	if rateMax > 0 {
 		api.POST("/enquiry", handleEnquiry(cfg, store), enquiryLimiter)
 		api.POST("/newsletter", handleNewsletter(cfg), enquiryLimiter)

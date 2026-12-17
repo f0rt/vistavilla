@@ -63,12 +63,13 @@ func overlapApprovedWarning(a *adminRuntime, r reservation) (line string, blocke
 	if normalizeStoredStatus(r.Status) != "received" || r.Checkin == "" || r.Checkout == "" {
 		return "", false
 	}
-	other, err := a.store.approvedOverlap(r.ID, r.Checkin, r.Checkout)
-	if err != nil || other == nil {
+	a.store.mu.Lock()
+	conflict, msg := detectApproveConflict(&a.store.doc, r.ID, r.Checkin, r.Checkout, a.nowTime())
+	a.store.mu.Unlock()
+	if conflict == nil {
 		return "", false
 	}
-	dr := formatDisplayDate(other.Checkin) + "–" + formatDisplayDate(other.Checkout)
-	return fmt.Sprintf("Overlaps %s %s", other.Name, dr), true
+	return msg, true
 }
 
 func formatHistoryList(h []historyEntry) template.HTML {

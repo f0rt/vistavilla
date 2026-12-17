@@ -48,14 +48,17 @@ func (a *adminRuntime) completePendingLocked(r *reservation, now time.Time) {
 			r.Pending = nil
 			return
 		}
-		other, err := a.store.approvedOverlap(r.ID, r.Checkin, r.Checkout)
-		if err != nil || other != nil {
-			r.Pending = nil
-			r.History = append(r.History, historyEntry{
-				At: now, Action: "blocked_overlap", Actor: actor,
-			})
-			r.Version++
-			return
+		if !r.ApprovedBufferOverride {
+			now := a.nowTime()
+			conflict, _ := detectApproveConflict(&a.store.doc, r.ID, r.Checkin, r.Checkout, now)
+			if conflict != nil {
+				r.Pending = nil
+				r.History = append(r.History, historyEntry{
+					At: now, Action: "blocked_overlap", Actor: actor,
+				})
+				r.Version++
+				return
+			}
 		}
 	}
 
@@ -144,6 +147,5 @@ func resultLine(r reservation, lang string) string {
 
 func overlapBlockedMessage(lang string, other reservation) string {
 	_ = lang
-	dr := formatDisplayDate(other.Checkin) + "–" + formatDisplayDate(other.Checkout)
-	return fmt.Sprintf("These dates overlap an approved stay with %s (%s). Approve is blocked. Deny is still available.", other.Name, dr)
+	return bufferConflictMessage(other)
 }

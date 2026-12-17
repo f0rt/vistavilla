@@ -29,7 +29,7 @@ func (a *adminRuntime) handleRetrySend(c echo.Context) error {
 			return errVersionConflict
 		}
 		if r.Decision.Action == "approve" {
-			other, err := approvedOverlapDoc(doc, r.ID, r.Checkin, r.Checkout)
+			other, err := approvedOverlapDoc(doc, r.ID, r.Checkin, r.Checkout, a.nowTime())
 			if err != nil {
 				return err
 			}
