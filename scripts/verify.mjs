@@ -2911,8 +2911,11 @@ if (!mapTitleEn || !/map/i.test(mapTitleEn)) {
 } else pass('Map iframe title localized (EN)');
 await page.locator('.site-header [data-lang-btn="bg"]').click({ force: true });
 await page.waitForTimeout(80);
-await page.waitForTimeout(150);
-const logAfter = existsSync(reservationsPath) ? readFileSync(reservationsPath, 'utf8').trim() : '';
+let logAfter = existsSync(reservationsPath) ? readFileSync(reservationsPath, 'utf8').trim() : '';
+for (let i = 0; i < 40 && (!logAfter || logAfter === logBefore); i += 1) {
+  await page.waitForTimeout(100);
+  logAfter = existsSync(reservationsPath) ? readFileSync(reservationsPath, 'utf8').trim() : '';
+}
 if (!logAfter || logAfter === logBefore) fail('reservations.json did not grow after valid submit');
 else pass('Valid enquiry saved to reservations.json');
 await page.keyboard.press('Escape');
