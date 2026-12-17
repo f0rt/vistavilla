@@ -2947,8 +2947,16 @@ try {
   postDebug = {};
 }
 if (countAfter <= countBefore || !logAfter.includes('guest@example.com')) {
+  let servEnv = '';
+  try {
+    if (serverProc?.pid) {
+      servEnv = readFileSync(`/proc/${serverProc.pid}/environ`, 'utf8');
+    }
+  } catch {
+  }
+  const resPath = servEnv.match(/RESERVATIONS_PATH=([^\\0]+)/)?.[1] || '(unknown)';
   fail(
-    `reservations.json did not grow after valid submit (count ${countBefore}→${countAfter}, POST ${enquiryStatus}, body ${JSON.stringify({
+    `reservations.json did not grow after valid submit (count ${countBefore}→${countAfter}, POST ${enquiryStatus}, store ${resPath}, read ${reservationsPath}, body ${JSON.stringify({
       checkin: postDebug.checkin,
       checkout: postDebug.checkout,
       website: postDebug.website,

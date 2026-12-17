@@ -181,6 +181,14 @@ export async function runAdminV3Verify(ctx) {
   else pass('Deposit paid timeline step');
 
   const stateRowId = 'enq_a100000000000022';
+  const stateRouteProbe = await adminFetch(`/api/admin/reservations/${stateRowId}/state`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  if (stateRouteProbe.status() === 404) {
+    fail('State API route returned 404 without token (ADMIN_API_TOKEN missing on server?)');
+  }
   const stateRowGet = await adminFetch(`/api/admin/reservations/${stateRowId}`, {
     headers: { Cookie: sessionCookie },
   });
