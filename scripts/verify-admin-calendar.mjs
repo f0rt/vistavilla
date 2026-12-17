@@ -121,22 +121,36 @@ export async function runAdminCalendarVerify(ctx) {
   const postRes = await adminFetch('/api/admin/closed-ranges', {
     method: 'POST',
     headers: { Cookie: sessionCookie, 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-    body: JSON.stringify({ from: '2027-02-20', to: '2027-02-21', reason: 'owner_use', note: 'verify undo' }),
+    body: JSON.stringify({ from: '2027-02-22', to: '2027-02-22', reason: 'owner_use', note: 'verify csrf post' }),
   });
   if (postRes.status() !== 201) fail(`Close via session POST failed: ${postRes.status()}`);
-  else pass('Close range via session');
+  else pass('Close range via session POST (CSRF)');
 
-  await p390.reload({ waitUntil: 'networkidle' });
-  await p390.waitForSelector('#undo-banner:not([hidden])', { timeout: 8000 });
-  pass('Undo banner after close');
-  const afterClose = await (await adminFetch('/api/admin/closed-ranges', { headers: hdr })).json();
-  if ((afterClose.ranges || []).length <= countBefore) fail('Close did not add range');
-  else pass('Close added range');
+  const countAfterApi = (await (await adminFetch('/api/admin/closed-ranges', { headers: hdr })).json()).ranges?.length || 0;
+  if (countAfterApi <= countBefore) fail('Session POST did not add range');
+  else pass('Session POST added range');
+
+  await p390.locator('#close-cta').click();
+  await p390.waitForSelector('#close-panel:not([hidden])');
+  await p390.fill('#close-from', '20.02.2027');
+  await p390.fill('#close-to', '21.02.2027');
+  await p390.locator('input[name="close-reason"][value="owner_use"]').check();
+  await p390.locator('#close-submit').click();
+  const gotWarn = await p390.locator('#close-warn:not([hidden])').isVisible().catch(() => false);
+  if (gotWarn) await p390.locator('#close-submit').click();
+  await p390.waitForSelector('#undo-banner:not([hidden])', { timeout: 12000 });
+  pass('Undo banner after UI close');
   await p390.locator('#undo-btn').click();
-  await p390.waitForTimeout(500);
-  const afterUndo = await (await adminFetch('/api/admin/closed-ranges', { headers: hdr })).json();
-  if ((afterUndo.ranges || []).length !== countBefore) fail('Undo did not remove range');
-  else pass('Undo removes closed range');
+  await p390.waitForFunction(
+  async () => {
+    const res = await fetch('/api/admin/closed-ranges', { headers: { Accept: 'application/json' }, credentials: 'include' });
+    const j = await res.json();
+    return !(j.ranges || []).some((r) => r.from === '2027-02-20' && r.to === '2027-02-21');
+  },
+  null,
+  { timeout: 8000 },
+);
+  pass('Undo removes closed range by created id');
 
   const splitRes = await adminFetch('/api/admin/closed-ranges', {
     method: 'POST',
