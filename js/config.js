@@ -40,8 +40,7 @@ export const SITE_CONFIG = {
       lng: 23.4252059,
     },
     coordQuery: '41.8880796,23.4252059',
-    googleMapsSearchUrl:
-      'https://www.google.com/maps/search/?api=1&query=41.8880796,23.4252059',
+    googleMapsSearchUrl: 'https://g.page/r/Ca0il3m11YkZEBM',
     googleMapsDirectionsUrl:
       'https://www.google.com/maps/dir/?api=1&destination=41.8880796,23.4252059',
     mapEmbedUrl: 'https://maps.google.com/maps?q=41.8880796,23.4252059&z=15&output=embed',

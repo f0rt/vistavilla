@@ -2523,20 +2523,58 @@ if (
 } else pass('Date triggers aria-describedby booking lead note');
 
 const COORD_Q = '41.8880796,23.4252059';
+const OFFICIAL_GPAGE = 'https://g.page/r/Ca0il3m11YkZEBM';
+const HAS_MAP_CID = 'https://www.google.com/maps?cid=1840236898163303085';
 const locHtml = readFileSync(join(root, 'index.html'), 'utf8');
 if (!locHtml.includes(COORD_Q)) fail(`index.html missing villa coordinates ${COORD_Q}`);
 else pass(`index.html uses villa coordinates ${COORD_Q}`);
+
+const staticOpenMatch = locHtml.match(
+  /id="location-map-open"\s+href="([^"]+)"/,
+);
+if (!staticOpenMatch || staticOpenMatch[1] !== OFFICIAL_GPAGE) {
+  fail(
+    `Static #location-map-open href: expected ${OFFICIAL_GPAGE}, got ${staticOpenMatch?.[1] ?? 'missing'}`,
+  );
+} else pass('Static #location-map-open href is official Google Business listing');
+
+const ldJsonMatch = locHtml.match(/<script type="application\/ld\+json">\s*([\s\S]*?)\s*<\/script>/);
+if (!ldJsonMatch) fail('index.html missing JSON-LD script');
+else {
+  let ld;
+  try {
+    ld = JSON.parse(ldJsonMatch[1]);
+  } catch (e) {
+    fail(`JSON-LD parse error: ${e.message}`);
+    ld = null;
+  }
+  if (ld) {
+    if (ld.hasMap !== HAS_MAP_CID) {
+      fail(`JSON-LD hasMap: expected ${HAS_MAP_CID}, got ${ld.hasMap}`);
+    } else pass('JSON-LD hasMap is canonical Google Maps CID URL');
+    const sameAs = Array.isArray(ld.sameAs) ? ld.sameAs : [];
+    if (!sameAs.includes(OFFICIAL_GPAGE)) {
+      fail(`JSON-LD sameAs missing ${OFFICIAL_GPAGE}: ${JSON.stringify(sameAs)}`);
+    } else pass('JSON-LD sameAs includes official g.page listing');
+  }
+}
+
 const mapLinks = await page.evaluate((needle) => {
   const iframe = document.getElementById('location-map-embed');
   const directions = document.getElementById('location-map-directions');
+  const open = document.getElementById('location-map-open');
   return {
     iframe: iframe?.src?.includes(needle) ?? false,
     directions: directions?.href?.includes(needle) ?? false,
+    openHref: open?.href ?? '',
   };
 }, COORD_Q);
 if (!mapLinks.iframe || !mapLinks.directions) {
   fail(`Map embed or directions missing coordinates: ${JSON.stringify(mapLinks)}`);
 } else pass('Map iframe src and directions href contain villa coordinates');
+if (mapLinks.openHref !== OFFICIAL_GPAGE) {
+  fail(`After JS #location-map-open href: expected ${OFFICIAL_GPAGE}, got ${mapLinks.openHref}`);
+} else pass('After JS #location-map-open href is official Google Business listing');
 
 async function assertMapLinkButtons(mapPage, viewportWidth, shotName) {
   await mapPage.setViewportSize({ width: viewportWidth, height: 800 });
