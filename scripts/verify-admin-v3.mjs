@@ -74,7 +74,22 @@ export function buildVerifyStressReservationsSeed() {
       total_eur_text: '400', lang: 'en', history: h([{ at: t(`2026-09-${String(10 + i).padStart(2, '0')}T10:00:00Z`), action: 'received' }]),
     });
   }
-  return { schema_version: 2, reservations: [...base.reservations, ...stress] };
+  const calPending = {
+    id: 'enq_cal_pending0001', version: 1, received_at: t('2026-12-10T10:00:00Z'), status: 'received',
+    name: 'Test Guest Calendar Pending', contact: 'cal.pending.fake@example.test', contact_kind: 'email',
+    checkin: '2027-01-15', checkout: '2027-01-17', adults: 2, children: 0, nights: 2, total_eur_text: '500', lang: 'en',
+    history: h([{ at: t('2026-12-10T10:00:00Z'), action: 'received' }]),
+  };
+  return {
+    schema_version: 2,
+    reservations: [...base.reservations, ...stress, calPending],
+    closed_ranges: [
+      { id: 'cr_v_owner01', from: '2027-01-18', to: '2027-01-19', reason: 'owner_use', note: 'Family visit (verify)', closed_by: 'admin session', closed_at: t('2026-12-01T10:15:00Z') },
+      { id: 'cr_v_maint01', from: '2027-01-29', to: '2027-01-29', reason: 'maintenance', note: 'Boiler service (verify)', closed_by: 'admin session', closed_at: t('2026-12-01T11:00:00Z') },
+      { id: 'cr_v_other01', from: '2027-01-30', to: '2027-01-31', reason: 'other', closed_by: 'admin session', closed_at: t('2026-12-01T11:30:00Z') },
+      { id: 'cr_v_clean01', from: '2027-02-14', to: '2027-02-14', reason: 'cleaning', note: 'Manual cleaning (verify)', closed_by: 'admin session', closed_at: t('2026-12-01T12:00:00Z') },
+    ],
+  };
 }
 
 async function assertAdminHtmlPage({ adminFetch, sessionCookie, path, fail, pass, label }) {

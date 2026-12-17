@@ -47,6 +47,7 @@ func registerAdminRoutes(e *echo.Echo, a *adminRuntime, oauthLimiter echo.Middle
 
 	e.GET("/admin/static/admin.css", handleAdminCSS, gate, noindex)
 	e.GET("/admin/static/panel.css", handlePanelCSS, gate, noindex)
+	e.GET("/admin/static/calendar.js", handleCalendarJS, gate, noindex)
 	e.GET("/auth/login", a.handleAuthLogin, gate, noindex)
 	e.GET("/auth/denied", a.handleAuthDenied, gate, noindex)
 	e.GET("/auth/google", a.handleAuthGoogle, gate, noindex, oauthLimiter)
@@ -61,6 +62,8 @@ func registerAdminRoutes(e *echo.Echo, a *adminRuntime, oauthLimiter echo.Middle
 	e.GET("/admin/contacts", a.handlePanelContacts, gate, noindex, sess)
 	e.GET("/admin/contacts/:key", a.handlePanelContact, gate, noindex, sess)
 	e.GET("/admin/reservations/:id", a.handlePanelReservation, gate, noindex, sess)
+
+	a.registerCalendarRoutes(e, gate, noindex, sess, sessOrRead)
 
 	e.GET("/admin/legacy", a.handleAdminList, gate, noindex, sess, legacy)
 	e.GET("/admin/legacy/reservations/:id", a.handleAdminDetail, gate, noindex, sess, legacy)

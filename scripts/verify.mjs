@@ -3,6 +3,7 @@ import { execSync, spawn } from 'child_process';
 import { readFileSync, statSync, mkdirSync, readdirSync, existsSync, unlinkSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { buildVerifyStressReservationsSeed, runAdminV3Verify } from './verify-admin-v3.mjs';
+import { runAdminCalendarVerify } from './verify-admin-calendar.mjs';
 import { fileURLToPath } from 'url';
 import { tmpdir } from 'os';
 
@@ -4215,8 +4216,8 @@ const adminApi = await playwrightRequest.newContext({
 async function adminFetch(path, opts = {}) {
   const method = (opts.method || 'GET').toUpperCase();
   const headers = opts.headers || {};
-  if (method === 'GET') return adminApi.get(path, { headers });
-  return adminApi.post(path, {
+  return adminApi.fetch(path, {
+    method,
     headers,
     data: opts.body,
     maxRedirects: opts.redirect === 'manual' ? 0 : undefined,
@@ -4295,6 +4296,16 @@ await runAdminV3Verify({
   pass,
   fail,
   base,
+});
+
+await runAdminCalendarVerify({
+  adminFetch,
+  sessionCookie,
+  adminOrigin: `http://admin.test:${PORT}`,
+  browser,
+  artifactsDir,
+  pass,
+  fail,
 });
 
 
