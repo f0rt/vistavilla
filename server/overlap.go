@@ -118,21 +118,33 @@ func conflictWithLine(other reservation) string {
 	return other.Name + " (" + dr + ")"
 }
 
-func bufferConflictMessage(other reservation) string {
-	return "These dates overlap an approved stay with " + conflictWithLine(other) +
-		", including the one-day gap between stays. Approve is blocked. Deny is still available."
-}
-
-func closedConflictMessage(from, to string) string {
-	if from == to {
-		return "These dates include a closed day (" + formatDisplayDate(from) +
-			"). Approve is blocked. Deny is still available."
+func apiOverrideTail(forAPIToken bool) string {
+	if forAPIToken {
+		return " Overrides are only possible in the admin session."
 	}
-	return "These dates include closed days (" + formatDisplayDate(from) + " - " + formatDisplayDate(to) +
-		"). Approve is blocked. Deny is still available."
+	return ""
 }
 
-func detectApproveConflict(doc *reservationsDoc, exceptID, checkin, checkout string, now time.Time) (*approveConflict, string) {
+func bufferConflictMessage(other reservation, earliestCheckin string, forAPIToken bool) string {
+	msg := "These dates overlap an approved stay with " + conflictWithLine(other) +
+		", including the one free day between stays. The earliest possible check-in after that stay is " + earliestCheckin +
+		". You can still approve with an explicit override from the admin."
+	return msg + apiOverrideTail(forAPIToken)
+}
+
+func closedConflictMessage(from, to string, forAPIToken bool) string {
+	var msg string
+	if from == to {
+		msg = "These dates include a closed day (" + formatDisplayDate(from) +
+			"). You can still approve with an explicit override from the admin."
+	} else {
+		msg = "These dates include closed days (" + formatDisplayDate(from) + " - " + formatDisplayDate(to) +
+			"). You can still approve with an explicit override from the admin."
+	}
+	return msg + apiOverrideTail(forAPIToken)
+}
+
+func detectApproveConflict(doc *reservationsDoc, exceptID, checkin, checkout string, now time.Time, forAPIToken bool) (*approveConflict, string) {
 	closed := flattenClosedDates(doc.ClosedRanges)
 	if nights, from, to := closedNightsOverlap(checkin, checkout, closed); nights {
 		ec, _ := addIsoDays(to, 1)
@@ -149,7 +161,7 @@ func detectApproveConflict(doc *reservationsDoc, exceptID, checkin, checkout str
 			Kind:            "closed",
 			With:            with,
 			EarliestCheckin: ec,
-		}, closedConflictMessage(from, to)
+		}, closedConflictMessage(from, to, forAPIToken)
 	}
 	for i := range doc.Reservations {
 		r := &doc.Reservations[i]
@@ -169,7 +181,7 @@ func detectApproveConflict(doc *reservationsDoc, exceptID, checkin, checkout str
 				Kind:            "buffer",
 				With:            conflictWithLine(*r),
 				EarliestCheckin: earliest,
-			}, bufferConflictMessage(*r)
+			}, bufferConflictMessage(*r, earliest, forAPIToken)
 		}
 	}
 	return nil, ""
@@ -185,7 +197,7 @@ func datesUnavailableForEnquiry(doc *reservationsDoc, checkin, checkout string, 
 	if checkin == "" || checkout == "" {
 		return false
 	}
-	if _, msg := detectApproveConflict(doc, "", checkin, checkout, now); msg != "" {
+	if _, msg := detectApproveConflict(doc, "", checkin, checkout, now, false); msg != "" {
 		return true
 	}
 	return false

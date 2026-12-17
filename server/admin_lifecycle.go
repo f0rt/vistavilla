@@ -359,5 +359,6 @@ func apiConflictJSON(effective string, r reservation, now time.Time) map[string]
 }
 
 func fmtOverlapErr(other reservation) string {
-	return bufferConflictMessage(other)
+	earliest, _ := addIsoDays(other.Checkout, 2)
+	return bufferConflictMessage(other, earliest, true)
 }

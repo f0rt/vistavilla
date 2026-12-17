@@ -3687,8 +3687,38 @@ async function assertAvailabilityChecks10to14(browserInst) {
       const text = legend.textContent?.trim() || '';
       return { ok: text.length > 8, text };
     });
-    if (!legendOk.ok) fail(`Check 10 legend (${width}px ${lang} ${theme}): ${JSON.stringify(legendOk)}`);
-    else pass(`Check 10 legend present (${width}px ${lang} ${theme})`);
+    if (!legendOk.ok) fail(`Check 10 legend layout (${width}px ${lang} ${theme}): ${JSON.stringify(legendOk)}`);
+    else pass(`Check 10 legend layout (${width}px ${lang} ${theme})`);
+
+    const LEGEND_COPY = {
+      bg: {
+        unavailable: 'Заето, затворено или ден между резервации',
+        past: 'Минала дата или твърде скоро',
+      },
+      en: {
+        unavailable: 'Booked, closed or gap day between stays',
+        past: 'Past or too soon to book',
+      },
+    };
+    const legendCopy = await ap.evaluate(() => {
+      const texts = [...document.querySelectorAll('#date-picker-legend [data-i18n]')].map(
+        (el) => el.textContent?.trim() || '',
+      );
+      const pastSw = document.querySelector('.date-picker__legend-swatch--past');
+      const strikeSw = document.querySelector('.date-picker__legend-swatch--unavailable');
+      const pastOp = pastSw ? parseFloat(getComputedStyle(pastSw).opacity) : 0;
+      const strikeDeco = strikeSw ? getComputedStyle(strikeSw).textDecorationLine : '';
+      return { texts, pastOp, strikeDeco };
+    });
+    const want = LEGEND_COPY[lang];
+    const copyOk =
+      legendCopy.texts[0] === want.unavailable &&
+      legendCopy.texts[1] === want.past &&
+      legendCopy.pastOp >= 0.44 &&
+      legendCopy.pastOp <= 0.46 &&
+      legendCopy.strikeDeco.includes('line-through');
+    if (!copyOk) fail(`Check 12 legend copy (${width}px ${lang} ${theme}): ${JSON.stringify({ legendCopy, want })}`);
+    else pass(`Check 12 legend copy exact (${width}px ${lang} ${theme})`);
 
     const julyStrike = await ap.evaluate(() => {
       const audit = (iso) => {
@@ -3767,8 +3797,8 @@ async function assertAvailabilityChecks10to14(browserInst) {
       return { enabled, sample };
     });
     if (checkout1718.enabled.length !== 1 || checkout1718.enabled[0] !== '2027-07-18') {
-      fail(`Check 12 checkout Jul 17→18 only (${width}px ${lang} ${theme}): ${JSON.stringify(checkout1718)}`);
-    } else pass(`Check 12 checkout after 17 Jul only 18 Jul (${width}px ${lang} ${theme})`);
+      fail(`Check 13 checkout Jul 17→18 only (${width}px ${lang} ${theme}): ${JSON.stringify(checkout1718)}`);
+    } else pass(`Check 13 checkout after 17 Jul only 18 Jul (${width}px ${lang} ${theme})`);
 
     await ap.click('[data-date-trigger="hero-checkin"]');
     await ap.waitForTimeout(60);
@@ -3787,8 +3817,8 @@ async function assertAvailabilityChecks10to14(browserInst) {
       return { enabled, states };
     });
     if (checkoutAug.enabled.length !== 1 || checkoutAug.enabled[0] !== '2027-08-10') {
-      fail(`Check 13 checkout Aug 9→10 only (${width}px ${lang} ${theme}): ${JSON.stringify(checkoutAug)}`);
-    } else pass(`Check 13 checkout after 9 Aug only 10 Aug (${width}px ${lang} ${theme})`);
+      fail(`Check 14 checkout Aug 9→10 only (${width}px ${lang} ${theme}): ${JSON.stringify(checkoutAug)}`);
+    } else pass(`Check 14 checkout after 9 Aug only 10 Aug (${width}px ${lang} ${theme})`);
 
     const navSize = await ap.evaluate(() => {
       const prev = document.getElementById('date-picker-prev');
@@ -3800,8 +3830,8 @@ async function assertAvailabilityChecks10to14(browserInst) {
       return { prev: measure(prev), next: measure(next) };
     });
     if (navSize.prev.w !== 44 || navSize.prev.h !== 44 || navSize.next.w !== 44 || navSize.next.h !== 44) {
-      fail(`Check 14 picker nav not 44px (${width}px ${lang} ${theme}): ${JSON.stringify(navSize)}`);
-    } else pass(`Check 14 picker nav 44×44px (${width}px ${lang} ${theme})`);
+      fail(`Check 15 picker nav not 44px (${width}px ${lang} ${theme}): ${JSON.stringify(navSize)}`);
+    } else pass(`Check 15 picker nav 44×44px (${width}px ${lang} ${theme})`);
 
     await ap.close();
   }
@@ -3827,8 +3857,8 @@ async function assertAvailabilityChecks10to14(browserInst) {
     };
   });
   if (!mayLeadAudit.mayOpen || mayLeadAudit.strikeCount > 0) {
-    fail(`Check 14 May 2027 empty availability lead test: ${JSON.stringify(mayLeadAudit)}`);
-  } else pass('Check 14 May 2027 lead window ok with empty availability');
+    fail(`Check 16 May 2027 empty availability lead test: ${JSON.stringify(mayLeadAudit)}`);
+  } else pass('Check 16 May 2027 lead window ok with empty availability');
   await mayLead.close();
 }
 

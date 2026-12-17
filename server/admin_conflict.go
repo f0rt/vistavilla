@@ -18,7 +18,7 @@ func (a *adminRuntime) renderApproveConflict(c echo.Context, msg string, conflic
 	if wantsJSON(c) {
 		return c.JSON(http.StatusConflict, approveConflictJSON(msg, conflict))
 	}
-	return a.renderAdminMessage(c, http.StatusConflict, "Approve blocked", msg, r)
+	return a.renderAdminMessage(c, http.StatusConflict, "Dates overlap", msg, r)
 }
 
 func wantsJSON(c echo.Context) bool {

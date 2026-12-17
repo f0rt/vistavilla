@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"github.com/labstack/echo/v4"
@@ -34,8 +33,8 @@ func (a *adminRuntime) handleRetrySend(c echo.Context) error {
 				return err
 			}
 			if other != nil {
-				dr := formatDisplayDate(other.Checkin) + "–" + formatDisplayDate(other.Checkout)
-				overlapMsg = fmt.Sprintf("These dates overlap an approved stay (%s). Approve is blocked.", dr)
+				earliest, _ := addIsoDays(other.Checkout, 2)
+				overlapMsg = bufferConflictMessage(*other, earliest, false)
 				return errOverlapBlock
 			}
 		}
@@ -59,7 +58,7 @@ func (a *adminRuntime) handleRetrySend(c echo.Context) error {
 	})
 	if err == errOverlapBlock {
 		r, _ := a.store.get(id)
-		return a.renderAdminMessage(c, http.StatusConflict, "Approve blocked", overlapMsg, r)
+		return a.renderAdminMessage(c, http.StatusConflict, "Dates overlap", overlapMsg, r)
 	}
 	if err == errVersionConflict {
 		return c.String(http.StatusConflict, conflictMsg)

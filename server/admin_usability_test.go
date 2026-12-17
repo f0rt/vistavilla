@@ -202,7 +202,7 @@ func TestPhoneConfirmRecordsPhoneChannel(t *testing.T) {
 	require.Equal(t, 0, fake.count())
 }
 
-func TestOverlapConfirmStepDisablesApprove(t *testing.T) {
+func TestOverlapConfirmStepShowsOverride(t *testing.T) {
 	e, _, _, store := newAdminTestEcho(t)
 	a := baseRes("enq_00000000aaaaaaa1")
 	a.Status = "approved"
@@ -219,8 +219,8 @@ func TestOverlapConfirmStepDisablesApprove(t *testing.T) {
 	flowPreviewApprove(t, e, cookie, b.ID)
 	html := getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+b.ID)
 	require.Contains(t, html, "Confirm")
-	require.Contains(t, html, "disabled")
-	require.Contains(t, html, "Approve blocked by overlap")
+	require.Contains(t, html, "override_buffer")
+	require.Contains(t, html, "explicit override from the admin")
 }
 
 func TestNotSentShowsPlainLanguageAndRetry(t *testing.T) {

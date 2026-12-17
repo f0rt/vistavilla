@@ -24,6 +24,7 @@ func (a *adminRuntime) registerClosedRangeAPI(e *echo.Echo, gate, noindex echo.M
 	write := a.requireWriteSessionCSRFOrAPIToken()
 	e.GET("/api/admin/closed-ranges", a.handleAPIListClosedRanges, gate, noindex, sessOrRead)
 	e.POST("/api/admin/closed-ranges", a.handleAPIPostClosedRange, gate, noindex, write)
+	e.PATCH("/api/admin/closed-ranges/:id", a.handleAPIPatchClosedRange, gate, noindex, write)
 	e.DELETE("/api/admin/closed-ranges/:id", a.handleAPIDeleteClosedRange, gate, noindex, write)
 	e.DELETE("/api/admin/closed-ranges/:id/days/:date", a.handleAPIDeleteClosedDay, gate, noindex, write)
 	e.GET("/api/admin/buffer-conflict-count", a.handleAPIBufferConflictCount, gate, noindex, sessOrRead)
@@ -32,6 +33,10 @@ func (a *adminRuntime) registerClosedRangeAPI(e *echo.Echo, gate, noindex echo.M
 func (a *adminRuntime) requireWriteSessionCSRFOrAPIToken() echo.MiddlewareFunc {
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c echo.Context) error {
+			if tok, ok := bearerCredential(c.Request().Header.Get("Authorization")); ok &&
+				a.admin.ReadToken != "" && bearerTokenOK(tok, a.admin.ReadToken) {
+				return c.JSON(http.StatusForbidden, map[string]string{"error": "forbidden"})
+			}
 			if sess, ok := getSession(c, a.admin); ok {
 				c.Set("adminSession", sess)
 				if !csrfOK(c, sess) {
@@ -49,6 +54,13 @@ func (a *adminRuntime) requireWriteSessionCSRFOrAPIToken() echo.MiddlewareFunc {
 			return next(c)
 		}
 	}
+}
+
+func (a *adminRuntime) closedRangeActor(c echo.Context) string {
+	if _, ok := c.Get("adminSession").(sessionPayload); ok {
+		return "admin session"
+	}
+	return "api token"
 }
 
 func (a *adminRuntime) handleAPIListClosedRanges(c echo.Context) error {
@@ -78,7 +90,7 @@ func (a *adminRuntime) handleAPIPostClosedRange(c echo.Context) error {
 	now := a.nowTime()
 	var resp closedRangesResponse
 	err = a.store.mutate(func(doc *reservationsDoc) error {
-		_, warns, err := addClosedRange(doc, from, to, reason, note, now)
+		_, warns, err := addClosedRange(doc, from, to, reason, note, a.closedRangeActor(c), now)
 		if err != nil {
 			return err
 		}
@@ -93,6 +105,44 @@ func (a *adminRuntime) handleAPIPostClosedRange(c echo.Context) error {
 		resp.Ranges = []closedRange{}
 	}
 	return c.JSON(http.StatusCreated, resp)
+}
+
+func (a *adminRuntime) handleAPIPatchClosedRange(c echo.Context) error {
+	id := c.Param("id")
+	var body closedRangePostBody
+	if err := json.NewDecoder(c.Request().Body).Decode(&body); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid json"})
+	}
+	from, to, err := parseClosedRangeBody(body.From, body.To)
+	if err != nil {
+		return c.JSON(http.StatusUnprocessableEntity, map[string]string{"error": "invalid range"})
+	}
+	reason, ok := normalizeClosedRangeReason(body.Reason)
+	if !ok {
+		return c.JSON(http.StatusUnprocessableEntity, map[string]string{"error": "invalid reason"})
+	}
+	note := strings.TrimSpace(body.Note)
+	now := a.nowTime()
+	var resp closedRangesResponse
+	err = a.store.mutate(func(doc *reservationsDoc) error {
+		_, warns, found := updateClosedRange(doc, id, from, to, reason, note, now)
+		if !found {
+			return errInvalidState
+		}
+		resp.Ranges = append([]closedRange(nil), doc.ClosedRanges...)
+		resp.Warnings = warns
+		return nil
+	})
+	if err == errInvalidState {
+		return serveNotFound(c)
+	}
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "save failed"})
+	}
+	if resp.Ranges == nil {
+		resp.Ranges = []closedRange{}
+	}
+	return c.JSON(http.StatusOK, resp)
 }
 
 func (a *adminRuntime) handleAPIDeleteClosedRange(c echo.Context) error {

@@ -170,6 +170,9 @@ func TestGetAvailabilityPublicResponse(t *testing.T) {
 	require.NotContains(t, body, "SECRET_NOTE_XY")
 	require.NotContains(t, body, "cleaning")
 	require.NotContains(t, body, "cr_secret")
+	require.NotContains(t, body, "closed_by")
+	require.NotContains(t, body, "closed_at")
+	require.NotContains(t, body, "updated_at")
 	require.Contains(t, body, `"start":"2027-06-28"`)
 	require.Contains(t, body, `"end":"2027-07-03"`)
 	require.Contains(t, body, "2027-08-10")
@@ -199,6 +202,15 @@ func TestClosedRangesAdminAPI(t *testing.T) {
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &created))
 	require.NotEmpty(t, created.Ranges)
 	require.NotEmpty(t, created.Warnings)
+	var posted closedRange
+	for _, r := range created.Ranges {
+		if r.From == "2027-07-22" && r.Note == "pool" {
+			posted = r
+			break
+		}
+	}
+	require.Equal(t, "api token", posted.ClosedBy)
+	require.False(t, posted.ClosedAt.IsZero())
 
 	rec = apiPOST(t, e, "/api/admin/closed-ranges", testAPIToken, `{"from":"2027-09-01","to":"2027-09-02","reason":"bogus"}`)
 	require.Equal(t, http.StatusUnprocessableEntity, rec.Code)
@@ -211,14 +223,45 @@ func TestClosedRangesAdminAPI(t *testing.T) {
 	require.Equal(t, "pool", listed.Ranges[0].Note)
 
 	rec = apiPOST(t, e, "/api/admin/closed-ranges", testReadToken, `{"from":"2027-10-01","to":"2027-10-01"}`)
-	require.Equal(t, http.StatusUnauthorized, rec.Code)
+	require.Equal(t, http.StatusForbidden, rec.Code)
 
 	id := created.Ranges[len(created.Ranges)-1].ID
 	rec = apiPOST(t, e, "/api/admin/closed-ranges", testAPIToken, `{"from":"2027-07-22","to":"2027-07-22","reason":"other"}`)
 	require.Equal(t, http.StatusCreated, rec.Code)
 
+	rec = apiPATCH(t, e, "/api/admin/closed-ranges/"+id, testAPIToken, `{"from":"2027-07-22","to":"2027-07-23","reason":"cleaning","note":"revised"}`)
+	require.Equal(t, http.StatusOK, rec.Code)
+	var patched closedRangesResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &patched))
+	found := false
+	for _, r := range patched.Ranges {
+		if r.ID == id {
+			require.Equal(t, "cleaning", r.Reason)
+			require.Equal(t, "revised", r.Note)
+			require.False(t, r.UpdatedAt.IsZero())
+			found = true
+		}
+	}
+	require.True(t, found)
+
+	rec = apiPATCH(t, e, "/api/admin/closed-ranges/"+id, testReadToken, `{"from":"2027-07-22","to":"2027-07-22","reason":"other"}`)
+	require.Equal(t, http.StatusForbidden, rec.Code)
+
 	rec = apiDELETE(t, e, "/api/admin/closed-ranges/"+id, testAPIToken)
 	require.Equal(t, http.StatusOK, rec.Code)
+}
+
+func apiPATCH(t *testing.T, e *echo.Echo, path, token, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPatch, path, bytes.NewBufferString(body))
+	req.Host = "admin.test"
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	return rec
 }
 
 func TestBufferConflictCount(t *testing.T) {
@@ -247,6 +290,7 @@ func TestStateAPIApproveConflictStructured(t *testing.T) {
 	rec := apiPOST(t, e, "/api/admin/reservations/"+id+"/state", testAPIToken, `{"state":"approved"}`)
 	require.Equal(t, http.StatusConflict, rec.Code, rec.Body.String())
 	require.Contains(t, strings.ToLower(rec.Body.String()), "overlap")
+	require.Contains(t, rec.Body.String(), "Overrides are only possible in the admin session.")
 	var payload map[string]json.RawMessage
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &payload))
 	require.NotNil(t, payload["conflict"])
@@ -317,6 +361,8 @@ func TestConfirmApproveConflictNoOverride(t *testing.T) {
 	e.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusConflict, rec.Code)
 	require.Contains(t, strings.ToLower(rec.Body.String()), "overlap")
+	require.Contains(t, rec.Body.String(), "explicit override from the admin")
+	require.NotContains(t, rec.Body.String(), "Overrides are only possible in the admin session.")
 	require.Equal(t, 0, fake.count())
 	got, _ := store.get(id)
 	require.Equal(t, "received", got.Status)
@@ -327,9 +373,11 @@ func TestDetectApproveConflictEarliestCheckin(t *testing.T) {
 		ID: "enq_x", Status: "approved", Checkin: "2027-07-20", Checkout: "2027-07-25", Name: "Ned",
 	}}}
 	now := mustSofia(t, 2027, 7, 1)
-	c, msg := detectApproveConflict(doc, "enq_new", "2027-07-22", "2027-07-27", now)
+	c, msg := detectApproveConflict(doc, "enq_new", "2027-07-22", "2027-07-27", now, true)
 	require.NotEmpty(t, msg)
 	require.NotNil(t, c)
 	require.Equal(t, "buffer", c.Kind)
 	require.Equal(t, "2027-07-27", c.EarliestCheckin)
+	require.Contains(t, msg, "one free day between stays")
+	require.Contains(t, msg, "Overrides are only possible in the admin session.")
 }

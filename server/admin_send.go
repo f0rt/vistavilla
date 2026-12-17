@@ -50,7 +50,7 @@ func (a *adminRuntime) completePendingLocked(r *reservation, now time.Time) {
 		}
 		if !r.ApprovedBufferOverride {
 			now := a.nowTime()
-			conflict, _ := detectApproveConflict(&a.store.doc, r.ID, r.Checkin, r.Checkout, now)
+			conflict, _ := detectApproveConflict(&a.store.doc, r.ID, r.Checkin, r.Checkout, now, false)
 			if conflict != nil {
 				r.Pending = nil
 				r.History = append(r.History, historyEntry{
@@ -147,5 +147,6 @@ func resultLine(r reservation, lang string) string {
 
 func overlapBlockedMessage(lang string, other reservation) string {
 	_ = lang
-	return bufferConflictMessage(other)
+	earliest, _ := addIsoDays(other.Checkout, 2)
+	return bufferConflictMessage(other, earliest, false)
 }

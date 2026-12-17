@@ -302,7 +302,6 @@ func (a *adminRuntime) renderDetail(c echo.Context, r reservation) error {
 		confirmCh = "phone"
 		confirmChLabel = "Phone"
 	}
-	confirmOverlapBlocked := showConfirm && overlapBlocked && draftAction == "approve"
 	confirmDraft := draftTextForAction(r, draftAction)
 	data := map[string]any{
 		"BackupLine": a.backup.statusLine(), "CSRF": sess.CSRF, "R": r,
@@ -311,7 +310,6 @@ func (a *adminRuntime) renderDetail(c echo.Context, r reservation) error {
 		"DateRange": formatDisplayDate(r.Checkin) + " – " + formatDisplayDate(r.Checkout),
 		"Total": euroDisplay(r.TotalEurText), "PromoLabel": promo,
 		"OverlapNewLine": overlapNew, "OverlapWarning": overlapWarn, "OverlapBlocked": overlapBlocked,
-		"ConfirmOverlapBlocked": confirmOverlapBlocked,
 		"Pending": r.Pending, "PendingLine": pendingLine, "PendingSeconds": pendingSec,
 		"StatusBadge": statusBadge(r.Status), "GuestsLabel": guestsLabel(r.Adults, r.Children),
 		"NightsLabel": nightsLabel(r.Nights), "TelHref": telHref(r.Contact),
@@ -458,7 +456,7 @@ func (a *adminRuntime) handleConfirm(c echo.Context) error {
 			if r.Checkin == "" || r.Checkout == "" {
 				return errMissingDates
 			}
-			conflict, msg := detectApproveConflict(doc, r.ID, r.Checkin, r.Checkout, now)
+			conflict, msg := detectApproveConflict(doc, r.ID, r.Checkin, r.Checkout, now, false)
 			if conflict != nil && !overrideBuffer {
 				overlapErr = msg
 				overlapConflict = conflict

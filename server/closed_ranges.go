@@ -8,11 +8,14 @@ import (
 )
 
 type closedRange struct {
-	ID     string `json:"id"`
-	From   string `json:"from"`
-	To     string `json:"to"`
-	Reason string `json:"reason,omitempty"`
-	Note   string `json:"note,omitempty"`
+	ID        string    `json:"id"`
+	From      string    `json:"from"`
+	To        string    `json:"to"`
+	Reason    string    `json:"reason,omitempty"`
+	Note      string    `json:"note,omitempty"`
+	ClosedBy  string    `json:"closed_by,omitempty"`
+	ClosedAt  time.Time `json:"closed_at,omitempty"`
+	UpdatedAt time.Time `json:"updated_at,omitempty"`
 }
 
 func flattenClosedDates(ranges []closedRange) []string {
@@ -76,11 +79,14 @@ func normalizeClosedRanges(in []closedRange) []closedRange {
 			reason = defaultClosedRangeReason
 		}
 		out = append(out, closedRange{
-			ID:     id,
-			From:   f.Format("2006-01-02"),
-			To:     t.Format("2006-01-02"),
-			Reason: reason,
-			Note:   strings.TrimSpace(cr.Note),
+			ID:        id,
+			From:      f.Format("2006-01-02"),
+			To:        t.Format("2006-01-02"),
+			Reason:    reason,
+			Note:      strings.TrimSpace(cr.Note),
+			ClosedBy:  cr.ClosedBy,
+			ClosedAt:  cr.ClosedAt,
+			UpdatedAt: cr.UpdatedAt,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -134,12 +140,15 @@ func closedRangeWarnings(doc *reservationsDoc, from, to string, now time.Time) [
 	return warns
 }
 
-func addClosedRange(doc *reservationsDoc, from, to, reason, note string, now time.Time) (closedRange, []string, error) {
+func addClosedRange(doc *reservationsDoc, from, to, reason, note, closedBy string, now time.Time) (closedRange, []string, error) {
 	id, err := newClosedRangeID()
 	if err != nil {
 		return closedRange{}, nil, err
 	}
-	cr := closedRange{ID: id, From: from, To: to, Reason: reason, Note: note}
+	cr := closedRange{
+		ID: id, From: from, To: to, Reason: reason, Note: note,
+		ClosedBy: closedBy, ClosedAt: now.UTC(),
+	}
 	doc.ClosedRanges = normalizeClosedRanges(append(doc.ClosedRanges, cr))
 	warns := closedRangeWarnings(doc, from, to, now)
 	for i := range doc.ClosedRanges {
@@ -204,11 +213,8 @@ func deleteDayFromClosedRange(doc *reservationsDoc, id, date string) bool {
 	var pieces []closedRange
 	if dt.After(f) {
 		pieces = append(pieces, closedRange{
-			ID:     cr.ID,
-			From:   cr.From,
-			To:     dt.AddDate(0, 0, -1).Format("2006-01-02"),
-			Reason: cr.Reason,
-			Note:   cr.Note,
+			ID: cr.ID, From: cr.From, To: dt.AddDate(0, 0, -1).Format("2006-01-02"),
+			Reason: cr.Reason, Note: cr.Note, ClosedBy: cr.ClosedBy, ClosedAt: cr.ClosedAt, UpdatedAt: cr.UpdatedAt,
 		})
 	}
 	if dt.Before(t) {
@@ -221,11 +227,8 @@ func deleteDayFromClosedRange(doc *reservationsDoc, id, date string) bool {
 			idUse = cr.ID
 		}
 		pieces = append(pieces, closedRange{
-			ID:     idUse,
-			From:   dt.AddDate(0, 0, 1).Format("2006-01-02"),
-			To:     cr.To,
-			Reason: cr.Reason,
-			Note:   cr.Note,
+			ID: idUse, From: dt.AddDate(0, 0, 1).Format("2006-01-02"), To: cr.To,
+			Reason: cr.Reason, Note: cr.Note, ClosedBy: cr.ClosedBy, ClosedAt: cr.ClosedAt, UpdatedAt: cr.UpdatedAt,
 		})
 	}
 	out = append(out, pieces...)
@@ -271,4 +274,37 @@ func parseClosedRangeBody(from, to string) (string, string, error) {
 		return "", "", fmt.Errorf("invalid range")
 	}
 	return f.Format("2006-01-02"), t.Format("2006-01-02"), nil
+}
+
+func updateClosedRange(doc *reservationsDoc, id, from, to, reason, note string, now time.Time) (closedRange, []string, bool) {
+	idx := -1
+	for i, cr := range doc.ClosedRanges {
+		if cr.ID == id {
+			idx = i
+			break
+		}
+	}
+	if idx < 0 {
+		return closedRange{}, nil, false
+	}
+	old := doc.ClosedRanges[idx]
+	updated := closedRange{
+		ID:        id,
+		From:      from,
+		To:        to,
+		Reason:    reason,
+		Note:      note,
+		ClosedBy:  old.ClosedBy,
+		ClosedAt:  old.ClosedAt,
+		UpdatedAt: now.UTC(),
+	}
+	doc.ClosedRanges[idx] = updated
+	doc.ClosedRanges = normalizeClosedRanges(doc.ClosedRanges)
+	warns := closedRangeWarnings(doc, from, to, now)
+	for i := range doc.ClosedRanges {
+		if doc.ClosedRanges[i].ID == id {
+			return doc.ClosedRanges[i], warns, true
+		}
+	}
+	return updated, warns, true
 }

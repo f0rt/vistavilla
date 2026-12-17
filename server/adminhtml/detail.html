@@ -148,6 +148,9 @@ document.addEventListener('DOMContentLoaded', function () {
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="version" value="{{.R.Version}}">
 <input type="hidden" name="draft_action" value="{{.DraftAction}}">
+{{if and .OverlapBlocked (eq .DraftAction "approve")}}
+<p class="meta"><label><input type="checkbox" name="override_buffer" value="true"> Explicit override — approve despite overlap</label></p>
+{{end}}
 <button type="submit" name="confirm" value="primary">{{.ConfirmPrimary}}</button>
 </form>
 {{else}}
@@ -156,11 +159,10 @@ document.addEventListener('DOMContentLoaded', function () {
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="version" value="{{.R.Version}}">
 <input type="hidden" name="draft_action" value="{{.DraftAction}}">
-{{if and .ConfirmOverlapBlocked (eq .DraftAction "approve")}}
-<button type="button" disabled title="Approve blocked by overlap">{{.ConfirmPrimary}}</button>
-{{else}}
-<button type="submit" name="confirm" value="primary">{{.ConfirmPrimary}}</button>
+{{if and .OverlapBlocked (eq .DraftAction "approve")}}
+<p class="meta"><label><input type="checkbox" name="override_buffer" value="true"> Explicit override — approve despite overlap</label></p>
 {{end}}
+<button type="submit" name="confirm" value="primary">{{.ConfirmPrimary}}</button>
 </form>
 {{if not .IsPhoneGuest}}
 <form method="post" action="/admin/reservations/{{.R.ID}}/confirm" class="link-form">
@@ -180,11 +182,7 @@ document.addEventListener('DOMContentLoaded', function () {
 <p class="label">Draft reply (edit before sending — not sent yet)</p>
 <textarea name="reply_text">{{.DraftEdit}}</textarea>
 <div class="action-row">
-{{if not .OverlapBlocked}}
 <button type="submit" name="draft_action" value="approve">Continue to confirm (approve)</button>
-{{else}}
-<button type="button" disabled title="Approve blocked by overlap">Continue to confirm (approve)</button>
-{{end}}
 <button type="submit" name="draft_action" value="deny" class="secondary deny-preview-btn">Continue to confirm (deny)</button>
 </div>
 </form>
@@ -195,11 +193,7 @@ document.addEventListener('DOMContentLoaded', function () {
 <p class="label">Notes for the call (optional)</p>
 <textarea name="reply_text">{{.DraftEdit}}</textarea>
 <div class="action-row">
-{{if not .OverlapBlocked}}
 <button type="submit" name="draft_action" value="approve">Continue to confirm (approve)</button>
-{{else}}
-<button type="button" disabled title="Approve blocked by overlap">Continue to confirm (approve)</button>
-{{end}}
 <button type="submit" name="draft_action" value="deny" class="secondary">Continue to confirm (deny)</button>
 </div>
 </form>

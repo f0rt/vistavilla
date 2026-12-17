@@ -887,8 +887,10 @@ body.date-picker-open .sel {
 [data-theme='light'] .date-picker__legend-swatch--unavailable {
   color: #646e7a;
 }
-.date-picker__legend-swatch--closed {
-  background: color-mix(in srgb, #8794a2 28%, transparent);
+.date-picker__legend-swatch--past {
+  opacity: 0.45;
+  background: transparent;
+  color: var(--muted);
 }
 .cal-day:not(.cal-day--disabled):not(.cal-day--preview-end):not(.cal-day--range-start):not(
     .cal-day--range-end

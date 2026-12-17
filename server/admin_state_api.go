@@ -86,7 +86,7 @@ func (a *adminRuntime) handleAPISetState(c echo.Context) error {
 			if r.Checkin == "" || r.Checkout == "" {
 				return errMissingDates
 			}
-			conflict, msg := detectApproveConflict(doc, r.ID, r.Checkin, r.Checkout, now)
+			conflict, msg := detectApproveConflict(doc, r.ID, r.Checkin, r.Checkout, now, true)
 			if conflict != nil {
 				if body.OverrideBuffer {
 					// token/API path never honors override
