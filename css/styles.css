@@ -739,7 +739,7 @@ body.date-picker-open .sel {
   top: calc(100% + 4px);
   z-index: 40;
   margin: 0 8px 8px;
-  padding: 12px 12px 14px;
+  padding: 10px 10px 10px;
   border-radius: var(--radius-md);
   border: 1px solid var(--line);
   background: var(--card);
@@ -760,7 +760,7 @@ body.date-picker-open .sel {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 .date-picker__month {
   font-weight: 650;
@@ -789,11 +789,11 @@ body.date-picker-open .sel {
   -webkit-overflow-scrolling: touch;
 }
 .date-picker__nights {
-  margin: 0 0 8px;
-  min-height: 20px;
-  font-size: 13px;
+  margin: 0 0 4px;
+  min-height: 16px;
+  font-size: 12px;
   font-weight: 600;
-  line-height: 20px;
+  line-height: 16px;
   color: var(--ink);
 }
 .date-picker__nights--empty {
@@ -819,12 +819,12 @@ body.date-picker-open .sel {
   display: grid;
   place-items: center;
   min-width: 0;
-  height: 40px;
+  height: 36px;
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--ink);
-  font: 600 14px/1 var(--font);
+  font: 600 13px/1 var(--font);
   border-radius: 0;
   cursor: pointer;
 }
@@ -856,9 +856,9 @@ body.date-picker-open .sel {
 .date-picker__legend {
   display: flex;
   flex-wrap: nowrap;
-  gap: 8px 12px;
-  margin-top: 6px;
-  padding-top: 6px;
+  gap: 6px 10px;
+  margin-top: 4px;
+  padding-top: 4px;
   border-top: 1px solid var(--line);
   font-size: 10px;
   font-weight: 600;
