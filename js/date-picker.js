@@ -706,6 +706,7 @@ export function createDateRangePicker(hooks) {
 
   function requestAvailabilityIfNeeded(force = false) {
     const meta = availabilityMeta();
+    if (meta.loading && !force) return;
     const staleMs = Date.now() - (meta.fetchedAt || 0);
     const stale = force || !availabilityLoaded() || staleMs > 30000;
     if (!stale && !monthOutsideAvailabilityWindow()) return;

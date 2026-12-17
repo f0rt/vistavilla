@@ -1752,6 +1752,10 @@ const pickerOpenOnClick = await page.evaluate(
 if (!pickerOpenOnClick) fail('Clicking date cell did not open custom date picker');
 else pass('Date cell opens custom range picker');
 
+await page.waitForFunction(
+  () => window.__vistavillaBooking?.getAvailability?.().loaded === true,
+  { timeout: 15000 },
+);
 await pickStayRangeInPicker(page, pickerCi, pickerCo);
 const focusAfterRange = await page.evaluate(() => {
   const el = document.activeElement;
