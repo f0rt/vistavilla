@@ -59,17 +59,17 @@ func guestsLabel(adults, children int) string {
 	return fmt.Sprintf("%d %s, %s", adults, a, c)
 }
 
-func overlapApprovedWarning(a *adminRuntime, r reservation) (line string, hasOverlap bool) {
+func overlapApprovedWarning(a *adminRuntime, r reservation) (line string, hasOverlap bool, allowOverride bool) {
 	if normalizeStoredStatus(r.Status) != "received" || r.Checkin == "" || r.Checkout == "" {
-		return "", false
+		return "", false, false
 	}
 	a.store.mu.Lock()
 	conflict, msg := detectApproveConflict(&a.store.doc, r.ID, r.Checkin, r.Checkout, a.nowTime(), false)
 	a.store.mu.Unlock()
 	if conflict == nil {
-		return "", false
+		return "", false, false
 	}
-	return msg, true
+	return msg, true, approveConflictAllowsOverride(conflict)
 }
 
 func formatHistoryList(h []historyEntry) template.HTML {

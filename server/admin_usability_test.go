@@ -211,8 +211,8 @@ func TestOverlapConfirmStepShowsOverride(t *testing.T) {
 	b := baseRes("enq_00000000bbbbbbb2")
 	b.Contact = "overlap@example.com"
 	b.ContactKind = "email"
-	b.Checkin = "2027-01-12"
-	b.Checkout = "2027-01-15"
+	b.Checkin = "2027-01-14"
+	b.Checkout = "2027-01-17"
 	seedRes(t, store, a)
 	seedRes(t, store, b)
 	cookie := loginAdmin(t, e)
@@ -221,6 +221,7 @@ func TestOverlapConfirmStepShowsOverride(t *testing.T) {
 	require.Contains(t, html, "Confirm")
 	require.Contains(t, html, "override_buffer")
 	require.Contains(t, html, "explicit override from the admin")
+	require.Contains(t, html, "gap day")
 }
 
 func TestNotSentShowsPlainLanguageAndRetry(t *testing.T) {

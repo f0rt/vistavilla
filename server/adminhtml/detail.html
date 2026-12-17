@@ -148,8 +148,8 @@ document.addEventListener('DOMContentLoaded', function () {
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="version" value="{{.R.Version}}">
 <input type="hidden" name="draft_action" value="{{.DraftAction}}">
-{{if and .OverlapBlocked (eq .DraftAction "approve")}}
-<p class="meta"><label><input type="checkbox" name="override_buffer" value="true"> Explicit override — approve despite overlap</label></p>
+{{if and .OverlapAllowOverride (eq .DraftAction "approve")}}
+<p class="meta"><label><input type="checkbox" name="override_buffer" value="true"> Explicit override — approve despite the one-day gap rule</label></p>
 {{end}}
 <button type="submit" name="confirm" value="primary">{{.ConfirmPrimary}}</button>
 </form>
@@ -159,8 +159,8 @@ document.addEventListener('DOMContentLoaded', function () {
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="version" value="{{.R.Version}}">
 <input type="hidden" name="draft_action" value="{{.DraftAction}}">
-{{if and .OverlapBlocked (eq .DraftAction "approve")}}
-<p class="meta"><label><input type="checkbox" name="override_buffer" value="true"> Explicit override — approve despite overlap</label></p>
+{{if and .OverlapAllowOverride (eq .DraftAction "approve")}}
+<p class="meta"><label><input type="checkbox" name="override_buffer" value="true"> Explicit override — approve despite the one-day gap rule</label></p>
 {{end}}
 <button type="submit" name="confirm" value="primary">{{.ConfirmPrimary}}</button>
 </form>

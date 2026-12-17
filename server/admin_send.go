@@ -48,10 +48,11 @@ func (a *adminRuntime) completePendingLocked(r *reservation, now time.Time) {
 			r.Pending = nil
 			return
 		}
-		if !r.ApprovedBufferOverride {
-			now := a.nowTime()
-			conflict, _ := detectApproveConflict(&a.store.doc, r.ID, r.Checkin, r.Checkout, now, false)
-			if conflict != nil {
+		now := a.nowTime()
+		conflict, _ := detectApproveConflict(&a.store.doc, r.ID, r.Checkin, r.Checkout, now, false)
+		if conflict != nil {
+			allowed := reservationHasBufferOverride(*r) && approveConflictAllowsOverride(conflict)
+			if !allowed {
 				r.Pending = nil
 				r.History = append(r.History, historyEntry{
 					At: now, Action: "blocked_overlap", Actor: actor,

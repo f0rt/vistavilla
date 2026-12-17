@@ -28,14 +28,12 @@ func (a *adminRuntime) handleRetrySend(c echo.Context) error {
 			return errVersionConflict
 		}
 		if r.Decision.Action == "approve" {
-			other, err := approvedOverlapDoc(doc, r.ID, r.Checkin, r.Checkout, a.nowTime())
-			if err != nil {
-				return err
-			}
-			if other != nil {
-				earliest, _ := addIsoDays(other.Checkout, 2)
-				overlapMsg = bufferConflictMessage(*other, earliest, false)
-				return errOverlapBlock
+			conflict, msg := detectApproveConflict(doc, r.ID, r.Checkin, r.Checkout, a.nowTime(), false)
+			if conflict != nil {
+				if !reservationHasBufferOverride(*r) || !approveConflictAllowsOverride(conflict) {
+					overlapMsg = msg
+					return errOverlapBlock
+				}
 			}
 		}
 		reply := r.Decision.ReplyText

@@ -65,9 +65,11 @@ let apiPromo = {
 /** Minimum calendar days before arrival (from /api/config). */
 let bookingLeadDays = 4;
 
-/** @type {{ loaded: boolean, ranges: {start:string,end:string}[], closed: string[], from: string, to: string, fetchedAt: number }} */
+/** @type {{ loaded: boolean, loading: boolean, failed: boolean, ranges: {start:string,end:string}[], closed: string[], from: string, to: string, fetchedAt: number }} */
 const availabilityState = {
   loaded: false,
+  loading: false,
+  failed: false,
   ranges: [],
   closed: [],
   from: '',
@@ -622,6 +624,18 @@ function monthIsoBounds(year, month) {
   };
 }
 
+function mergeStayRanges(existing, incoming) {
+  const map = new Map();
+  for (const r of [...existing, ...incoming]) {
+    if (r?.start && r?.end) map.set(`${r.start}|${r.end}`, { start: r.start, end: r.end });
+  }
+  return [...map.values()].sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
+}
+
+function mergeClosedDates(existing, incoming) {
+  return [...new Set([...existing, ...incoming].filter(Boolean))].sort();
+}
+
 async function fetchAvailabilityWindow(from, to, { force = false } = {}) {
   const today = sofiaTodayIso();
   const rangeFrom = from < today ? today : from;
@@ -640,25 +654,51 @@ async function fetchAvailabilityWindow(from, to, { force = false } = {}) {
     return;
   }
   availabilityInFlight = (async () => {
+    availabilityState.loading = true;
+    availabilityState.failed = false;
+    dateRangePicker?.refreshAvailability?.();
     try {
       const q = new URLSearchParams({ from: rangeFrom, to: rangeTo });
       const res = await fetch(`/api/availability?${q}`);
       if (!res.ok) throw new Error('availability HTTP');
       const data = await res.json();
+      const newRanges = Array.isArray(data.ranges) ? data.ranges : [];
+      const newClosed = Array.isArray(data.closed) ? data.closed : [];
+      const dataFrom = typeof data.from === 'string' ? data.from : rangeFrom;
+      const dataTo = typeof data.to === 'string' ? data.to : rangeTo;
+      if (availabilityState.loaded && !force) {
+        availabilityState.ranges = mergeStayRanges(availabilityState.ranges, newRanges);
+        availabilityState.closed = mergeClosedDates(availabilityState.closed, newClosed);
+        availabilityState.from =
+          !availabilityState.from || dataFrom < availabilityState.from ? dataFrom : availabilityState.from;
+        availabilityState.to =
+          !availabilityState.to || dataTo > availabilityState.to ? dataTo : availabilityState.to;
+      } else if (force && availabilityState.loaded) {
+        availabilityState.ranges = mergeStayRanges(availabilityState.ranges, newRanges);
+        availabilityState.closed = mergeClosedDates(availabilityState.closed, newClosed);
+        availabilityState.from =
+          !availabilityState.from || dataFrom < availabilityState.from ? dataFrom : availabilityState.from;
+        availabilityState.to =
+          !availabilityState.to || dataTo > availabilityState.to ? dataTo : availabilityState.to;
+      } else {
+        availabilityState.ranges = newRanges;
+        availabilityState.closed = newClosed;
+        availabilityState.from = dataFrom;
+        availabilityState.to = dataTo;
+      }
       availabilityState.loaded = true;
-      availabilityState.ranges = Array.isArray(data.ranges) ? data.ranges : [];
-      availabilityState.closed = Array.isArray(data.closed) ? data.closed : [];
-      availabilityState.from = typeof data.from === 'string' ? data.from : rangeFrom;
-      availabilityState.to = typeof data.to === 'string' ? data.to : rangeTo;
+      availabilityState.failed = false;
       availabilityState.fetchedAt = Date.now();
     } catch (_) {
-      availabilityState.loaded = false;
-      availabilityState.ranges = [];
-      availabilityState.closed = [];
-      availabilityState.from = '';
-      availabilityState.to = '';
-      availabilityState.fetchedAt = 0;
+      availabilityState.failed = true;
+      if (!availabilityState.loaded) {
+        availabilityState.ranges = [];
+        availabilityState.closed = [];
+        availabilityState.from = '';
+        availabilityState.to = '';
+      }
     } finally {
+      availabilityState.loading = false;
       availabilityInFlight = null;
       dateRangePicker?.refreshAvailability?.();
     }
@@ -667,21 +707,23 @@ async function fetchAvailabilityWindow(from, to, { force = false } = {}) {
 }
 
 function handleAvailabilityRefetch(hint) {
+  const force = Boolean(hint?.force);
   const today = sofiaTodayIso();
-  let from = availabilityState.from || today;
-  let to = availabilityState.to || addDaysIso(today, 540);
   if (hint && typeof hint.viewYear === 'number' && typeof hint.viewMonth === 'number') {
     const { start, end } = monthIsoBounds(hint.viewYear, hint.viewMonth);
-    if (!availabilityState.loaded || start < from || end > to) {
-      if (start < from) from = start < today ? today : start;
-      if (end > to) to = end;
-    } else if (availabilityState.loaded && Date.now() - availabilityState.fetchedAt <= 30000) {
-      return;
-    }
-  } else if (availabilityState.loaded && Date.now() - availabilityState.fetchedAt <= 30000) {
+    const padFrom = addDaysIso(start, -5);
+    const padTo = addDaysIso(end, 5);
+    const from = padFrom < today ? today : padFrom;
+    const to = padTo;
+    void fetchAvailabilityWindow(from, to, { force });
     return;
   }
-  void fetchAvailabilityWindow(from, to);
+  let from = availabilityState.from || today;
+  let to = availabilityState.to || addDaysIso(today, 120);
+  if (!force && availabilityState.loaded && Date.now() - availabilityState.fetchedAt <= 30000) {
+    return;
+  }
+  void fetchAvailabilityWindow(from, to, { force });
 }
 
 function initDateCellTriggers() {
@@ -692,10 +734,13 @@ function initDateCellTriggers() {
     getCheckout: () => state.checkout,
     getAvailability: () => ({
       loaded: availabilityState.loaded,
+      loading: availabilityState.loading,
+      failed: availabilityState.failed,
       ranges: availabilityState.ranges,
       closed: availabilityState.closed,
       from: availabilityState.from,
       to: availabilityState.to,
+      fetchedAt: availabilityState.fetchedAt,
     }),
     onRefetchRequest: (hint) => handleAvailabilityRefetch(hint),
     onCheckinOnly: (iso) => {
@@ -1524,9 +1569,13 @@ function setEnquiryDatesError(message) {
   if (message) {
     err.innerHTML = `${SVG_ALERT}<span>${escapeHtml(message)}</span>`;
     err.classList.add('is-visible');
+    err.setAttribute('tabindex', '-1');
+    err.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    err.focus({ preventScroll: true });
   } else {
     err.innerHTML = '';
     err.classList.remove('is-visible');
+    err.removeAttribute('tabindex');
   }
 }
 
@@ -1650,6 +1699,8 @@ async function handleEnquirySubmit(event) {
     if (res.status === 422) {
       const data = await res.json();
       applyServerEnquiryErrors(data.errors);
+      const today = sofiaTodayIso();
+      void fetchAvailabilityWindow(addDaysIso(today, -5), addDaysIso(today, 120), { force: true });
       return;
     }
 
@@ -2163,10 +2214,13 @@ if (typeof window !== 'undefined') {
   window.__vistavillaBooking = {
     getAvailability: () => ({
       loaded: availabilityState.loaded,
+      loading: availabilityState.loading,
+      failed: availabilityState.failed,
       ranges: availabilityState.ranges,
       closed: availabilityState.closed,
       from: availabilityState.from,
       to: availabilityState.to,
+      fetchedAt: availabilityState.fetchedAt,
     }),
   };
 }

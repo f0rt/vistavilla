@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -186,7 +187,10 @@ func TestGetAvailabilityPublicResponse(t *testing.T) {
 	req = publicRequest(http.MethodGet, "/api/availability?from=2027-01-01&to=2029-01-01")
 	rec = httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusBadRequest, rec.Code)
+	require.Equal(t, http.StatusOK, rec.Code)
+	var wide availabilityResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &wide))
+	require.Equal(t, "2027-01-01", wide.From)
 }
 
 func TestClosedRangesAdminAPI(t *testing.T) {
@@ -309,8 +313,8 @@ func TestConfirmApproveWithSessionOverride(t *testing.T) {
 	store.mu.Lock()
 	for i := range store.doc.Reservations {
 		if store.doc.Reservations[i].ID == id {
-			store.doc.Reservations[i].Checkin = "2027-07-22"
-			store.doc.Reservations[i].Checkout = "2027-07-27"
+			store.doc.Reservations[i].Checkin = "2027-07-26"
+			store.doc.Reservations[i].Checkout = "2027-07-29"
 		}
 	}
 	store.mu.Unlock()
@@ -342,8 +346,8 @@ func TestConfirmApproveConflictNoOverride(t *testing.T) {
 	seedRes(t, store, reservation{ID: "enq_e5e5e5e5e5e5e5e5", Status: "approved", Checkin: "2027-07-20", Checkout: "2027-07-25", Name: "A"})
 	id := "enq_f6f6f6f6f6f6f6f6"
 	r := baseRes(id)
-	r.Checkin = "2027-07-22"
-	r.Checkout = "2027-07-27"
+	r.Checkin = "2027-07-26"
+	r.Checkout = "2027-07-29"
 	seedRes(t, store, r)
 	cookie := loginAdmin(t, e)
 	html := getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
@@ -360,7 +364,7 @@ func TestConfirmApproveConflictNoOverride(t *testing.T) {
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusConflict, rec.Code)
-	require.Contains(t, strings.ToLower(rec.Body.String()), "overlap")
+	require.Contains(t, strings.ToLower(rec.Body.String()), "gap")
 	require.Contains(t, rec.Body.String(), "explicit override from the admin")
 	require.NotContains(t, rec.Body.String(), "Overrides are only possible in the admin session.")
 	require.Equal(t, 0, fake.count())
@@ -373,11 +377,115 @@ func TestDetectApproveConflictEarliestCheckin(t *testing.T) {
 		ID: "enq_x", Status: "approved", Checkin: "2027-07-20", Checkout: "2027-07-25", Name: "Ned",
 	}}}
 	now := mustSofia(t, 2027, 7, 1)
-	c, msg := detectApproveConflict(doc, "enq_new", "2027-07-22", "2027-07-27", now, true)
+	c, msg := detectApproveConflict(doc, "enq_new", "2027-07-26", "2027-07-29", now, true)
 	require.NotEmpty(t, msg)
 	require.NotNil(t, c)
-	require.Equal(t, "buffer", c.Kind)
+	require.Equal(t, "gap", c.Kind)
+	require.True(t, c.AllowOverride)
 	require.Equal(t, "2027-07-27", c.EarliestCheckin)
-	require.Contains(t, msg, "one free day between stays")
+	require.Contains(t, msg, "gap day")
 	require.Contains(t, msg, "Overrides are only possible in the admin session.")
+	require.True(t, isStayBookable(doc, "enq_new", c.EarliestCheckin, "2027-07-30", now))
+}
+
+func TestNightOverlapHardBlocksSessionOverride(t *testing.T) {
+	now := mustSofia(t, 2027, 1, 1)
+	doc := &reservationsDoc{Reservations: []reservation{
+		{ID: "enq_a1a1a1a1a1a1a1a1", Status: "approved", Checkin: "2027-01-10", Checkout: "2027-01-14", Name: "Alpha"},
+		{ID: "enq_b2b2b2b2b2b2b2b2", Status: "approved", Checkin: "2027-01-14", Checkout: "2027-01-17", Name: "Beta"},
+	}}
+	c, msg := detectApproveConflict(doc, "enq_c3c3c3c3c3c3c3c3", "2027-01-13", "2027-01-16", now, false)
+	require.NotNil(t, c)
+	require.Equal(t, "overlap", c.Kind)
+	require.False(t, c.AllowOverride)
+	require.GreaterOrEqual(t, len(c.Clashes), 2)
+	require.Contains(t, strings.ToLower(msg), "overlap")
+	require.Contains(t, msg, "cannot be approved")
+
+	e, _, fake, store := newAdminTestEcho(t)
+	art := e
+	_ = art
+	store.mu.Lock()
+	store.doc = *doc
+	store.mu.Unlock()
+	id := "enq_c3c3c3c3c3c3c3c3"
+	z := baseRes(id)
+	z.Checkin = "2027-01-13"
+	z.Checkout = "2027-01-16"
+	seedRes(t, store, z)
+	cookie := loginAdmin(t, e)
+	html := getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
+	csrf := extractCSRF(t, html)
+	form := "csrf=" + csrf + "&version=1&reply_text=Hi&draft_action=approve"
+	req := adminRequest(http.MethodPost, "/admin/reservations/"+id+"/preview", form)
+	req.AddCookie(cookie)
+	e.ServeHTTP(httptest.NewRecorder(), req)
+	html = getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
+	require.NotContains(t, html, "override_buffer")
+	csrf = extractCSRF(t, html)
+	form = "csrf=" + csrf + "&version=2&draft_action=approve&confirm=primary&override_buffer=true"
+	req = adminRequest(http.MethodPost, "/admin/reservations/"+id+"/confirm", form)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusConflict, rec.Code)
+	require.Equal(t, 0, fake.count())
+}
+
+func TestGapOnlyApproveWithSessionOverride(t *testing.T) {
+	now := mustSofia(t, 2027, 1, 1)
+	doc := &reservationsDoc{Reservations: []reservation{
+		{ID: "enq_a1a1a1a1a1a1a1a1", Status: "approved", Checkin: "2027-01-10", Checkout: "2027-01-14", Name: "Alpha"},
+	}}
+	c, _ := detectApproveConflict(doc, "enq_d4d4d4d4d4d4d4d4", "2027-01-14", "2027-01-17", now, false)
+	require.NotNil(t, c)
+	require.Equal(t, "gap", c.Kind)
+	require.True(t, c.AllowOverride)
+}
+
+func TestRetrySendHonorsBufferOverride(t *testing.T) {
+	e, art, fake, store := newAdminTestEcho(t)
+	fake.err = errSMTPTest
+	now := mustSofia(t, 2027, 7, 1)
+	art.setNow(now.UTC())
+	seedRes(t, store, reservation{ID: "enq_stay00000001", Status: "approved", Checkin: "2027-07-20", Checkout: "2027-07-25", Name: "Host"})
+	id := "enq_e5e5e5e5e5e5e5e5"
+	r := baseRes(id)
+	r.Checkin = "2027-07-26"
+	r.Checkout = "2027-07-29"
+	r.Status = "approved"
+	r.ApprovedBufferOverride = true
+	r.BufferOverrideAt = now.UTC()
+	r.BufferOverrideBy = "admin@example.com"
+	r.Decision = &decisionRecord{
+		Action: "approve", Delivery: "not_sent", Unresolved: true, ReplyChannel: "email",
+		ReplyText: "Hello", At: now.UTC(),
+	}
+	seedRes(t, store, r)
+	got, ok := store.get(id)
+	require.True(t, ok)
+	cookie := loginAdmin(t, e)
+	html := getAdminHTML(t, e, cookie, "/admin/legacy/reservations/"+id)
+	csrf := extractCSRF(t, html)
+	form := "csrf=" + csrf + "&version=" + strconv.Itoa(got.Version)
+	req := adminRequest(http.MethodPost, "/admin/reservations/"+id+"/retry-send", form)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusFound, rec.Code, rec.Body.String())
+}
+
+func TestAvailabilityAPIClampsWideRange(t *testing.T) {
+	e, art, _, store := newAdminTestEcho(t)
+	now := mustSofia(t, 2027, 6, 1)
+	art.setNow(now.UTC())
+	seedRes(t, store, reservation{ID: "enq_f1f1f1f1f1f1f1f1", Status: "approved", Checkin: "2028-06-01", Checkout: "2028-06-05", Name: "Far"})
+	req := publicRequest(http.MethodGet, "/api/availability?from=2028-05-01&to=2029-01-01")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	var body availabilityResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	require.Equal(t, "2028-05-01", body.From)
+	require.NotEmpty(t, body.Ranges)
 }

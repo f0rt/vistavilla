@@ -42,13 +42,20 @@ func handleAvailabilityAPI(store *reservationStore) echo.HandlerFunc {
 		}
 		wf, ok1 := parseIsoDate(from)
 		wt, ok2 := parseIsoDate(to)
-		if !ok1 || !ok2 || wt.Before(wf) {
+		if !ok1 || !ok2 {
 			return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid range"})
+		}
+		if wt.Before(wf) {
+			wt = wf
 		}
 		span := int(wt.Sub(wf).Hours()/24) + 1
-		if span > 560 {
-			return c.JSON(http.StatusBadRequest, map[string]string{"error": "invalid range"})
+		const maxSpan = 120
+		if span > maxSpan {
+			wt = wf.AddDate(0, 0, maxSpan-1)
+			span = maxSpan
 		}
+		from = wf.Format("2006-01-02")
+		to = wt.Format("2006-01-02")
 
 		store.mu.Lock()
 		doc := store.doc

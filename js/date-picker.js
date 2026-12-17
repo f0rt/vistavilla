@@ -129,10 +129,33 @@ export function createDateRangePicker(hooks) {
     return false;
   }
 
-  function isUnavailableCheckoutDay(iso, checkinIso) {
-    if (!iso || !checkinIso || iso <= checkinIso || !availabilityLoaded()) return false;
+  function isCalendarBlockedDay(iso) {
+    if (!iso || !availabilityLoaded()) return false;
+    return isExpandedStayDay(iso) || isClosedDate(iso);
+  }
+
+  function firstInvalidCheckout(checkinIso) {
+    if (!checkinIso || !availabilityLoaded()) return '';
+    const cap = maxCheckoutIso(checkinIso);
+    let cur = addDaysIso(checkinIso, 1);
+    while (cur <= cap) {
+      if (stayWouldConflict(checkinIso, cur)) return cur;
+      cur = addDaysIso(cur, 1);
+    }
+    return addDaysIso(cap, 1);
+  }
+
+  function isOutOfReachCheckout(iso, checkinIso) {
+    if (!iso || !checkinIso || iso <= checkinIso) return false;
     const cap = maxCheckoutIso(checkinIso);
     if (iso > cap) return true;
+    const firstBad = firstInvalidCheckout(checkinIso);
+    return Boolean(firstBad && iso > firstBad);
+  }
+
+  function isUnavailableCheckoutDay(iso, checkinIso) {
+    if (!iso || !checkinIso || iso <= checkinIso || !availabilityLoaded()) return false;
+    if (isOutOfReachCheckout(iso, checkinIso)) return false;
     return stayWouldConflict(checkinIso, iso);
   }
 
@@ -174,16 +197,16 @@ export function createDateRangePicker(hooks) {
     const ci = checkoutMinIso();
     if (phase === 'checkout' && ci && iso <= ci) return true;
     if (phase === 'checkin' && isUnavailableCheckinDay(iso)) return true;
-    if (phase === 'checkout' && ci && isUnavailableCheckoutDay(iso, ci)) return true;
+    if (phase === 'checkout' && ci) {
+      if (isOutOfReachCheckout(iso, ci)) return true;
+      if (isUnavailableCheckoutDay(iso, ci)) return true;
+    }
     return false;
   }
 
   function isUnavailableStyled(iso) {
     if (!availabilityLoaded() || isPastOrLeadBlocked(iso)) return false;
-    if (phase === 'checkin') return isUnavailableCheckinDay(iso);
-    const ci = checkoutMinIso();
-    if (phase === 'checkout' && ci) return isUnavailableCheckoutDay(iso, ci);
-    return false;
+    return isCalendarBlockedDay(iso);
   }
 
   function rangeWouldCrossDisabled(fromIso, toIso) {
@@ -254,9 +277,14 @@ export function createDateRangePicker(hooks) {
   function dayAriaLabel(iso, dayNum) {
     const t = dict();
     const bits = [String(dayNum)];
-    if (isUnavailableStyled(iso)) bits.push(t.datePickerDayUnavailable || 'unavailable');
-    if (isDisabled(iso) && !isUnavailableStyled(iso) && isPastOrLeadBlocked(iso)) {
-      bits.push(lang() === 'bg' ? 'недостъпна' : 'not selectable');
+    if (isUnavailableStyled(iso)) {
+      bits.push(t.datePickerDayBooked || t.datePickerDayUnavailable || 'unavailable');
+    } else if (isDisabled(iso) && !isUnavailableStyled(iso)) {
+      if (isPastOrLeadBlocked(iso)) {
+        bits.push(t.datePickerDayPast || (lang() === 'bg' ? 'недостъпна' : 'not selectable'));
+      } else {
+        bits.push(t.datePickerDayPast || (lang() === 'bg' ? 'недостъпна' : 'not selectable'));
+      }
     }
     return bits.join(', ');
   }
@@ -270,16 +298,48 @@ export function createDateRangePicker(hooks) {
     });
   }
 
+  function availabilityMeta() {
+    return hooks.getAvailability?.() || {};
+  }
+
   function updateLoadError() {
     if (!loadErrorEl) return;
     const t = dict();
-    if (!open || availabilityLoaded()) {
+    if (!open) {
+      loadErrorEl.textContent = '';
+      loadErrorEl.hidden = true;
+      loadErrorEl.querySelector?.('[data-load-retry]')?.remove();
+      return;
+    }
+    const meta = availabilityMeta();
+    if (meta.loading) {
+      loadErrorEl.textContent = t.datePickerLoading || 'Loading…';
+      loadErrorEl.hidden = false;
+      return;
+    }
+    if (availabilityLoaded()) {
       loadErrorEl.textContent = '';
       loadErrorEl.hidden = true;
       return;
     }
-    loadErrorEl.textContent = t.datePickerLoadError || '';
-    loadErrorEl.hidden = !loadErrorEl.textContent;
+    if (meta.failed) {
+      loadErrorEl.innerHTML = '';
+      const span = document.createElement('span');
+      span.textContent = t.datePickerLoadError || '';
+      loadErrorEl.appendChild(span);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'date-picker__retry link-btn';
+      btn.dataset.loadRetry = '1';
+      btn.textContent = t.datePickerRetry || 'Try again';
+      btn.addEventListener('click', () => hooks.onRefetchRequest?.({ viewYear, viewMonth, force: true }));
+      loadErrorEl.appendChild(document.createTextNode(' '));
+      loadErrorEl.appendChild(btn);
+      loadErrorEl.hidden = false;
+      return;
+    }
+    loadErrorEl.textContent = t.datePickerLoading || 'Loading…';
+    loadErrorEl.hidden = false;
   }
 
   function updateNavLabels() {
@@ -644,10 +704,12 @@ export function createDateRangePicker(hooks) {
     return monthEnd < av.from || monthStart > av.to;
   }
 
-  function requestAvailabilityIfNeeded() {
-    const stale = !availabilityLoaded();
+  function requestAvailabilityIfNeeded(force = false) {
+    const meta = availabilityMeta();
+    const staleMs = Date.now() - (meta.fetchedAt || 0);
+    const stale = force || !availabilityLoaded() || staleMs > 30000;
     if (!stale && !monthOutsideAvailabilityWindow()) return;
-    hooks.onRefetchRequest?.({ viewYear, viewMonth });
+    hooks.onRefetchRequest?.({ viewYear, viewMonth, force });
   }
 
   function openPicker(mode = 'checkin') {
@@ -663,7 +725,7 @@ export function createDateRangePicker(hooks) {
     hoverIso = '';
     focusIso = pendingCheckin || ci || todayIso();
     setViewFromIso(focusIso);
-    requestAvailabilityIfNeeded();
+    requestAvailabilityIfNeeded(false);
     renderGrid();
     updateNightCount();
     const focusAfterOpen = focusIso;

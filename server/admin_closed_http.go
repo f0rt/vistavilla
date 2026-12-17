@@ -57,7 +57,11 @@ func (a *adminRuntime) requireWriteSessionCSRFOrAPIToken() echo.MiddlewareFunc {
 }
 
 func (a *adminRuntime) closedRangeActor(c echo.Context) string {
-	if _, ok := c.Get("adminSession").(sessionPayload); ok {
+	if sess, ok := c.Get("adminSession").(sessionPayload); ok {
+		email := strings.TrimSpace(sess.Email)
+		if email != "" {
+			return email
+		}
 		return "admin session"
 	}
 	return "api token"

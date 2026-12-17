@@ -240,11 +240,15 @@ const mockAvailabilityFixture = async (route) => {
   const url = new URL(route.request().url());
   const from = url.searchParams.get('from') || '2027-06-01';
   const to = url.searchParams.get('to') || '2027-09-30';
+  const ranges = [...AVAILABILITY_FIXTURE_BODY.ranges];
+  if (from < '2028-01-01' && to >= '2028-01-01') {
+    ranges.push({ start: '2028-06-01', end: '2028-06-05' });
+  }
   await route.fulfill({
     status: 200,
     contentType: 'application/json',
     headers: { 'Cache-Control': 'public, max-age=30' },
-    body: JSON.stringify({ from, to, ...AVAILABILITY_FIXTURE_BODY }),
+    body: JSON.stringify({ from, to, ranges, closed: AVAILABILITY_FIXTURE_BODY.closed }),
   });
 };
 
@@ -3701,6 +3705,21 @@ async function assertAvailabilityChecks10to14(browserInst) {
       },
     };
     const legendCopy = await ap.evaluate(() => {
+      const relLum = (rgb) => {
+        const [r, g, b] = rgb.match(/\d+/g).map(Number);
+        const f = (c) => {
+          const x = c / 255;
+          return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+        };
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+      };
+      const contrast = (fg, bg) => {
+        const L1 = relLum(fg);
+        const L2 = relLum(bg);
+        const hi = Math.max(L1, L2);
+        const lo = Math.min(L1, L2);
+        return (hi + 0.05) / (lo + 0.05);
+      };
       const texts = [...document.querySelectorAll('#date-picker-legend [data-i18n]')].map(
         (el) => el.textContent?.trim() || '',
       );
@@ -3708,7 +3727,18 @@ async function assertAvailabilityChecks10to14(browserInst) {
       const strikeSw = document.querySelector('.date-picker__legend-swatch--unavailable');
       const pastOp = pastSw ? parseFloat(getComputedStyle(pastSw).opacity) : 0;
       const strikeDeco = strikeSw ? getComputedStyle(strikeSw).textDecorationLine : '';
-      return { texts, pastOp, strikeDeco };
+      const strikeThick = strikeSw ? parseFloat(getComputedStyle(strikeSw).textDecorationThickness) : 0;
+      const inset = strikeSw ? getComputedStyle(strikeSw).backgroundColor : '';
+      const strikeFg = strikeSw ? getComputedStyle(strikeSw).color : '';
+      const strikeRatio = strikeSw ? contrast(strikeFg, inset) : 0;
+      return {
+        texts,
+        pastOp,
+        strikeDeco,
+        strikeThick,
+        strikeSample: strikeSw?.textContent?.trim(),
+        strikeRatio,
+      };
     });
     const want = LEGEND_COPY[lang];
     const copyOk =
@@ -3716,7 +3746,10 @@ async function assertAvailabilityChecks10to14(browserInst) {
       legendCopy.texts[1] === want.past &&
       legendCopy.pastOp >= 0.44 &&
       legendCopy.pastOp <= 0.46 &&
-      legendCopy.strikeDeco.includes('line-through');
+      legendCopy.strikeDeco.includes('line-through') &&
+      legendCopy.strikeSample === '15' &&
+      legendCopy.strikeRatio >= 3 &&
+      legendCopy.strikeThick >= 1.5;
     if (!copyOk) fail(`Check 12 legend copy (${width}px ${lang} ${theme}): ${JSON.stringify({ legendCopy, want })}`);
     else pass(`Check 12 legend copy exact (${width}px ${lang} ${theme})`);
 
@@ -3860,9 +3893,100 @@ async function assertAvailabilityChecks10to14(browserInst) {
     fail(`Check 16 May 2027 empty availability lead test: ${JSON.stringify(mayLeadAudit)}`);
   } else pass('Check 16 May 2027 lead window ok with empty availability');
   await mayLead.close();
+
+  const checkoutFade = await browserInst.newPage();
+  await setupAvailabilityFixturePage(checkoutFade, { lang: 'en', theme: 'light', width: 390 });
+  await checkoutFade.click('[data-date-trigger="hero-checkin"]');
+  await openPickerNavToIso(checkoutFade, '2027-07-20');
+  await checkoutFade.locator('button[data-iso="2027-07-20"]').click({ force: true });
+  await checkoutFade.waitForTimeout(80);
+  const fadeAudit = await checkoutFade.evaluate(() => {
+    const day = (iso) => {
+      const btn = document.querySelector(`#date-range-picker button[data-iso="${iso}"]`);
+      if (!btn) return { iso, missing: true };
+      const cs = getComputedStyle(btn);
+      return {
+        iso,
+        unavailable: btn.classList.contains('cal-day--unavailable'),
+        disabled: btn.classList.contains('cal-day--disabled'),
+        strike: cs.textDecorationLine?.includes('line-through'),
+      };
+    };
+    return { gap: day('2027-07-22'), faded: day('2027-07-26') };
+  });
+  const fadeOk =
+    fadeAudit.gap?.unavailable &&
+    fadeAudit.gap?.strike &&
+    fadeAudit.faded?.disabled &&
+    !fadeAudit.faded?.unavailable &&
+    !fadeAudit.faded?.strike;
+  if (!fadeOk) fail(`Check 17 checkout faded vs struck: ${JSON.stringify(fadeAudit)}`);
+  else pass('Check 17 checkout beyond block faded not struck');
+
+  const farMonth = await browserInst.newPage();
+  await setupAvailabilityFixturePage(farMonth, { lang: 'en', theme: 'light', width: 390 });
+  await farMonth.click('[data-date-trigger="hero-checkin"]');
+  for (let i = 0; i < 20; i++) {
+    await farMonth.click('#date-picker-next');
+    await farMonth.waitForTimeout(20);
+  }
+  const farOk = await farMonth.evaluate(() => {
+    const cells = document.querySelectorAll('#date-range-picker button[data-iso]');
+    const label = document.getElementById('date-picker-month-label')?.textContent || '';
+    return { cellCount: cells.length, label, has2028: label.includes('2028') };
+  });
+  if (!farOk.has2028 || farOk.cellCount < 28) {
+    fail(`Check 18 far-month navigation: ${JSON.stringify(farOk)}`);
+  } else pass('Check 18 far-month picker still renders');
+
+  await checkoutFade.close();
+  await farMonth.close();
+}
+
+async function assertEnquiry422TopPlacement(browserInst) {
+  const page = await browserInst.newPage();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate(() => {
+    localStorage.setItem('vistavilla_lang', 'en');
+    localStorage.setItem('vistavilla_theme', 'light');
+    document.documentElement.setAttribute('data-theme', 'light');
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  await setStayDates(page, '2027-07-22', '2027-07-27');
+  await page.click('#inline-booking-cta');
+  await page.waitForSelector('#enquiry-backdrop:not([hidden])');
+  await page.fill('#form-name', 'Verify Guest');
+  await page.fill('#form-contact', 'verify422@example.test');
+  const responsePromise = page.waitForResponse(
+    (r) => r.url().includes('/api/enquiry') && r.request().method() === 'POST',
+    { timeout: 15000 },
+  );
+  await page.click('#form-submit-btn');
+  const res = await responsePromise;
+  if (res.status() !== 422) {
+    fail(`Check 19 enquiry 422 expected, got ${res.status()}`);
+  } else {
+    const placement = await page.evaluate(() => {
+      const err = document.getElementById('err-enquiry-dates');
+      const summary = document.getElementById('enquiry-booking-summary');
+      const form = document.getElementById('enquiry-form');
+      return {
+        visible: err?.classList.contains('is-visible'),
+        afterSummary: Boolean(summary && err && summary.compareDocumentPosition(err) & Node.DOCUMENT_POSITION_FOLLOWING),
+        beforeForm: Boolean(form && err && err.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING),
+        focused: document.activeElement === err,
+      };
+    });
+    if (!placement.visible || !placement.afterSummary || !placement.beforeForm) {
+      fail(`Check 19 enquiry 422 placement: ${JSON.stringify(placement)}`);
+    } else pass('Check 19 enquiry 422 under summary');
+  }
+  await page.close();
 }
 
 await assertAvailabilityChecks10to14(browser);
+await assertEnquiry422TopPlacement(browser);
 
 const adminHost = 'admin.test';
 const adminApi = await playwrightRequest.newContext({

@@ -195,7 +195,7 @@ func (a *adminRuntime) handleAdminList(c echo.Context) error {
 	now := a.nowTime()
 	for _, r := range rs {
 		dr := formatDisplayDate(r.Checkin) + " – " + formatDisplayDate(r.Checkout)
-		ol, blocked := overlapApprovedWarning(a, r)
+		ol, blocked, _ := overlapApprovedWarning(a, r)
 		it := item{
 			ID: r.ID, Name: r.Name, DateRange: dr, NightsLabel: nightsLabel(r.Nights),
 			Total: euroDisplay(r.TotalEurText), Age: formatAge(now.Sub(r.ReceivedAt)),
@@ -271,7 +271,7 @@ func (a *adminRuntime) renderDetail(c echo.Context, r reservation) error {
 			overlapNew = "Another new enquiry asks for overlapping dates."
 		}
 	}
-	overlapWarn, overlapBlocked := overlapApprovedWarning(a, r)
+	overlapWarn, overlapBlocked, overlapAllowOverride := overlapApprovedWarning(a, r)
 	draftAction := r.DraftAction
 	if draftAction == "" {
 		draftAction = "approve"
@@ -310,6 +310,7 @@ func (a *adminRuntime) renderDetail(c echo.Context, r reservation) error {
 		"DateRange": formatDisplayDate(r.Checkin) + " – " + formatDisplayDate(r.Checkout),
 		"Total": euroDisplay(r.TotalEurText), "PromoLabel": promo,
 		"OverlapNewLine": overlapNew, "OverlapWarning": overlapWarn, "OverlapBlocked": overlapBlocked,
+		"OverlapAllowOverride": overlapAllowOverride,
 		"Pending": r.Pending, "PendingLine": pendingLine, "PendingSeconds": pendingSec,
 		"StatusBadge": statusBadge(r.Status), "GuestsLabel": guestsLabel(r.Adults, r.Children),
 		"NightsLabel": nightsLabel(r.Nights), "TelHref": telHref(r.Contact),
@@ -457,13 +458,15 @@ func (a *adminRuntime) handleConfirm(c echo.Context) error {
 				return errMissingDates
 			}
 			conflict, msg := detectApproveConflict(doc, r.ID, r.Checkin, r.Checkout, now, false)
-			if conflict != nil && !overrideBuffer {
-				overlapErr = msg
-				overlapConflict = conflict
-				return errOverlapBlock
-			}
-			if conflict != nil && overrideBuffer {
+			if conflict != nil {
+				if !approveConflictAllowsOverride(conflict) || !overrideBuffer {
+					overlapErr = msg
+					overlapConflict = conflict
+					return errOverlapBlock
+				}
 				r.ApprovedBufferOverride = true
+				r.BufferOverrideAt = now.UTC()
+				r.BufferOverrideBy = sess.Email
 				r.History = append(r.History, historyEntry{
 					At: now, Action: "approved_with_buffer_override", Actor: sess.Email,
 				})

@@ -86,6 +86,8 @@ type reservation struct {
 	DraftAction                string           `json:"draft_action,omitempty"`
 	DraftStep                  string           `json:"draft_step,omitempty"`
 	ApprovedBufferOverride     bool             `json:"approved_buffer_override,omitempty"`
+	BufferOverrideAt           time.Time        `json:"buffer_override_at,omitempty"`
+	BufferOverrideBy           string           `json:"buffer_override_by,omitempty"`
 }
 
 type reservationsDoc struct {

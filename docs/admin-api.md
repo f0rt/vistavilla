@@ -109,20 +109,23 @@ When approving would break the gap rule or include a closed night, the API retur
 
 ```json
 {
-  "error": "These dates overlap an approved stay with Guest name (20.07.2027 - 25.07.2027), including the one free day between stays. The earliest possible check-in after that stay is 2027-07-27. You can still approve with an explicit override from the admin. Overrides are only possible in the admin session.",
+  "error": "These dates clash with approved stay(s): Guest name (20.07.2027 - 25.07.2027) (gap day). The earliest possible check-in for this stay length is 27.07.2027. You can still approve with an explicit override from the admin. Overrides are only possible in the admin session.",
   "conflict": {
-    "kind": "buffer",
-    "with": "Guest name (20.07.2027 - 25.07.2027)",
-    "earliest_checkin": "2027-07-27"
+    "kind": "gap",
+    "clashes": [{ "kind": "gap", "with": "Guest name (20.07.2027 - 25.07.2027)" }],
+    "earliest_checkin": "2027-07-27",
+    "allow_override": true
   }
 }
 ```
 
-For a closed-night conflict, `kind` is `closed` and the error describes the closed day(s), for example: `These dates include a closed day (10.08.2027). You can still approve with an explicit override from the admin. Overrides are only possible in the admin session.`
+Night overlap (`kind`: `overlap`, `allow_override`: false) is hard-blocked on every path; the session confirm form shows no override checkbox.
 
-The logged-in admin session (confirm form or UI) omits the final sentence about overrides only in the admin session; API-token callers always get that sentence.
+Gap-only clashes (`kind`: `gap`, `allow_override`: true) may be approved from the admin session with `override_buffer=true` on the confirm form. The reservation stores `approved_buffer_override`, `buffer_override_at`, and `buffer_override_by` (session email).
 
-`override_buffer: true` in the JSON body is **ignored** for API-token callers (still 409). Only a logged-in admin session with CSRF can override via the legacy confirm form (`override_buffer=true` on confirm) or by sending `override_buffer: true` on the state API from the browser session.
+Closed-night conflicts (`kind`: `closed`) cannot be overridden.
+
+`override_buffer` is **ignored** for API-token callers (still 409). API errors list every clashing stay in `conflict.clashes` with `kind` `overlap` or `gap`. `earliest_checkin` is the first date the same-length stay can book without violating stays, gaps, or closures.
 
 ## What the read token cannot do
 
