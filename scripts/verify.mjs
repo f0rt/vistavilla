@@ -1469,7 +1469,7 @@ async function clickPickerDay(page, targetIso) {
       if (t > last) return 'next';
       return 'next';
     }, targetIso);
-    await page.click(dir === 'prev' ? '#date-picker-prev' : '#date-picker-next');
+    await page.click(dir === 'prev' ? '#date-picker-prev' : '#date-picker-next', { force: true, timeout: 5000 });
     await page.waitForTimeout(50);
   }
   throw new Error(`Could not navigate to picker day ${targetIso}`);
