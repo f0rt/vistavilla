@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/labstack/echo/v4"
 	"github.com/stretchr/testify/require"
 )
 
@@ -80,4 +81,65 @@ func TestAdminCalendarPageRequiresSession(t *testing.T) {
 	require.NotContains(t, html, "Overview")
 	require.NotContains(t, html, "Later")
 	require.Contains(t, html, "calendar.js")
+}
+
+func TestAdminCalendarEmptyMonthReturnsEmptyLists(t *testing.T) {
+	e, art, _, _ := newReadAPITestEcho(t)
+	now := mustSofia(t, 2027, 11, 1)
+	art.setNow(now.UTC())
+	rec := apiGET(t, e, "/api/admin/calendar?year=2027&month=11", testReadToken)
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	require.Contains(t, body, `"closed_ranges":[]`)
+	require.Contains(t, body, `"stays":[]`)
+	var payload adminCalendarPayload
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &payload))
+	require.NotNil(t, payload.ClosedRanges)
+	require.NotNil(t, payload.Stays)
+	require.Len(t, payload.ClosedRanges, 0)
+	require.Len(t, payload.Stays, 0)
+}
+
+func TestClosedRangeExactDuplicate409(t *testing.T) {
+	e, art, _, store := newAdminTestEcho(t)
+	now := mustSofia(t, 2027, 3, 1)
+	art.setNow(now.UTC())
+	store.mu.Lock()
+	store.doc.ClosedRanges = []closedRange{{ID: "cr_dup01", From: "2027-03-10", To: "2027-03-12", Reason: "owner_use"}}
+	store.mu.Unlock()
+
+	cookie := loginAdmin(t, e)
+	html := getAdminHTML(t, e, cookie, "/admin/calendar")
+	csrf := extractCalendarCSRF(t, html)
+	rec := adminCalendarJSON(t, e, cookie, csrf, http.MethodPost, "/api/admin/closed-ranges",
+		`{"from":"2027-03-10","to":"2027-03-12","reason":"owner_use"}`)
+	require.Equal(t, http.StatusConflict, rec.Code)
+	require.Contains(t, rec.Body.String(), "already closed")
+
+	rec = adminCalendarJSON(t, e, cookie, csrf, http.MethodPost, "/api/admin/closed-ranges",
+		`{"from":"2027-03-10","to":"2027-03-12","reason":"owner_use","preview":true}`)
+	require.Equal(t, http.StatusConflict, rec.Code)
+}
+
+func extractCalendarCSRF(t *testing.T, html string) string {
+	t.Helper()
+	const mark = `data-csrf="`
+	i := strings.Index(html, mark)
+	require.Greater(t, i, 0)
+	html = html[i+len(mark):]
+	j := strings.Index(html, `"`)
+	require.Greater(t, j, 0)
+	return html[:j]
+}
+
+func adminCalendarJSON(t *testing.T, e *echo.Echo, cookie *http.Cookie, csrf, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	req.Host = "admin.test"
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-CSRF-Token", csrf)
+	req.AddCookie(cookie)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	return rec
 }

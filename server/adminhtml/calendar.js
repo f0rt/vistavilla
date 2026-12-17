@@ -11,7 +11,12 @@
     undoTimer: null,
     popDayBtn: null,
     reopen: null,
-    closeEditId: null
+    reopenOpener: null,
+    closeEditId: null,
+    selectedDayIso: null,
+    closeAwaitingAnyway: false,
+    pendingCloseBody: null,
+    traps: {}
   };
 
   var ICONS = {
@@ -30,6 +35,14 @@
     { id: 'other', label: 'Other', cls: 'rtag--other', icon: ICONS.other }
   ];
 
+  function listArr(v) {
+    return Array.isArray(v) ? v : [];
+  }
+
+  function isMobileSheet() {
+    return window.matchMedia('(max-width: 767px)').matches;
+  }
+
   function isoToDisplay(iso) {
     if (!iso || iso.length < 10) return iso;
     var p = iso.split('-');
@@ -39,9 +52,7 @@
   function displayToIso(text) {
     var m = (text || '').trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
     if (!m) return null;
-    var d = m[1].padStart(2, '0');
-    var mo = m[2].padStart(2, '0');
-    return m[3] + '-' + mo + '-' + d;
+    return m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0');
   }
 
   function daysInclusive(fromIso, toIso) {
@@ -50,15 +61,25 @@
     return Math.round((b - a) / 86400000) + 1;
   }
 
+  function defaultCloseFromIso() {
+    if (state.selectedDayIso) return state.selectedDayIso;
+    return state.year + '-' + String(state.month).padStart(2, '0') + '-01';
+  }
+
   function api(method, path, body) {
     var opts = { method: method, headers: { 'X-CSRF-Token': CSRF, Accept: 'application/json' } };
-    if (body) {
+    if (body !== undefined) {
       opts.headers['Content-Type'] = 'application/json';
       opts.body = JSON.stringify(body);
     }
     return fetch(path, opts).then(function (r) {
       return r.json().then(function (j) {
-        if (!r.ok) throw new Error((j && j.error) || 'request failed');
+        if (!r.ok) {
+          var err = new Error((j && j.error) || 'request failed');
+          err.status = r.status;
+          err.body = j;
+          throw err;
+        }
         return j;
       });
     });
@@ -66,6 +87,9 @@
 
   function loadMonth(y, m) {
     return api('GET', '/api/admin/calendar?year=' + y + '&month=' + m).then(function (payload) {
+      payload.closed_ranges = listArr(payload.closed_ranges);
+      payload.stays = listArr(payload.stays);
+      payload.days = listArr(payload.days);
       state.data = payload;
       state.year = payload.year;
       state.month = payload.month;
@@ -79,8 +103,8 @@
     document.getElementById('cal-title').textContent = d.month_title;
     document.getElementById('stays-month-label').textContent = 'in ' + d.month_title.split(' ')[0];
     renderGrid(d);
-    renderClosedList(d.closed_ranges);
-    renderStays(d.stays);
+    renderClosedList(listArr(d.closed_ranges));
+    renderStays(listArr(d.stays));
   }
 
   function labHtml(day) {
@@ -118,7 +142,7 @@
       btn.setAttribute('aria-haspopup', 'dialog');
       btn.dataset.idx = String(idx);
       btn.innerHTML = '<span class="ad__n">' + n + '</span>' + labHtml(day);
-      btn.addEventListener('click', function () { openDayPopover(btn, day); });
+      btn.addEventListener('click', function () { openDayDetail(btn, day); });
       cells.appendChild(btn);
     });
   }
@@ -147,10 +171,10 @@
       ul.appendChild(li);
     });
     ul.querySelectorAll('.cl-edit').forEach(function (b) {
-      b.addEventListener('click', function () { openClosePanelForEdit(b.dataset.id); });
+      b.addEventListener('click', function () { closeDayDetail(); openClosePanelForEdit(b.dataset.id); });
     });
     ul.querySelectorAll('.cl-reopen').forEach(function (b) {
-      b.addEventListener('click', function () { openReopenDialog(b.dataset.id, b.dataset.from, b.dataset.to, null); });
+      b.addEventListener('click', function () { openReopenDialog(b, b.dataset.id, b.dataset.from, b.dataset.to, null); });
     });
   }
 
@@ -170,49 +194,18 @@
     });
   }
 
-  function openDayPopover(btn, day) {
-    closePopover();
-    state.popDayBtn = btn;
-    btn.classList.add('ad--active');
-    var pop = document.getElementById('cal-pop');
-    var body = document.getElementById('pop-body');
-    body.innerHTML = buildPopContent(day);
-    wirePopActions(day);
-    pop.hidden = false;
-    pop.removeAttribute('hidden');
-    if (window.matchMedia('(max-width: 767px)').matches) {
-      document.getElementById('sheet-backdrop').hidden = false;
-    } else {
-      positionPopover(btn, pop);
-    }
-    trapFocus(pop);
-    var focusable = pop.querySelector('button, a');
-    if (focusable) focusable.focus();
-  }
-
-  function positionPopover(btn, pop) {
-    var wrap = document.querySelector('.cal-wrap');
-    var br = btn.getBoundingClientRect();
-    var wr = wrap.getBoundingClientRect();
-    pop.style.position = 'absolute';
-    var left = br.left - wr.left + br.width / 2 - 160;
-    var top = br.bottom - wr.top + 8;
-    if (left < 8) left = 8;
-    if (left + 320 > wr.width) left = wr.width - 328;
-    pop.style.left = left + 'px';
-    pop.style.top = top + 'px';
-    pop.style.right = 'auto';
-    pop.style.bottom = 'auto';
-  }
-
-  function buildPopContent(day) {
+  function buildDetailContent(day) {
     var d = day.detail;
     var html = '';
     if (d.kind === 'stay') {
       html += '<p class="pop__kind">' + rtag('stay', 'Approved stay') + '</p>';
       html += '<h4 class="pop__title">' + escapeHtml(d.guest_name) + (d.fake_tag ? ' ' + escapeHtml(d.fake_tag) : '') + '</h4>';
       html += '<dl class="pop__dl"><dt>Dates</dt><dd class="num">' + escapeHtml(d.date_range) + ' · ' + d.nights + ' nights</dd>';
-      html += '<dt>Status</dt><dd>' + escapeHtml(d.status_label) + '</dd></dl>';
+      html += '<dt>Status</dt><dd>' + escapeHtml(d.status_label || 'Approved') + '</dd>';
+      if (d.cleaning_days) {
+        html += '<dt>Cleaning days</dt><dd class="num">' + escapeHtml(d.cleaning_days) + '</dd>';
+      }
+      html += '</dl>';
       html += '<div class="pop__acts"><a class="cta-primary act-primary" href="/admin/reservations/' + escapeHtml(d.reservation_id) + '">Open reservation ›</a></div>';
     } else if (d.kind === 'cleaning') {
       html += '<p class="pop__kind">' + rtag('cleaning', 'Cleaning') + '</p>';
@@ -220,12 +213,12 @@
         html += '<h4 class="pop__title num">' + isoToDisplay(d.from) + (d.from !== d.to ? ' – ' + isoToDisplay(d.to) : '') + '</h4>';
         html += '<dl class="pop__dl"><dt>Reason</dt><dd>' + escapeHtml(d.reason_label) + '</dd>';
         if (d.note) html += '<dt>Private note</dt><dd>' + escapeHtml(d.note) + '</dd>';
-        html += '<dt>Closed by</dt><dd>' + escapeHtml(d.closed_by) + '</dd>';
+        if (d.closed_by) html += '<dt>Closed by</dt><dd>' + escapeHtml(d.closed_by) + '</dd>';
         if (d.closed_at) html += '<dt>When</dt><dd class="num">' + escapeHtml(d.closed_at) + '</dd>';
         html += '</dl>';
       } else {
         var guest = escapeHtml(d.follow_guest) + (d.fake_tag ? ' ' + escapeHtml(d.fake_tag) : '');
-        html += '<h4 class="pop__title">Cleaning day (' + guest + ')</h4>';
+        html += '<h4 class="pop__title">Cleaning / free day after ' + guest + '</h4>';
         html += '<p class="pop__txt">' + escapeHtml(d.cleaning_note) + '</p>';
         html += '<p class="pop__txt pop__muted">Set automatically from the approved stay. Guests see this day struck through.</p>';
       }
@@ -245,9 +238,10 @@
       html += '<button type="button" class="btn-secondary pop-reopen" data-id="' + escapeHtml(d.closed_range_id) + '" data-from="' + d.from + '" data-to="' + d.to + '" data-day="' + day.date + '">Reopen…</button></div>';
     } else if (d.kind === 'pending') {
       html += '<p class="pop__kind">' + rtag('pending', 'Pending request') + '</p>';
-      html += '<h4 class="pop__title">' + escapeHtml(d.guest_name) + '</h4>';
-      html += '<p class="pop__txt">This request doesn\'t block the public calendar until you approve it.</p>';
-      html += '<dl class="pop__dl"><dt>Dates</dt><dd class="num">' + escapeHtml(d.date_range) + '</dd></dl>';
+      html += '<h4 class="pop__title">' + escapeHtml(d.guest_name) + (d.fake_tag ? ' ' + escapeHtml(d.fake_tag) : '') + '</h4>';
+      html += '<dl class="pop__dl"><dt>Dates</dt><dd class="num">' + escapeHtml(d.date_range) + ' · ' + d.nights + ' nights</dd>';
+      html += '<dt>Status</dt><dd>' + escapeHtml(d.status_label || 'Awaiting approval') + '</dd></dl>';
+      html += '<p class="pop__txt">Pending requests do not block the public calendar. Guests can still request these dates until a stay is approved.</p>';
       html += '<div class="pop__acts"><a class="cta-primary act-primary" href="/admin/reservations/' + escapeHtml(d.reservation_id) + '">Open reservation ›</a></div>';
     } else {
       html += '<p class="pop__kind"><span class="rtag rtag--free">Free</span></p>';
@@ -258,32 +252,59 @@
     return html;
   }
 
-  function wirePopActions(day) {
-    var pop = document.getElementById('cal-pop');
-    pop.querySelectorAll('.pop-close-day').forEach(function (b) {
+  function wireDetailActions(container, day) {
+    container.querySelectorAll('.pop-close-day').forEach(function (b) {
       b.addEventListener('click', function () {
-        closePopover();
-        openClosePanel(b.getAttribute('data-date'), b.getAttribute('data-date'));
+        var iso = b.getAttribute('data-date');
+        closeDayDetail();
+        openClosePanel(iso, iso);
       });
     });
-    pop.querySelectorAll('.pop-edit').forEach(function (b) {
+    container.querySelectorAll('.pop-edit').forEach(function (b) {
       b.addEventListener('click', function () {
-        closePopover();
+        closeDayDetail();
         openClosePanelForEdit(b.dataset.id);
       });
     });
-    pop.querySelectorAll('.pop-reopen').forEach(function (b) {
+    container.querySelectorAll('.pop-reopen').forEach(function (b) {
       b.addEventListener('click', function () {
-        closePopover();
-        openReopenDialog(b.dataset.id, b.dataset.from, b.dataset.to, b.dataset.day);
+        openReopenDialog(b, b.dataset.id, b.dataset.from, b.dataset.to, b.dataset.day);
       });
     });
   }
 
-  var trapHandler = null;
-  function trapFocus(container) {
-    removeTrap();
-    trapHandler = function (e) {
+  function openDayDetail(btn, day) {
+    closeDayDetail();
+    state.popDayBtn = btn;
+    state.selectedDayIso = day.date;
+    btn.classList.add('ad--active');
+    var html = buildDetailContent(day);
+    if (isMobileSheet()) {
+      var pop = document.getElementById('cal-pop');
+      document.getElementById('pop-body').innerHTML = html;
+      wireDetailActions(pop, day);
+      pop.hidden = false;
+      pop.removeAttribute('hidden');
+      document.getElementById('sheet-backdrop').hidden = false;
+      document.getElementById('sheet-backdrop').removeAttribute('hidden');
+      trapFocusIn('pop', pop);
+      var focusable = pop.querySelector('button, a');
+      if (focusable) focusable.focus();
+    } else {
+      var panel = document.getElementById('detail-panel');
+      document.getElementById('detail-body').innerHTML = html;
+      wireDetailActions(panel, day);
+      panel.hidden = false;
+      panel.removeAttribute('hidden');
+      trapFocusIn('detail', panel);
+      var f = panel.querySelector('button, a');
+      if (f) f.focus();
+    }
+  }
+
+  function trapFocusIn(key, container) {
+    removeTrap(key);
+    state.traps[key] = function (e) {
       if (e.key !== 'Tab') return;
       var nodes = container.querySelectorAll('button, a[href], input, [tabindex]:not([tabindex="-1"])');
       var list = Array.prototype.filter.call(nodes, function (n) { return !n.disabled && n.offsetParent !== null; });
@@ -298,30 +319,36 @@
         first.focus();
       }
     };
-    container.addEventListener('keydown', trapHandler);
+    container.addEventListener('keydown', state.traps[key]);
   }
 
-  function removeTrap() {
-    var pop = document.getElementById('cal-pop');
-    if (trapHandler) pop.removeEventListener('keydown', trapHandler);
-    trapHandler = null;
+  function removeTrap(key) {
+    var container = key === 'pop' ? document.getElementById('cal-pop')
+      : key === 'detail' ? document.getElementById('detail-panel')
+        : document.getElementById('reopen-dialog');
+    if (state.traps[key] && container) {
+      container.removeEventListener('keydown', state.traps[key]);
+    }
+    delete state.traps[key];
   }
 
-  function closePopover() {
+  function closeDayDetail() {
+    var ret = state.popDayBtn;
     var pop = document.getElementById('cal-pop');
     pop.hidden = true;
     pop.setAttribute('hidden', '');
     document.getElementById('sheet-backdrop').hidden = true;
     document.getElementById('sheet-backdrop').setAttribute('hidden', '');
-    removeTrap();
+    removeTrap('pop');
+    var panel = document.getElementById('detail-panel');
+    panel.hidden = true;
+    panel.setAttribute('hidden', '');
+    removeTrap('detail');
     if (state.popDayBtn) {
       state.popDayBtn.classList.remove('ad--active');
-      var ret = state.popDayBtn;
       state.popDayBtn = null;
-      ret.focus();
-      return ret;
     }
-    return null;
+    return ret;
   }
 
   function initReasonRadios() {
@@ -337,10 +364,24 @@
     return el ? el.value : 'owner_use';
   }
 
+  function resetCloseFlow() {
+    state.closeAwaitingAnyway = false;
+    state.pendingCloseBody = null;
+    var warn = document.getElementById('close-warn');
+    warn.hidden = true;
+    warn.innerHTML = '';
+    warn.setAttribute('hidden', '');
+    var err = document.getElementById('close-err');
+    err.hidden = true;
+    err.textContent = '';
+    err.setAttribute('hidden', '');
+  }
+
   function updateCloseSummary() {
     var from = displayToIso(document.getElementById('close-from').value);
     var to = displayToIso(document.getElementById('close-to').value);
     var sum = document.getElementById('close-sum');
+    var submit = document.getElementById('close-submit');
     if (!from || !to || from > to) {
       sum.textContent = 'Enter a valid from and to date.';
       return;
@@ -348,14 +389,20 @@
     var n = daysInclusive(from, to);
     sum.innerHTML = n + ' day' + (n === 1 ? '' : 's') + ' will be closed: <strong class="num">' +
       isoToDisplay(from) + (from !== to ? ' – ' + isoToDisplay(to) : '') + '</strong>. Guests will see them struck through and can\'t request them.';
-    document.getElementById('close-submit').textContent = state.closeEditId ? 'Save changes' : ('Close ' + n + ' day' + (n === 1 ? '' : 's'));
+    if (state.closeAwaitingAnyway) {
+      submit.textContent = 'Close anyway';
+    } else if (state.closeEditId) {
+      submit.textContent = 'Save changes';
+    } else {
+      submit.textContent = 'Close ' + n + ' day' + (n === 1 ? '' : 's');
+    }
   }
 
   function openClosePanel(fromIso, toIso) {
     state.closeEditId = null;
+    resetCloseFlow();
     document.getElementById('close-panel').hidden = false;
-    document.getElementById('close-warn').hidden = true;
-    document.getElementById('close-warn').innerHTML = '';
+    document.getElementById('close-panel').removeAttribute('hidden');
     document.getElementById('close-note').value = '';
     document.getElementById('close-from').value = isoToDisplay(fromIso);
     document.getElementById('close-to').value = isoToDisplay(toIso || fromIso);
@@ -366,11 +413,12 @@
   }
 
   function openClosePanelForEdit(id) {
-    var row = (state.data.closed_ranges || []).find(function (r) { return r.id === id; });
+    var row = listArr(state.data && state.data.closed_ranges).find(function (r) { return r.id === id; });
     if (!row) return;
     state.closeEditId = id;
+    resetCloseFlow();
     document.getElementById('close-panel').hidden = false;
-    document.getElementById('close-warn').hidden = true;
+    document.getElementById('close-panel').removeAttribute('hidden');
     document.getElementById('close-from').value = isoToDisplay(row.from);
     document.getElementById('close-to').value = isoToDisplay(row.to);
     document.getElementById('close-note').value = row.note || '';
@@ -381,40 +429,63 @@
 
   function hideClosePanel() {
     document.getElementById('close-panel').hidden = true;
+    document.getElementById('close-panel').setAttribute('hidden', '');
     state.closeEditId = null;
+    resetCloseFlow();
   }
 
-  function showWarnings(warnings) {
+  function showCloseWarnings(warnings) {
     var box = document.getElementById('close-warn');
     if (!warnings || !warnings.length) {
       box.hidden = true;
       box.innerHTML = '';
+      box.setAttribute('hidden', '');
       return;
     }
     box.hidden = false;
+    box.removeAttribute('hidden');
     box.className = 'notice notice--warn';
     box.setAttribute('role', 'alert');
-    box.innerHTML = '<h3><span aria-hidden="true">⚠</span> Overlap with approved stays</h3>' +
+    box.innerHTML = '<h3><span aria-hidden="true">⚠</span> These dates include an approved stay</h3>' +
       warnings.map(function (w) { return '<p>' + escapeHtml(w) + '</p>'; }).join('') +
-      '<p>Closing is allowed. Approved stays stay approved; the days will also be marked as closed.</p>';
+      '<p>Closing is allowed. The stay stays approved; the days will also be marked as closed.</p>';
   }
 
-  function findNewestRange(before, after) {
-    var beforeIds = {};
-    (before || []).forEach(function (r) { beforeIds[r.id] = true; });
-    var candidates = (after || []).filter(function (r) { return !beforeIds[r.id]; });
-    return candidates.length ? candidates[candidates.length - 1] : null;
+  function showCloseError(msg) {
+    var box = document.getElementById('close-err');
+    box.hidden = false;
+    box.removeAttribute('hidden');
+    box.textContent = msg;
   }
 
   function showUndo(rangeId, label) {
     clearTimeout(state.undoTimer);
     state.undoId = rangeId;
+    var banner = document.getElementById('undo-banner');
     document.getElementById('undo-text').textContent = label || 'Dates closed.';
-    document.getElementById('undo-banner').hidden = false;
+    banner.hidden = false;
+    banner.removeAttribute('hidden');
     state.undoTimer = setTimeout(function () {
-      document.getElementById('undo-banner').hidden = true;
+      banner.hidden = true;
+      banner.setAttribute('hidden', '');
       state.undoId = null;
     }, 10000);
+  }
+
+  function doClose(body) {
+    var p = state.closeEditId
+      ? api('PATCH', '/api/admin/closed-ranges/' + encodeURIComponent(state.closeEditId), body)
+      : api('POST', '/api/admin/closed-ranges', body);
+    return p.then(function (resp) {
+      var createdId = resp.created && resp.created.id;
+      hideClosePanel();
+      return loadMonth(state.year, state.month).then(function () {
+        if (createdId) {
+          var cr = resp.created;
+          showUndo(createdId, 'Closed ' + isoToDisplay(cr.from) + (cr.from !== cr.to ? ' – ' + isoToDisplay(cr.to) : '') + '.');
+        }
+      });
+    });
   }
 
   function submitClose() {
@@ -422,36 +493,61 @@
     var to = displayToIso(document.getElementById('close-to').value);
     if (!from || !to || from > to) return;
     var body = { from: from, to: to, reason: selectedReason(), note: document.getElementById('close-note').value.trim() };
-    var before = (state.data && state.data.closed_ranges) ? state.data.closed_ranges.slice() : [];
-    var p;
+
     if (state.closeEditId) {
-      p = api('PATCH', '/api/admin/closed-ranges/' + encodeURIComponent(state.closeEditId), body);
-    } else {
-      p = api('POST', '/api/admin/closed-ranges', body);
-    }
-    p.then(function (resp) {
-      showWarnings(resp.warnings);
-      var newest = state.closeEditId ? null : findNewestRange(before, resp.ranges);
-      hideClosePanel();
-      return loadMonth(state.year, state.month).then(function () {
-        if (newest) showUndo(newest.id, 'Closed ' + isoToDisplay(newest.from) + (newest.from !== newest.to ? ' – ' + isoToDisplay(newest.to) : '') + '.');
+      doClose(body).catch(function (err) {
+        if (err.status === 409) showCloseError(err.message);
       });
-    }).catch(function () { /* keep panel open */ });
+      return;
+    }
+
+    if (state.closeAwaitingAnyway && state.pendingCloseBody) {
+      doClose(state.pendingCloseBody).catch(function (err) {
+        if (err.status === 409) showCloseError(err.message);
+      });
+      return;
+    }
+
+    api('POST', '/api/admin/closed-ranges', Object.assign({}, body, { preview: true }))
+      .then(function (resp) {
+        if (resp.warnings && resp.warnings.length) {
+          state.pendingCloseBody = body;
+          state.closeAwaitingAnyway = true;
+          showCloseWarnings(resp.warnings);
+          updateCloseSummary();
+          return;
+        }
+        return doClose(body);
+      })
+      .catch(function (err) {
+        if (err.status === 409) showCloseError(err.message);
+      });
   }
 
-  function openReopenDialog(id, from, to, dayIso) {
+  function openReopenDialog(openerEl, id, from, to, dayIso) {
+    closeDayDetail();
     state.reopen = { id: id, from: from, to: to, day: dayIso };
+    state.reopenOpener = openerEl;
     document.getElementById('reopen-day-label').textContent = dayIso ? isoToDisplay(dayIso) : 'this day';
     var dayRadio = document.querySelector('input[name="reopen-scope"][value="day"]');
     dayRadio.disabled = !dayIso;
     document.querySelector('input[name="reopen-scope"][value="range"]').checked = true;
-    document.getElementById('reopen-dialog').hidden = false;
+    var dlg = document.getElementById('reopen-dialog');
+    dlg.hidden = false;
+    dlg.removeAttribute('hidden');
+    trapFocusIn('reopen', dlg);
     document.getElementById('reopen-confirm').focus();
   }
 
   function closeReopenDialog() {
-    document.getElementById('reopen-dialog').hidden = true;
+    var dlg = document.getElementById('reopen-dialog');
+    dlg.hidden = true;
+    dlg.setAttribute('hidden', '');
+    removeTrap('reopen');
+    var opener = state.reopenOpener;
     state.reopen = null;
+    state.reopenOpener = null;
+    if (opener && opener.focus) opener.focus();
   }
 
   function confirmReopen() {
@@ -471,49 +567,56 @@
   function clearUndo() {
     clearTimeout(state.undoTimer);
     state.undoId = null;
-    document.getElementById('undo-banner').hidden = true;
+    var banner = document.getElementById('undo-banner');
+    banner.hidden = true;
+    banner.setAttribute('hidden', '');
   }
 
   document.getElementById('cal-prev').addEventListener('click', function () {
     var m = state.month - 1;
     var y = state.year;
     if (m < 1) { m = 12; y--; }
-    closePopover();
+    var ret = closeDayDetail();
     clearUndo();
-    loadMonth(y, m);
+    loadMonth(y, m).then(function () { if (ret) ret.focus(); });
   });
   document.getElementById('cal-next').addEventListener('click', function () {
     var m = state.month + 1;
     var y = state.year;
     if (m > 12) { m = 1; y++; }
-    closePopover();
+    var ret = closeDayDetail();
     clearUndo();
-    loadMonth(y, m);
+    loadMonth(y, m).then(function () { if (ret) ret.focus(); });
   });
   document.getElementById('close-cta').addEventListener('click', function () {
-    var today = state.data && state.data.today_iso;
-    openClosePanel(today || (state.year + '-01-01'), today);
+    var from = defaultCloseFromIso();
+    openClosePanel(from, from);
   });
   document.getElementById('close-cancel').addEventListener('click', hideClosePanel);
   document.getElementById('close-submit').addEventListener('click', submitClose);
   document.getElementById('close-from').addEventListener('input', updateCloseSummary);
   document.getElementById('close-to').addEventListener('input', updateCloseSummary);
   document.getElementById('pop-close').addEventListener('click', function () {
-    var ret = closePopover();
+    var ret = closeDayDetail();
+    if (ret) ret.focus();
+  });
+  document.getElementById('detail-close').addEventListener('click', function () {
+    var ret = closeDayDetail();
     if (ret) ret.focus();
   });
   document.getElementById('sheet-backdrop').addEventListener('click', function () {
-    var ret = closePopover();
+    var ret = closeDayDetail();
     if (ret) ret.focus();
   });
   document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') {
-      if (!document.getElementById('reopen-dialog').hidden) {
+      var dlg = document.getElementById('reopen-dialog');
+      if (!dlg.hidden) {
         closeReopenDialog();
         return;
       }
-      if (!document.getElementById('cal-pop').hidden) {
-        var ret = closePopover();
+      if (!document.getElementById('cal-pop').hidden || !document.getElementById('detail-panel').hidden) {
+        var ret = closeDayDetail();
         if (ret) ret.focus();
       }
     }

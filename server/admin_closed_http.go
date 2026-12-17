@@ -11,13 +11,15 @@ import (
 type closedRangesResponse struct {
 	Ranges   []closedRange `json:"ranges"`
 	Warnings []string      `json:"warnings,omitempty"`
+	Created  *closedRange  `json:"created,omitempty"`
 }
 
 type closedRangePostBody struct {
-	From   string `json:"from"`
-	To     string `json:"to"`
-	Reason string `json:"reason"`
-	Note   string `json:"note"`
+	From    string `json:"from"`
+	To      string `json:"to"`
+	Reason  string `json:"reason"`
+	Note    string `json:"note"`
+	Preview bool   `json:"preview"`
 }
 
 func (a *adminRuntime) registerClosedRangeAPI(e *echo.Echo, gate, noindex echo.MiddlewareFunc, sessOrRead echo.MiddlewareFunc) {
@@ -92,16 +94,31 @@ func (a *adminRuntime) handleAPIPostClosedRange(c echo.Context) error {
 	}
 	note := strings.TrimSpace(body.Note)
 	now := a.nowTime()
+	if body.Preview {
+		a.store.mu.Lock()
+		dupDoc := a.store.doc
+		a.store.mu.Unlock()
+		if closedRangeExactDuplicate(dupDoc.ClosedRanges, from, to, reason) {
+			return c.JSON(http.StatusConflict, map[string]string{"error": "These dates are already closed with the same reason."})
+		}
+		warns := closedRangeWarnings(&dupDoc, from, to, now)
+		return c.JSON(http.StatusOK, closedRangesResponse{Warnings: warns})
+	}
 	var resp closedRangesResponse
 	err = a.store.mutate(func(doc *reservationsDoc) error {
-		_, warns, err := addClosedRange(doc, from, to, reason, note, a.closedRangeActor(c), now)
+		created, warns, err := addClosedRange(doc, from, to, reason, note, a.closedRangeActor(c), now)
 		if err != nil {
 			return err
 		}
 		resp.Ranges = append([]closedRange(nil), doc.ClosedRanges...)
 		resp.Warnings = warns
+		c := created
+		resp.Created = &c
 		return nil
 	})
+	if err == errClosedRangeDuplicate {
+		return c.JSON(http.StatusConflict, map[string]string{"error": "These dates are already closed with the same reason."})
+	}
 	if err != nil {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "save failed"})
 	}

@@ -52,6 +52,12 @@
 <div class="cal-side">
   <button type="button" class="cta-primary act-primary close-cta" id="close-cta">Close dates…</button>
 
+  <section class="box detail-box" id="detail-panel" hidden aria-labelledby="h-detail">
+    <h3 class="sr-only" id="h-detail">Day details</h3>
+    <button type="button" class="pop__x iconbtn" id="detail-close" aria-label="Close details">✕</button>
+    <div id="detail-body"></div>
+  </section>
+
   <section class="box close-box" id="close-panel" hidden aria-labelledby="h-close">
     <h3 id="h-close">Close dates</h3>
     <div class="fld-row">
@@ -63,6 +69,7 @@
       <div class="reason__grid" id="close-reasons"></div>
     </fieldset>
     <label class="fld"><span>Private note <em>(optional)</em></span><input type="text" class="inp" id="close-note" placeholder="Only visible in the admin" autocomplete="off"></label>
+    <div id="close-err" class="notice notice--err" hidden role="alert"></div>
     <div id="close-warn" hidden></div>
     <p class="close-sum" id="close-sum"></p>
     <div class="act-row">

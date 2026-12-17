@@ -4,6 +4,9 @@ export async function runAdminCalendarVerify(ctx) {
   const { sessionCookie, adminOrigin, browser, artifactsDir, pass, fail, adminFetch } = ctx;
 
   const calHtml = await (await adminFetch('/admin/calendar', { headers: { Cookie: sessionCookie } })).text();
+  const csrfFromHtml = (calHtml.match(/data-csrf="([^"]+)"/) || [])[1] || '';
+  if (!csrfFromHtml) fail('Calendar page missing data-csrf on #cal-boot');
+  else pass('Calendar CSRF token in page HTML');
   if (!calHtml.includes('>Calendar<') || !calHtml.includes('/admin/calendar')) fail('Calendar nav link missing');
   else pass('Calendar nav present');
   if (calHtml.includes('Overview') && calHtml.includes('Later')) fail('Overview · Later still in nav');
@@ -48,18 +51,19 @@ export async function runAdminCalendarVerify(ctx) {
   if (!overflow128) fail('Calendar horizontal overflow at 1280 light');
   else pass('No overflow at 1280 light');
   await p128.locator('#cal-cells .ad--stay').first().click();
-  await p128.waitForSelector('#cal-pop:not([hidden])');
-  const popStay = await p128.locator('#pop-body').innerText();
-  if (!popStay.includes('Open reservation')) fail('Stay popover missing link');
-  else pass('Stay popover content');
+  await p128.waitForSelector('#detail-panel:not([hidden])');
+  const popStay = await p128.locator('#detail-body').innerText();
+  if (!popStay.includes('Open reservation')) fail('Stay detail panel missing link');
+  else if (!popStay.includes('Cleaning days')) fail('Stay detail missing cleaning days row');
+  else pass('Stay side-panel content');
   await p128.keyboard.press('Escape');
-  await p128.waitForFunction(() => document.getElementById('cal-pop').hasAttribute('hidden'), null, { timeout: 10000 });
+  await p128.waitForFunction(() => document.getElementById('detail-panel').hasAttribute('hidden'), null, { timeout: 10000 });
   const focusedAfterEsc = await p128.evaluate(() => {
     const el = document.activeElement;
     return el && el.classList && el.classList.contains('ad--stay');
   });
   if (!focusedAfterEsc) fail('Esc did not return focus to stay day');
-  else pass('Esc closes popover and returns focus');
+  else pass('Esc closes detail panel and returns focus');
 
   await p128.locator('#close-cta').click();
   await p128.waitForSelector('#close-panel:not([hidden])');
@@ -70,11 +74,11 @@ export async function runAdminCalendarVerify(ctx) {
 
   await p128.screenshot({ path: join(artifactsDir, 'calendar-overview-1280-light.png'), fullPage: true });
   pass('Screenshot calendar-overview-1280-light.png');
-  const stayBtn = p128.locator('#cal-cells .ad--closed.ad--owner').first();
+  const stayBtn = p128.locator('#cal-cells .ad--owner').first();
   await stayBtn.click();
-  await p128.waitForSelector('#cal-pop:not([hidden])');
+  await p128.waitForSelector('#detail-panel:not([hidden])');
   await p128.screenshot({ path: join(artifactsDir, 'calendar-closed-popover-1280-light.png'), fullPage: true });
-  pass('Screenshot calendar-closed-popover-1280-light.png');
+  pass('Screenshot calendar-closed-detail-1280-light.png');
   await p128.keyboard.press('Escape');
   await p128.context().close();
 
@@ -110,7 +114,7 @@ export async function runAdminCalendarVerify(ctx) {
   if (!manualClean?.includes('ad--cleaning') || !autoClean) fail('February cleaning days missing');
   else pass('Manual cleaning closure uses ad--cleaning');
 
-  const csrf = await p390.evaluate(() => document.getElementById('cal-boot')?.getAttribute('data-csrf') || '');
+  const csrf = csrfFromHtml || (await p390.evaluate(() => document.getElementById('cal-boot')?.getAttribute('data-csrf') || ''));
   const hdr = { Cookie: sessionCookie };
   const beforeClose = await (await adminFetch('/api/admin/closed-ranges', { headers: hdr })).json();
   const countBefore = (beforeClose.ranges || []).length;
@@ -140,7 +144,7 @@ export async function runAdminCalendarVerify(ctx) {
     body: JSON.stringify({ from: '2027-02-25', to: '2027-02-27', reason: 'owner_use' }),
   });
   const splitBody = await splitRes.json();
-  const splitId = (splitBody.ranges || []).find((r) => r.from === '2027-02-25')?.id;
+  const splitId = splitBody.created?.id || (splitBody.ranges || []).find((r) => r.from === '2027-02-25')?.id;
   if (!splitId) fail('Could not create range for reopen split test');
   else {
     const delDay = await adminFetch(`/api/admin/closed-ranges/${splitId}/days/2027-02-26`, {

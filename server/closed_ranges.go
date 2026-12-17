@@ -1,11 +1,14 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
 	"time"
 )
+
+var errClosedRangeDuplicate = errors.New("closed range duplicate")
 
 type closedRange struct {
 	ID        string    `json:"id"`
@@ -140,7 +143,27 @@ func closedRangeWarnings(doc *reservationsDoc, from, to string, now time.Time) [
 	return warns
 }
 
+func closedRangeExactDuplicate(ranges []closedRange, from, to, reason string) bool {
+	reason = strings.TrimSpace(strings.ToLower(reason))
+	if reason == "" {
+		reason = defaultClosedRangeReason
+	}
+	for _, cr := range ranges {
+		r := strings.TrimSpace(strings.ToLower(cr.Reason))
+		if r == "" {
+			r = defaultClosedRangeReason
+		}
+		if cr.From == from && cr.To == to && r == reason {
+			return true
+		}
+	}
+	return false
+}
+
 func addClosedRange(doc *reservationsDoc, from, to, reason, note, closedBy string, now time.Time) (closedRange, []string, error) {
+	if closedRangeExactDuplicate(doc.ClosedRanges, from, to, reason) {
+		return closedRange{}, nil, errClosedRangeDuplicate
+	}
 	id, err := newClosedRangeID()
 	if err != nil {
 		return closedRange{}, nil, err

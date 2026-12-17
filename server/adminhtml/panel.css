@@ -333,6 +333,8 @@ ol.tl li.future .dot, :root:not([data-theme='light']) ol.tl li.future .dot { bac
 ol.tl li.tl6-approval .dot, :root:not([data-theme='light']) ol.tl li.tl6-approval .dot { background: #0369a1; border-color: #0369a1; color: #ffffff; }
 .si--tl { width: 16px; height: 16px; flex: none; }
 
+.panel-page [hidden] { display: none !important; }
+
 /* ===== Admin calendar ===== */
 .cal-layout { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 20px; align-items: start; }
 .cal-side { display: grid; gap: 20px; }
@@ -441,6 +443,17 @@ ol.tl li.tl6-approval .dot, :root:not([data-theme='light']) ol.tl li.tl6-approva
 :root:not([data-theme='light']) .notice--warn { background: #3a2a12; color: #fff; border-color: #fbbf24; }
 .notice--warn h3 { margin: 0 0 6px; font-size: 16.5px; display: flex; align-items: center; gap: 8px; }
 .notice--warn p { margin: 4px 0; font-size: 14.5px; line-height: 1.45; }
+.notice--err { border-color: #b91c1c; background: #fef2f2; color: #14191f; border-radius: 14px; padding: 14px 16px; margin: 0 0 14px; }
+:root:not([data-theme='light']) .notice--err { background: #3b1717; color: #fff; border-color: #f87171; }
+.detail-box { position: relative; }
+.detail-box .pop__x { top: 4px; right: 4px; }
+@media (min-width: 768px) {
+  #cal-pop { display: none !important; }
+  .sheet-backdrop { display: none !important; }
+}
+@media (max-width: 767px) {
+  #detail-panel { display: none !important; }
+}
 @media (max-width: 1099px) {
   .cal-layout { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .cal-side { display: flex; flex-direction: column; }

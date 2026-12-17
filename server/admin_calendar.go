@@ -17,6 +17,7 @@ type adminCalendarDayDetail struct {
 	Nights        int    `json:"nights,omitempty"`
 	StatusLabel   string `json:"status_label,omitempty"`
 	CleaningNote  string `json:"cleaning_note,omitempty"`
+	CleaningDays  string `json:"cleaning_days,omitempty"`
 
 	ClosedRangeID string `json:"closed_range_id,omitempty"`
 	Reason        string `json:"reason,omitempty"`
@@ -140,8 +141,51 @@ type dayLayer struct {
 	detail   adminCalendarDayDetail
 }
 
+func calendarStayStatusLabel(r reservation) string {
+	switch normalizeStoredStatus(r.Status) {
+	case "received":
+		return "Awaiting approval"
+	case "approved", "deposit_paid":
+		return "Approved"
+	case "upcoming":
+		return "Upcoming"
+	case "in_house":
+		return "In house"
+	case "completed":
+		return "Completed"
+	default:
+		return "Approved"
+	}
+}
+
+func formatCleaningDaysSummary(checkin, checkout string) string {
+	d1, ok1 := addIsoDays(checkin, -2)
+	d2, ok2 := addIsoDays(checkin, -1)
+	if !ok1 || !ok2 || checkout == "" {
+		return ""
+	}
+	after1 := checkout
+	after2, ok3 := addIsoDays(checkout, 1)
+	if !ok3 {
+		return ""
+	}
+	short := func(iso string) string {
+		t, ok := parseIsoDate(iso)
+		if !ok {
+			return iso
+		}
+		_, m, d := t.Date()
+		return fmt.Sprintf("%02d.%02d", d, int(m))
+	}
+	yearTail := ""
+	if t, ok := parseIsoDate(checkout); ok {
+		yearTail = fmt.Sprintf(".%d", t.Year())
+	}
+	return fmt.Sprintf("%s–%s and %s–%s%s",
+		short(d1), short(d2), short(after1), short(after2), yearTail)
+}
+
 func layerStay(r reservation, iso string, now time.Time) *dayLayer {
-	sv := deriveStay(r, now)
 	gn, fake := guestDisplayName(r)
 	short := guestShortLabel(gn)
 	aria := fmt.Sprintf("%s, approved stay, %s", formatDisplayDate(iso), gn)
@@ -160,7 +204,8 @@ func layerStay(r reservation, iso string, now time.Time) *dayLayer {
 			FakeTag:       fake,
 			DateRange:     formatDisplayDate(r.Checkin) + " – " + formatDisplayDate(r.Checkout),
 			Nights:        r.Nights,
-			StatusLabel:   sv.Label,
+			StatusLabel:   calendarStayStatusLabel(r),
+			CleaningDays:  formatCleaningDaysSummary(r.Checkin, r.Checkout),
 		},
 	}
 }
@@ -268,6 +313,7 @@ func layerPending(r reservation, iso string) *dayLayer {
 			FakeTag:       fake,
 			DateRange:     formatDisplayDate(r.Checkin) + " – " + formatDisplayDate(r.Checkout),
 			Nights:        r.Nights,
+			StatusLabel:   "Awaiting approval",
 		},
 	}
 }
@@ -401,6 +447,12 @@ func buildAdminCalendar(doc *reservationsDoc, year, month int, now time.Time) (a
 	sort.Slice(stayRows, func(i, j int) bool { return stayRows[i].DateRange < stayRows[j].DateRange })
 
 	monthTitle := first.Format("January 2006")
+	if closedRows == nil {
+		closedRows = []adminCalendarClosedRow{}
+	}
+	if stayRows == nil {
+		stayRows = []adminCalendarStayRow{}
+	}
 	return adminCalendarPayload{
 		Year: year, Month: month, MonthTitle: monthTitle,
 		TodayISO: today.Format("2006-01-02"), PadCells: pad,
