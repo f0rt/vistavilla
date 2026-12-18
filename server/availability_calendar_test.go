@@ -174,8 +174,14 @@ func TestGetAvailabilityPublicResponse(t *testing.T) {
 	require.NotContains(t, body, "closed_by")
 	require.NotContains(t, body, "closed_at")
 	require.NotContains(t, body, "updated_at")
-	require.Contains(t, body, `"start":"2027-06-28"`)
-	require.Contains(t, body, `"end":"2027-07-03"`)
+	require.NotContains(t, body, `"ranges"`)
+	require.NotContains(t, body, `"closed"`)
+	require.NotContains(t, body, `"start"`)
+	require.NotContains(t, body, `"end"`)
+	require.Contains(t, body, "blocked_checkin")
+	require.Contains(t, body, "blocked_night")
+	require.Contains(t, body, "2027-06-26")
+	require.Contains(t, body, "2027-07-02")
 	require.Contains(t, body, "2027-08-10")
 	require.Contains(t, body, "2027-08-11")
 
@@ -495,5 +501,6 @@ func TestAvailabilityAPIClampsWideRange(t *testing.T) {
 	var body availabilityResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 	require.Equal(t, "2028-05-01", body.From)
-	require.NotEmpty(t, body.Ranges)
+	require.NotEmpty(t, body.BlockedNight)
+	require.Contains(t, body.BlockedNight, "2028-06-01")
 }
