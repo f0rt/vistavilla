@@ -336,8 +336,8 @@ func bufferConflictMessage(other reservation, earliestCheckin string, forAPIToke
 
 func enquiryDatesUnavailableMsg(lang string) string {
 	return msg(lang,
-		"Тези дати не са свободни. Между два престоя остава един свободен ден, а затворените дни не се отдават. Моля, изберете други дати.",
-		"These dates are not available. One full day is kept free between stays, and closed days cannot be booked. Please choose different dates.")
+		"Тези дати не са свободни. Моля, изберете други дати.",
+		"These dates are not available. Please choose different dates.")
 }
 
 func datesUnavailableForEnquiry(doc *reservationsDoc, checkin, checkout string, now time.Time) bool {

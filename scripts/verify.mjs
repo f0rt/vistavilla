@@ -220,6 +220,36 @@ const browser = await chromium.launch({
   args: ['--host-resolver-rules=MAP admin.test 127.0.0.1'],
 });
 
+function addIsoDay(iso, days) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function expandAvailabilityStayRanges(ranges, closed) {
+  const blockedCheckin = new Set(closed);
+  const blockedNight = new Set(closed);
+  for (const r of ranges) {
+    if (!r?.start || !r?.end) continue;
+    let cur = r.start;
+    while (cur < r.end) {
+      blockedNight.add(cur);
+      blockedCheckin.add(cur);
+      cur = addIsoDay(cur, 1);
+    }
+    let exp = addIsoDay(r.start, -2);
+    const expEnd = addIsoDay(r.end, 2);
+    while (exp < expEnd) {
+      blockedCheckin.add(exp);
+      exp = addIsoDay(exp, 1);
+    }
+  }
+  return {
+    blocked_checkin: [...blockedCheckin].sort(),
+    blocked_night: [...blockedNight].sort(),
+  };
+}
+
 const mockAvailabilityEmpty = async (route) => {
   const url = new URL(route.request().url());
   const from = url.searchParams.get('from') || '2026-12-15';
@@ -228,7 +258,7 @@ const mockAvailabilityEmpty = async (route) => {
     status: 200,
     contentType: 'application/json',
     headers: { 'Cache-Control': 'public, max-age=30' },
-    body: JSON.stringify({ from, to, ranges: [], closed: [] }),
+    body: JSON.stringify({ from, to, blocked_checkin: [], blocked_night: [] }),
   });
 };
 
@@ -260,11 +290,12 @@ const mockAvailabilityFixture = async (route) => {
   if (from < '2028-01-01' && to >= '2028-01-01') {
     ranges.push({ start: '2028-06-01', end: '2028-06-05' });
   }
+  const flat = expandAvailabilityStayRanges(ranges, AVAILABILITY_FIXTURE_BODY.closed);
   await route.fulfill({
     status: 200,
     contentType: 'application/json',
     headers: { 'Cache-Control': 'public, max-age=30' },
-    body: JSON.stringify({ from, to, ranges, closed: AVAILABILITY_FIXTURE_BODY.closed }),
+    body: JSON.stringify({ from, to, ...flat }),
   });
 };
 
@@ -277,11 +308,12 @@ const mockAvailabilityClampFixture = async (route) => {
   if (from <= '2027-04-20' && to >= '2027-04-20') {
     closed.push('2027-04-20');
   }
+  const flat = expandAvailabilityStayRanges([], closed);
   await route.fulfill({
     status: 200,
     contentType: 'application/json',
     headers: { 'Cache-Control': 'public, max-age=30' },
-    body: JSON.stringify({ from, to, ranges: [], closed }),
+    body: JSON.stringify({ from, to, ...flat }),
   });
 };
 
@@ -3813,11 +3845,11 @@ async function assertAvailabilityChecks10to14(browserInst) {
 
     const LEGEND_COPY = {
       bg: {
-        unavailable: 'Заето, затворено или ден между резервации',
+        unavailable: 'Недостъпна дата',
         past: 'Минала дата или твърде скоро',
       },
       en: {
-        unavailable: 'Booked, closed or gap day between stays',
+        unavailable: 'Unavailable',
         past: 'Past or too soon to book',
       },
     };
