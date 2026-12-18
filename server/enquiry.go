@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -170,7 +171,7 @@ func handleEnquiry(cfg serverConfig, store *reservationStore) echo.HandlerFunc {
 		if started == 0 {
 			started = in.ClientTimestamp
 		}
-		if started > 0 {
+		if cfg.MinFillSeconds > 0 && started > 0 {
 			elapsed := float64(time.Now().UnixMilli()-started) / 1000
 			if elapsed < cfg.MinFillSeconds {
 				return c.JSON(http.StatusOK, map[string]bool{"ok": true})
@@ -226,6 +227,11 @@ func handleEnquiry(cfg serverConfig, store *reservationStore) echo.HandlerFunc {
 		}
 
 		resID, err := store.insertFromEnquiry(rec)
+		if errors.Is(err, errDatesUnavailable) {
+			return c.JSON(http.StatusUnprocessableEntity, map[string]any{
+				"errors": map[string]string{"checkout": enquiryDatesUnavailableMsg(lang)},
+			})
+		}
 		if err != nil {
 			log.Printf("reservation save failed: %v", err)
 			return c.JSON(http.StatusServiceUnavailable, map[string]string{

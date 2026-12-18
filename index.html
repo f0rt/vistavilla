@@ -219,6 +219,17 @@
                   <p class="date-picker__nights num date-picker__nights--empty" id="date-picker-night-count" aria-live="polite"></p>
                   <div id="date-picker-grid"></div>
                 </div>
+                <p class="date-picker__load-error" id="date-picker-load-error" role="status" hidden></p>
+                <div class="date-picker__legend" id="date-picker-legend" aria-hidden="true">
+                  <span class="date-picker__legend-item">
+                    <span class="date-picker__legend-swatch date-picker__legend-swatch--unavailable" aria-hidden="true">15</span>
+                    <span data-i18n="datePickerLegendUnavailable"></span>
+                  </span>
+                  <span class="date-picker__legend-item">
+                    <span class="date-picker__legend-swatch date-picker__legend-swatch--past" aria-hidden="true">15</span>
+                    <span data-i18n="datePickerLegendPast"></span>
+                  </span>
+                </div>
               </div>
               </div>
               <p class="field__error field__error--dates" id="hero-dates-error" role="alert"></p>
@@ -455,6 +466,7 @@
         <button type="button" class="icon-btn" id="enquiry-close" aria-label="Затвори" data-i18n-aria-label="modalClose"><span class="icon-btn__glyph" aria-hidden="true"><svg class="i" focusable="false"><use href="#i-close"/></svg></span></button>
       </div>
       <p class="enquiry-modal__summary num" id="enquiry-booking-summary" aria-live="polite"></p>
+      <div class="field__error enquiry-modal__dates-error" id="err-enquiry-dates" role="alert"></div>
       <p class="field__hint" id="enquiry-required-hint" data-i18n="formRequiredHint">* задължително поле</p>
       <form id="enquiry-form" class="enquiry-form" novalidate>
         <input type="hidden" name="checkin" id="form-hidden-checkin">
@@ -490,7 +502,6 @@
             </span>
           </label>
         </div>
-        <div class="field__error" id="err-enquiry-dates" role="alert"></div>
         <div class="form-global-error" id="form-global-error" role="alert"></div>
         <div class="enquiry-form__footer">
           <button type="submit" class="cta-primary" id="form-submit-btn" data-i18n="sendRequestBtn">Изпрати запитване</button>

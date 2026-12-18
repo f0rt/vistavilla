@@ -3,6 +3,7 @@ import { execSync, spawn } from 'child_process';
 import { readFileSync, statSync, mkdirSync, readdirSync, existsSync, unlinkSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { buildVerifyStressReservationsSeed, runAdminV3Verify } from './verify-admin-v3.mjs';
+import { runAdminCalendarVerify } from './verify-admin-calendar.mjs';
 import { fileURLToPath } from 'url';
 import { tmpdir } from 'os';
 
@@ -195,6 +196,10 @@ else {
   } else pass('Server rejects arrival under booking lead with neutral message');
 }
 
+/** Stay window that clears verify seed buffer conflicts for real POST /api/enquiry. */
+const ENQUIRY_SAFE_CI = '2027-05-15';
+const ENQUIRY_SAFE_CO = '2027-05-18';
+
 const pickerAnchor = new Date(today.getTime() + 86400000 * 90);
 const pickerCi = iso(new Date(pickerAnchor.getFullYear(), pickerAnchor.getMonth(), 10));
 const pickerCo = iso(new Date(pickerAnchor.getFullYear(), pickerAnchor.getMonth(), 15));
@@ -214,6 +219,78 @@ const earlyTapDayIso = (() => {
 const browser = await chromium.launch({
   args: ['--host-resolver-rules=MAP admin.test 127.0.0.1'],
 });
+
+const mockAvailabilityEmpty = async (route) => {
+  const url = new URL(route.request().url());
+  const from = url.searchParams.get('from') || '2026-12-15';
+  const to = url.searchParams.get('to') || '2027-12-31';
+  await route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    headers: { 'Cache-Control': 'public, max-age=30' },
+    body: JSON.stringify({ from, to, ranges: [], closed: [] }),
+  });
+};
+
+const AVAILABILITY_FIXTURE_BODY = {
+  ranges: [{ start: '2027-07-20', end: '2027-07-25' }],
+  closed: ['2027-08-10'],
+};
+
+function clampAvailabilityQuery(from, to, maxSpan = 120) {
+  let wf = from;
+  let wt = to;
+  if (wf > wt) return { from: wf, to: wf };
+  const span =
+    Math.round(
+      (Date.parse(`${wt}T00:00:00Z`) - Date.parse(`${wf}T00:00:00Z`)) / 86400000,
+    ) + 1;
+  if (span > maxSpan) {
+    const end = new Date(Date.parse(`${wf}T00:00:00Z`) + (maxSpan - 1) * 86400000);
+    wt = end.toISOString().slice(0, 10);
+  }
+  return { from: wf, to: wt };
+}
+
+const mockAvailabilityFixture = async (route) => {
+  const url = new URL(route.request().url());
+  const from = url.searchParams.get('from') || '2027-06-01';
+  const to = url.searchParams.get('to') || '2027-09-30';
+  const ranges = [...AVAILABILITY_FIXTURE_BODY.ranges];
+  if (from < '2028-01-01' && to >= '2028-01-01') {
+    ranges.push({ start: '2028-06-01', end: '2028-06-05' });
+  }
+  await route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    headers: { 'Cache-Control': 'public, max-age=30' },
+    body: JSON.stringify({ from, to, ranges, closed: AVAILABILITY_FIXTURE_BODY.closed }),
+  });
+};
+
+const mockAvailabilityClampFixture = async (route) => {
+  const url = new URL(route.request().url());
+  const reqFrom = url.searchParams.get('from') || '2026-12-15';
+  const reqTo = url.searchParams.get('to') || '2027-12-31';
+  const { from, to } = clampAvailabilityQuery(reqFrom, reqTo);
+  const closed = [];
+  if (from <= '2027-04-20' && to >= '2027-04-20') {
+    closed.push('2027-04-20');
+  }
+  await route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    headers: { 'Cache-Control': 'public, max-age=30' },
+    body: JSON.stringify({ from, to, ranges: [], closed }),
+  });
+};
+
+const browserNewPage = browser.newPage.bind(browser);
+browser.newPage = async (...args) => {
+  const p = await browserNewPage(...args);
+  await p.route('**/api/availability**', mockAvailabilityEmpty);
+  return p;
+};
 const overflowWidths = [320, 360, 390, 768, 820, 900, 1024, 1080, 1099, 1440];
 const widths = overflowWidths;
 
@@ -737,7 +814,7 @@ async function assertBookingLinkTapTargets390(page) {
 }
 
 async function openEnquiryAndSubmitSuccess(page) {
-  await setStayDates(page, '2027-01-10', '2027-01-13');
+  await setStayDates(page, ENQUIRY_SAFE_CI, ENQUIRY_SAFE_CO);
   await page.click('#inline-booking-cta');
   await page.waitForSelector('#enquiry-backdrop:not([hidden])');
   await page.fill('#form-name', 'Verify Guest');
@@ -845,8 +922,21 @@ async function assertRateSubPricesIntact(page, label) {
 }
 
 async function setStayDates(page, checkin, checkout) {
-  await page.fill('#hero-checkin', checkin);
-  await page.fill('#hero-checkout', checkout);
+  await page.evaluate(
+    ({ ci, co }) => {
+      const checkinEl = document.getElementById('hero-checkin');
+      const checkoutEl = document.getElementById('hero-checkout');
+      if (checkinEl) {
+        checkinEl.value = ci;
+        checkinEl.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+      if (checkoutEl) {
+        checkoutEl.value = co;
+        checkoutEl.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    },
+    { ci: checkin, co: checkout },
+  );
   await page.waitForTimeout(100);
 }
 
@@ -1425,13 +1515,18 @@ async function clickPickerDay(page, targetIso) {
       if (t > last) return 'next';
       return 'next';
     }, targetIso);
-    await page.click(dir === 'prev' ? '#date-picker-prev' : '#date-picker-next');
+    await page.click(dir === 'prev' ? '#date-picker-prev' : '#date-picker-next', { force: true, timeout: 5000 });
     await page.waitForTimeout(50);
   }
   throw new Error(`Could not navigate to picker day ${targetIso}`);
 }
 
 async function pickStayRangeInPicker(page, checkin, checkout) {
+  const pickerVisible = await page.evaluate(() => !document.getElementById('date-range-picker')?.hidden);
+  if (pickerVisible) {
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(120);
+  }
   await openDateRangePicker(page, 'checkin');
   await clickPickerDay(page, checkin);
   await page.waitForTimeout(60);
@@ -1708,6 +1803,10 @@ const pickerOpenOnClick = await page.evaluate(
 if (!pickerOpenOnClick) fail('Clicking date cell did not open custom date picker');
 else pass('Date cell opens custom range picker');
 
+await page.waitForFunction(
+  () => window.__vistavillaBooking?.getAvailability?.().loaded === true,
+  { timeout: 15000 },
+);
 await pickStayRangeInPicker(page, pickerCi, pickerCo);
 const focusAfterRange = await page.evaluate(() => {
   const el = document.activeElement;
@@ -2730,7 +2829,7 @@ await page.waitForTimeout(200);
 await page.locator('#location').screenshot({ path: join(artifactsDir, 'location-map-1440.png') });
 pass('Screenshot location-map-1440.png');
 
-await setStayDates(page, '2027-01-10', '2027-01-13');
+await setStayDates(page, ENQUIRY_SAFE_CI, ENQUIRY_SAFE_CO);
 await openPromoRow(page);
 await page.fill('#promo-code', 'VISTA10');
 await page.click('#promo-apply-btn');
@@ -2746,16 +2845,16 @@ const enquirySync = await page.evaluate(() => ({
 }));
 await page.keyboard.press('Escape');
 await page.waitForFunction(() => document.getElementById('enquiry-backdrop')?.hidden === true);
-if (enquirySync.checkin !== '2027-01-10' || enquirySync.checkout !== '2027-01-13') {
+if (enquirySync.checkin !== ENQUIRY_SAFE_CI || enquirySync.checkout !== ENQUIRY_SAFE_CO) {
   fail(`Enquiry hidden dates wrong: ${JSON.stringify(enquirySync)}`);
 } else pass('Enquiry hidden checkin/checkout synced');
-if (enquirySync.nights !== '3' || enquirySync.total !== '810') {
+if (enquirySync.nights !== '3' || enquirySync.total !== '945') {
   fail(`Enquiry hidden nights/total wrong: ${JSON.stringify(enquirySync)}`);
 } else pass('Enquiry hidden nights/total match VISTA10 stay');
-if (!enquirySync.summary.includes('810')) fail(`Enquiry summary missing total: ${enquirySync.summary}`);
+if (!enquirySync.summary.includes('945')) fail(`Enquiry summary missing total: ${enquirySync.summary}`);
 else pass('Enquiry modal summary matches booking state');
 
-await setStayDates(page, '2027-01-10', '2027-01-13');
+await setStayDates(page, ENQUIRY_SAFE_CI, ENQUIRY_SAFE_CO);
 await page.click('#inline-booking-cta');
 await page.waitForSelector('#enquiry-backdrop:not([hidden])');
 await page.fill('#form-name', 'Test Guest');
@@ -2769,16 +2868,38 @@ const badContact = await page.evaluate(() => ({
 if (!badContact.aria || !badContact.visible) fail(`Invalid contact inline error: ${JSON.stringify(badContact)}`);
 else pass('Invalid contact shows aria-invalid and visible error');
 
+await page.evaluate(() => {
+  const hp = document.getElementById('form-website');
+  if (hp) hp.value = '';
+});
 await page.fill('#form-contact', 'guest@example.com');
+const reservationCount = (raw) => {
+  try {
+    return JSON.parse(raw).reservations?.length ?? 0;
+  } catch {
+    return -1;
+  }
+};
 const logBefore = existsSync(reservationsPath) ? readFileSync(reservationsPath, 'utf8').trim() : '';
+const countBefore = reservationCount(logBefore);
 const submitResp = page.waitForResponse(
-  (r) => r.url().includes('/api/enquiry') && r.request().method() === 'POST',
-  { timeout: 15000 }
+  (r) => {
+    if (!r.url().includes('/api/enquiry') || r.request().method() !== 'POST') return false;
+    try {
+      const body = r.request().postDataJSON();
+      return body?.contact === 'guest@example.com' && !String(body?.website || '').trim();
+    } catch {
+      return false;
+    }
+  },
+  { timeout: 15000 },
 );
 await page.click('#form-submit-btn');
 let enquiryStatus = 0;
+let submitResponse;
 try {
-  enquiryStatus = (await submitResp).status();
+  submitResponse = await submitResp;
+  enquiryStatus = submitResponse.status();
 } catch (e) {
   const dbg = await page.evaluate(() => ({
     global: document.getElementById('form-global-error')?.textContent,
@@ -2812,28 +2933,58 @@ if (!mapTitleEn || !/map/i.test(mapTitleEn)) {
 } else pass('Map iframe title localized (EN)');
 await page.locator('.site-header [data-lang-btn="bg"]').click({ force: true });
 await page.waitForTimeout(80);
-await page.waitForTimeout(150);
-const logAfter = existsSync(reservationsPath) ? readFileSync(reservationsPath, 'utf8').trim() : '';
-if (!logAfter || logAfter === logBefore) fail('reservations.json did not grow after valid submit');
-else pass('Valid enquiry saved to reservations.json');
+let logAfter = existsSync(reservationsPath) ? readFileSync(reservationsPath, 'utf8').trim() : '';
+let countAfter = reservationCount(logAfter);
+for (let i = 0; i < 40 && countAfter <= countBefore; i += 1) {
+  await page.waitForTimeout(100);
+  logAfter = existsSync(reservationsPath) ? readFileSync(reservationsPath, 'utf8').trim() : '';
+  countAfter = reservationCount(logAfter);
+}
+let postDebug = {};
+try {
+  postDebug = submitResponse?.request().postDataJSON() || {};
+} catch {
+  postDebug = {};
+}
+if (countAfter <= countBefore || !logAfter.includes('guest@example.com')) {
+  let servEnv = '';
+  try {
+    if (serverProc?.pid) {
+      servEnv = readFileSync(`/proc/${serverProc.pid}/environ`, 'utf8');
+    }
+  } catch {
+  }
+  const resPath = servEnv.match(/RESERVATIONS_PATH=([^\\0]+)/)?.[1] || '(unknown)';
+  fail(
+    `reservations.json did not grow after valid submit (count ${countBefore}→${countAfter}, POST ${enquiryStatus}, store ${resPath}, read ${reservationsPath}, body ${JSON.stringify({
+      checkin: postDebug.checkin,
+      checkout: postDebug.checkout,
+      website: postDebug.website,
+      form_started_at: postDebug.form_started_at,
+    })})`,
+  );
+} else pass('Valid enquiry saved to reservations.json');
 await page.keyboard.press('Escape');
 
-const honeypot = await page.evaluate(async (origin) => {
-  const res = await fetch(`${origin}/api/enquiry`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      name: 'Bot',
-      contact: 'bot@example.com',
-      website: 'https://spam.example',
-      adults: 2,
-      checkin: '2027-01-10',
-      checkout: '2027-01-13',
-      form_started_at: Date.now() - 10000,
-    }),
-  });
-  return res.status;
-}, base);
+const honeypot = await page.evaluate(
+  async ({ origin, ci, co }) => {
+    const res = await fetch(`${origin}/api/enquiry`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Bot',
+        contact: 'bot@example.com',
+        website: 'https://spam.example',
+        adults: 2,
+        checkin: ci,
+        checkout: co,
+        form_started_at: Date.now() - 10000,
+      }),
+    });
+    return res.status;
+  },
+  { origin: base, ci: ENQUIRY_SAFE_CI, co: ENQUIRY_SAFE_CO },
+);
 if (honeypot !== 200) fail(`Honeypot expected silent 200, got ${honeypot}`);
 else pass('Honeypot submission rejected silently (200 to client)');
 
@@ -3026,7 +3177,7 @@ await enquirySuccess1280.close();
 const modalSuccess = await browser.newPage();
 await modalSuccess.setViewportSize({ width: 1440, height: 900 });
 await modalSuccess.goto(base, { waitUntil: 'networkidle' });
-await setStayDates(modalSuccess, '2027-01-10', '2027-01-13');
+await setStayDates(modalSuccess, ENQUIRY_SAFE_CI, ENQUIRY_SAFE_CO);
 await modalSuccess.click('#inline-booking-cta');
 await modalSuccess.waitForSelector('#enquiry-backdrop:not([hidden])');
 await modalSuccess.fill('#form-name', 'Screenshot Guest');
@@ -3590,6 +3741,522 @@ await assertHeroCtaClearance(browser);
 
 await assertConversionFoldCtas(browser);
 
+async function setupAvailabilityFixturePage(page, { lang, theme, width, height = 844 }) {
+  await page.unroute('**/api/availability**');
+  await page.route('**/api/availability**', mockAvailabilityFixture);
+  await page.setViewportSize({ width, height });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate(
+    ({ l, t }) => {
+      document.documentElement.setAttribute('data-theme', t);
+      localStorage.setItem('vistavilla_theme', t);
+      localStorage.setItem('vistavilla_lang', l);
+    },
+    { l: lang, t: theme },
+  );
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForFunction(
+    () => window.__vistavillaBooking?.getAvailability?.().loaded === true,
+    { timeout: 8000 },
+  );
+}
+
+async function waitForAvailabilityIso(page, iso, timeout = 15000) {
+  await page.waitForFunction(
+    (target) => {
+      const st = window.__vistavillaBooking?.getAvailability?.();
+      if (!st?.loaded || !Array.isArray(st.windows) || !st.windows.length) return false;
+      return st.windows.some((w) => target >= w.from && target <= w.to);
+    },
+    iso,
+    { timeout },
+  );
+}
+
+async function openPickerNavToIso(page, targetIso) {
+  await page.click('[data-date-trigger="hero-checkin"]');
+  await page.waitForSelector('#date-range-picker:not([hidden])');
+  for (let guard = 0; guard < 40; guard += 1) {
+    if ((await page.locator(`#date-range-picker button[data-iso="${targetIso}"]`).count()) > 0) break;
+    const dir = await page.evaluate((target) => {
+      const cells = [...document.querySelectorAll('#date-range-picker button[data-iso]')];
+      if (!cells.length) return 'next';
+      const first = cells[0].dataset.iso;
+      return first < target ? 'next' : 'prev';
+    }, targetIso);
+    await page.click(dir === 'prev' ? '#date-picker-prev' : '#date-picker-next');
+    await page.waitForTimeout(40);
+  }
+  await waitForAvailabilityIso(page, targetIso);
+}
+
+async function assertAvailabilityChecks10to14(browserInst) {
+  for (const { lang, theme, width } of [
+    { lang: 'bg', theme: 'dark', width: 390 },
+    { lang: 'en', theme: 'light', width: 390 },
+    { lang: 'bg', theme: 'light', width: 1280 },
+    { lang: 'en', theme: 'dark', width: 1280 },
+  ]) {
+    const ap = await browserInst.newPage();
+    await setupAvailabilityFixturePage(ap, { lang, theme, width });
+    await openPickerNavToIso(ap, '2027-07-20');
+    const legendOk = await ap.evaluate(() => {
+      const legend = document.getElementById('date-picker-legend');
+      const body = document.getElementById('date-picker-body');
+      if (!legend || !body) return { ok: false, why: 'legend or body missing' };
+      if (body.contains(legend)) return { ok: false, why: 'legend inside body' };
+      const text = legend.textContent?.trim() || '';
+      return { ok: text.length > 8, text };
+    });
+    if (!legendOk.ok) fail(`Check 10 legend layout (${width}px ${lang} ${theme}): ${JSON.stringify(legendOk)}`);
+    else pass(`Check 10 legend layout (${width}px ${lang} ${theme})`);
+
+    const LEGEND_COPY = {
+      bg: {
+        unavailable: 'Заето, затворено или ден между резервации',
+        past: 'Минала дата или твърде скоро',
+      },
+      en: {
+        unavailable: 'Booked, closed or gap day between stays',
+        past: 'Past or too soon to book',
+      },
+    };
+    const legendCopy = await ap.evaluate(() => {
+      const relLum = (rgb) => {
+        const [r, g, b] = rgb.match(/\d+/g).map(Number);
+        const f = (c) => {
+          const x = c / 255;
+          return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+        };
+        return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+      };
+      const contrast = (fg, bg) => {
+        const L1 = relLum(fg);
+        const L2 = relLum(bg);
+        const hi = Math.max(L1, L2);
+        const lo = Math.min(L1, L2);
+        return (hi + 0.05) / (lo + 0.05);
+      };
+      const texts = [...document.querySelectorAll('#date-picker-legend [data-i18n]')].map(
+        (el) => el.textContent?.trim() || '',
+      );
+      const pastSw = document.querySelector('.date-picker__legend-swatch--past');
+      const strikeSw = document.querySelector('.date-picker__legend-swatch--unavailable');
+      const pastOp = pastSw ? parseFloat(getComputedStyle(pastSw).opacity) : 0;
+      const strikeDeco = strikeSw ? getComputedStyle(strikeSw).textDecorationLine : '';
+      const strikeThick = strikeSw ? parseFloat(getComputedStyle(strikeSw).textDecorationThickness) : 0;
+      const inset = strikeSw ? getComputedStyle(strikeSw).backgroundColor : '';
+      const strikeFg = strikeSw ? getComputedStyle(strikeSw).color : '';
+      const strikeRatio = strikeSw ? contrast(strikeFg, inset) : 0;
+      return {
+        texts,
+        pastOp,
+        strikeDeco,
+        strikeThick,
+        strikeSample: strikeSw?.textContent?.trim(),
+        strikeRatio,
+      };
+    });
+    const want = LEGEND_COPY[lang];
+    const copyOk =
+      legendCopy.texts[0] === want.unavailable &&
+      legendCopy.texts[1] === want.past &&
+      legendCopy.pastOp >= 0.44 &&
+      legendCopy.pastOp <= 0.46 &&
+      legendCopy.strikeDeco.includes('line-through') &&
+      legendCopy.strikeSample === '15' &&
+      legendCopy.strikeRatio >= 3 &&
+      legendCopy.strikeThick >= 1.5;
+    if (!copyOk) fail(`Check 12 legend copy (${width}px ${lang} ${theme}): ${JSON.stringify({ legendCopy, want })}`);
+    else pass(`Check 12 legend copy exact (${width}px ${lang} ${theme})`);
+
+    const julyStrike = await ap.evaluate(() => {
+      const audit = (iso) => {
+        const btn = document.querySelector(`#date-range-picker button[data-iso="${iso}"]`);
+        if (!btn) return { iso, missing: true };
+        const cs = getComputedStyle(btn);
+        return {
+          iso,
+          unavailable: btn.classList.contains('cal-day--unavailable'),
+          disabledClass: btn.classList.contains('cal-day--disabled'),
+          opacity: Math.round(parseFloat(cs.opacity) * 100) / 100,
+          strike: cs.textDecorationLine?.includes('line-through'),
+          disabled: btn.disabled,
+          ariaDisabled: btn.getAttribute('aria-disabled'),
+        };
+      };
+      const blocked = ['2027-07-18', '2027-07-22', '2027-07-26'].map(audit);
+      const openDay = audit('2027-07-17');
+      const okBlocked = blocked.every(
+        (d) =>
+          !d.missing &&
+          d.unavailable &&
+          !d.disabledClass &&
+          d.opacity === 1 &&
+          d.strike &&
+          d.disabled &&
+          d.ariaDisabled === 'true',
+      );
+      const okOpen =
+        !openDay.missing &&
+        !openDay.unavailable &&
+        !openDay.disabled &&
+        openDay.opacity > 0.9;
+      return { ok: okBlocked && okOpen, blocked, openDay };
+    });
+    if (!julyStrike.ok) fail(`Check 11 unavailable styling (${width}px ${lang} ${theme}): ${JSON.stringify(julyStrike)}`);
+    else pass(`Check 11 unavailable days struck (${width}px ${lang} ${theme})`);
+
+    await openPickerNavToIso(ap, '2027-08-10');
+    const closedStrike = await ap.evaluate(() => {
+      const btn = document.querySelector('#date-range-picker button[data-iso="2027-08-10"]');
+      if (!btn) return { ok: false, why: 'missing' };
+      const cs = getComputedStyle(btn);
+      return {
+        ok:
+          btn.classList.contains('cal-day--unavailable') &&
+          btn.disabled &&
+          btn.getAttribute('aria-disabled') === 'true' &&
+          cs.textDecorationLine?.includes('line-through'),
+      };
+    });
+    if (!closedStrike.ok) fail(`Check 11 closed day Aug 10 (${width}px ${lang} ${theme}): ${JSON.stringify(closedStrike)}`);
+    else pass(`Check 11 closed day struck (${width}px ${lang} ${theme})`);
+
+    await ap.click('[data-date-trigger="hero-checkin"]');
+    await ap.waitForTimeout(60);
+    await openPickerNavToIso(ap, '2027-07-20');
+    await ap.locator('#date-range-picker button[data-iso="2027-07-17"]').click({ force: true });
+    await ap.waitForFunction(
+      () => {
+        const btn = document.querySelector('#date-range-picker button[data-iso="2027-07-18"]');
+        return btn && !btn.disabled;
+      },
+      { timeout: 8000 },
+    );
+    const checkout1718 = await ap.evaluate(() => {
+      const day = (iso) => {
+        const btn = document.querySelector(`#date-range-picker button[data-iso="${iso}"]`);
+        return btn
+          ? {
+              iso,
+              btnDisabled: btn.disabled,
+              unavailable: btn.classList.contains('cal-day--unavailable'),
+            }
+          : null;
+      };
+      const sample = ['2027-07-18', '2027-07-19', '2027-07-20', '2027-07-25'].map(day);
+      const enabled = sample.filter((d) => d && !d.btnDisabled).map((d) => d.iso);
+      return { enabled, sample };
+    });
+    const d18 = checkout1718.sample?.find((d) => d?.iso === '2027-07-18');
+    const check13Ok =
+      checkout1718.enabled.length === 1 &&
+      checkout1718.enabled[0] === '2027-07-18' &&
+      d18?.unavailable &&
+      !d18?.btnDisabled;
+    if (!check13Ok) {
+      fail(`Check 13 checkout Jul 17→18 only (${width}px ${lang} ${theme}): ${JSON.stringify(checkout1718)}`);
+    } else pass(`Check 13 checkout after 17 Jul only 18 Jul (${width}px ${lang} ${theme})`);
+
+    await ap.click('[data-date-trigger="hero-checkin"]');
+    await ap.waitForTimeout(60);
+    await openPickerNavToIso(ap, '2027-08-09');
+    await ap.locator('#date-range-picker button[data-iso="2027-08-09"]').click({ force: true });
+    await ap.waitForFunction(
+      () => {
+        const btn = document.querySelector('#date-range-picker button[data-iso="2027-08-10"]');
+        return btn && !btn.disabled;
+      },
+      { timeout: 8000 },
+    );
+    const checkoutAug = await ap.evaluate(() => {
+      const states = ['2027-08-10', '2027-08-11', '2027-08-12'].map((iso) => {
+        const btn = document.querySelector(`#date-range-picker button[data-iso="${iso}"]`);
+        return {
+          iso,
+          btnDisabled: Boolean(btn?.disabled),
+          unavailable: Boolean(btn?.classList.contains('cal-day--unavailable')),
+        };
+      });
+      const enabled = states.filter((s) => !s.btnDisabled).map((s) => s.iso);
+      return { enabled, states };
+    });
+    const aug10 = checkoutAug.states?.find((s) => s.iso === '2027-08-10');
+    const check14Ok =
+      checkoutAug.enabled.length === 1 &&
+      checkoutAug.enabled[0] === '2027-08-10' &&
+      aug10?.unavailable &&
+      !aug10?.btnDisabled;
+    if (!check14Ok) {
+      fail(`Check 14 checkout Aug 9→10 only (${width}px ${lang} ${theme}): ${JSON.stringify(checkoutAug)}`);
+    } else pass(`Check 14 checkout after 9 Aug only 10 Aug (${width}px ${lang} ${theme})`);
+
+    const navSize = await ap.evaluate(() => {
+      const prev = document.getElementById('date-picker-prev');
+      const next = document.getElementById('date-picker-next');
+      const measure = (el) => {
+        const r = el?.getBoundingClientRect();
+        return { w: Math.round(r?.width || 0), h: Math.round(r?.height || 0) };
+      };
+      return { prev: measure(prev), next: measure(next) };
+    });
+    if (navSize.prev.w !== 44 || navSize.prev.h !== 44 || navSize.next.w !== 44 || navSize.next.h !== 44) {
+      fail(`Check 15 picker nav not 44px (${width}px ${lang} ${theme}): ${JSON.stringify(navSize)}`);
+    } else pass(`Check 15 picker nav 44×44px (${width}px ${lang} ${theme})`);
+
+    await ap.close();
+  }
+
+  const mayLead = await browserInst.newPage();
+  await mayLead.goto(base, { waitUntil: 'networkidle' });
+  await mayLead.setViewportSize({ width: 390, height: 800 });
+  await mayLead.waitForFunction(
+    () => window.__vistavillaBooking?.getAvailability?.().loaded === true,
+    { timeout: 8000 },
+  );
+  await openPickerNavToIso(mayLead, '2027-05-12');
+  const mayLeadAudit = await mayLead.evaluate(() => {
+    const sampleMay = document.querySelector('#date-picker-grid button[data-iso="2027-05-12"]');
+    const struck = [...document.querySelectorAll('#date-picker-grid button.cal-day--unavailable')];
+    return {
+      mayOpen:
+        sampleMay &&
+        !sampleMay.disabled &&
+        !sampleMay.classList.contains('cal-day--unavailable') &&
+        !sampleMay.classList.contains('cal-day--disabled'),
+      strikeCount: struck.length,
+    };
+  });
+  if (!mayLeadAudit.mayOpen || mayLeadAudit.strikeCount > 0) {
+    fail(`Check 16 May 2027 empty availability lead test: ${JSON.stringify(mayLeadAudit)}`);
+  } else pass('Check 16 May 2027 lead window ok with empty availability');
+
+  await openPickerNavToIso(mayLead, '2027-05-12');
+  await mayLead.locator('#date-range-picker button[data-iso="2027-05-12"]').click({ force: true });
+  await mayLead.waitForFunction(
+    () => {
+      const btn = document.querySelector('#date-range-picker button[data-iso="2027-05-13"]');
+      return btn && !btn.disabled;
+    },
+    { timeout: 12000 },
+  );
+  const distantCheckout = await mayLead.evaluate(() => {
+    const day = (iso) => {
+      const btn = document.querySelector(`#date-range-picker button[data-iso="${iso}"]`);
+      if (!btn) return { iso, missing: true };
+      const cs = getComputedStyle(btn);
+      return {
+        iso,
+        btnDisabled: btn.disabled,
+        unavailable: btn.classList.contains('cal-day--unavailable'),
+        strike: cs.textDecorationLine?.includes('line-through'),
+      };
+    };
+    return ['2027-05-13', '2027-05-16', '2027-05-20'].map(day);
+  });
+  const check21Ok = distantCheckout.every(
+    (d) =>
+      !d.missing && !d.btnDisabled && !d.unavailable && !d.strike,
+  );
+  if (!check21Ok) {
+    fail(`Check 21 May check-in >120d checkout not struck: ${JSON.stringify(distantCheckout)}`);
+  } else pass('Check 21 distant empty-calendar checkout days enabled');
+  await mayLead.close();
+
+  const checkoutFade = await browserInst.newPage();
+  await setupAvailabilityFixturePage(checkoutFade, { lang: 'en', theme: 'light', width: 390 });
+  await checkoutFade.click('[data-date-trigger="hero-checkin"]');
+  await openPickerNavToIso(checkoutFade, '2027-07-17');
+  await checkoutFade.locator('#date-range-picker button[data-iso="2027-07-17"]').click({ force: true });
+  await checkoutFade.waitForFunction(
+    () => {
+      const btn = document.querySelector('#date-range-picker button[data-iso="2027-07-18"]');
+      return btn && !btn.disabled;
+    },
+    { timeout: 8000 },
+  );
+  const fadeAudit = await checkoutFade.evaluate(() => {
+    const day = (iso) => {
+      const btn = document.querySelector(`#date-range-picker button[data-iso="${iso}"]`);
+      if (!btn) return { iso, missing: true };
+      const cs = getComputedStyle(btn);
+      return {
+        iso,
+        unavailable: btn.classList.contains('cal-day--unavailable'),
+        disabled: btn.classList.contains('cal-day--disabled'),
+        btnDisabled: btn.disabled,
+        strike: cs.textDecorationLine?.includes('line-through'),
+      };
+    };
+    return { gapCheckout: day('2027-07-18'), blocked: day('2027-07-22'), faded: day('2027-07-26') };
+  });
+  const fadeOk =
+    fadeAudit.gapCheckout?.unavailable &&
+    fadeAudit.gapCheckout?.strike &&
+    !fadeAudit.gapCheckout?.btnDisabled &&
+    fadeAudit.blocked?.unavailable &&
+    fadeAudit.blocked?.strike &&
+    fadeAudit.blocked?.btnDisabled &&
+    fadeAudit.faded?.disabled &&
+    !fadeAudit.faded?.unavailable &&
+    !fadeAudit.faded?.strike;
+  if (!fadeOk) fail(`Check 17 checkout faded vs struck: ${JSON.stringify(fadeAudit)}`);
+  else pass('Check 17 checkout beyond block faded not struck');
+
+  const closedFade = await browserInst.newPage();
+  await setupAvailabilityFixturePage(closedFade, { lang: 'en', theme: 'light', width: 390 });
+  await closedFade.click('[data-date-trigger="hero-checkin"]');
+  await openPickerNavToIso(closedFade, '2027-08-09');
+  await closedFade.locator('#date-range-picker button[data-iso="2027-08-09"]').click({ force: true });
+  await closedFade.waitForFunction(
+    () => {
+      const btn = document.querySelector('#date-range-picker button[data-iso="2027-08-10"]');
+      return btn && !btn.disabled;
+    },
+    { timeout: 8000 },
+  );
+  const closedFadeAudit = await closedFade.evaluate(() => {
+    const btn = document.querySelector('#date-range-picker button[data-iso="2027-08-11"]');
+    if (!btn) return { missing: true };
+    const cs = getComputedStyle(btn);
+    const aria = btn.getAttribute('aria-label') || '';
+    return {
+      unavailable: btn.classList.contains('cal-day--unavailable'),
+      disabled: btn.classList.contains('cal-day--disabled'),
+      btnDisabled: btn.disabled,
+      strike: cs.textDecorationLine?.includes('line-through'),
+      outOfReachA11y: aria.includes('checkout out of reach'),
+    };
+  });
+  const check22Ok =
+    !closedFadeAudit.missing &&
+    closedFadeAudit.disabled &&
+    !closedFadeAudit.unavailable &&
+    !closedFadeAudit.strike &&
+    closedFadeAudit.btnDisabled &&
+    closedFadeAudit.outOfReachA11y;
+  if (!check22Ok) fail(`Check 22 closed-range checkout fade a11y: ${JSON.stringify(closedFadeAudit)}`);
+  else pass('Check 22 after closed day checkout dates faded with out-of-reach label');
+  await closedFade.close();
+
+  const clampGap = await browserInst.newPage();
+  await setupAvailabilityFixturePage(clampGap, { lang: 'en', theme: 'light', width: 390 });
+  await clampGap.unroute('**/api/availability**');
+  await clampGap.route('**/api/availability**', mockAvailabilityClampFixture);
+  await clampGap.reload({ waitUntil: 'networkidle' });
+  await clampGap.waitForFunction(
+    () => {
+      const w = window.__vistavillaBooking?.getAvailability?.();
+      return w?.windows?.length >= 1;
+    },
+    { timeout: 12000 },
+  );
+  await clampGap.click('[data-date-trigger="hero-checkin"]');
+  for (let i = 0; i < 6; i++) {
+    const label = await clampGap.locator('#date-picker-month-label').textContent();
+    if (label?.includes('April') && label.includes('2027')) break;
+    await clampGap.click('#date-picker-next');
+    await clampGap.waitForTimeout(40);
+  }
+  await clampGap.waitForFunction(
+    () => {
+      const st = window.__vistavillaBooking?.getAvailability?.();
+      return (
+        Array.isArray(st?.windows) &&
+        st.windows.some((w) => '2027-04-20' >= w.from && '2027-04-20' <= w.to)
+      );
+    },
+    { timeout: 45000 },
+  );
+  const gapDay = await clampGap.evaluate(() => {
+    const btn = document.querySelector('#date-range-picker button[data-iso="2027-04-20"]');
+  if (!btn) return { missing: true };
+    const cs = getComputedStyle(btn);
+    return {
+      unavailable: btn.classList.contains('cal-day--unavailable'),
+      disabled: btn.classList.contains('cal-day--disabled'),
+      btnDisabled: btn.disabled,
+      strike: cs.textDecorationLine?.includes('line-through'),
+    };
+  });
+  const gapOk =
+    gapDay.unavailable && gapDay.strike && gapDay.btnDisabled && !gapDay.missing;
+  if (!gapOk) fail(`Check 20 clamp-window gap closed Apr 20: ${JSON.stringify(gapDay)}`);
+  else pass('Check 20 clamp gap filled and closed day not free');
+  await clampGap.close();
+
+  const farMonth = await browserInst.newPage();
+  await setupAvailabilityFixturePage(farMonth, { lang: 'en', theme: 'light', width: 390 });
+  await farMonth.click('[data-date-trigger="hero-checkin"]');
+  for (let i = 0; i < 20; i++) {
+    await farMonth.click('#date-picker-next');
+    await farMonth.waitForTimeout(20);
+  }
+  const farOk = await farMonth.evaluate(() => {
+    const cells = document.querySelectorAll('#date-range-picker button[data-iso]');
+    const label = document.getElementById('date-picker-month-label')?.textContent || '';
+    return { cellCount: cells.length, label, has2028: label.includes('2028') };
+  });
+  if (!farOk.has2028 || farOk.cellCount < 28) {
+    fail(`Check 18 far-month navigation: ${JSON.stringify(farOk)}`);
+  } else pass('Check 18 far-month picker still renders');
+
+  await checkoutFade.close();
+  await farMonth.close();
+}
+
+async function assertEnquiry422TopPlacement(browserInst) {
+  const page = await browserInst.newPage();
+  await page.unroute('**/api/availability**');
+  await page.route('**/api/availability**', mockAvailabilityFixture);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate(() => {
+    localStorage.setItem('vistavilla_lang', 'en');
+    localStorage.setItem('vistavilla_theme', 'light');
+    document.documentElement.setAttribute('data-theme', 'light');
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  await setStayDates(page, '2027-07-02', '2027-07-06');
+  await page.waitForFunction(
+    () => window.__vistavillaBooking?.getAvailability?.().loaded === true,
+    { timeout: 8000 },
+  );
+  await page.click('#inline-booking-cta');
+  await page.waitForSelector('#enquiry-backdrop:not([hidden])');
+  await page.fill('#form-name', 'Verify Guest');
+  await page.fill('#form-contact', 'verify422@example.test');
+  const responsePromise = page.waitForResponse(
+    (r) => r.url().includes('/api/enquiry') && r.request().method() === 'POST',
+    { timeout: 15000 },
+  );
+  await page.click('#form-submit-btn');
+  const res = await responsePromise;
+  if (res.status() !== 422) {
+    fail(`Check 19 enquiry 422 expected, got ${res.status()}`);
+  } else {
+    const placement = await page.evaluate(() => {
+      const err = document.getElementById('err-enquiry-dates');
+      const summary = document.getElementById('enquiry-booking-summary');
+      const form = document.getElementById('enquiry-form');
+      return {
+        visible: err?.classList.contains('is-visible'),
+        afterSummary: Boolean(summary && err && summary.compareDocumentPosition(err) & Node.DOCUMENT_POSITION_FOLLOWING),
+        beforeForm: Boolean(form && err && err.compareDocumentPosition(form) & Node.DOCUMENT_POSITION_FOLLOWING),
+        focused: document.activeElement === err,
+      };
+    });
+    if (!placement.visible || !placement.afterSummary || !placement.beforeForm) {
+      fail(`Check 19 enquiry 422 placement: ${JSON.stringify(placement)}`);
+    } else pass('Check 19 enquiry 422 under summary');
+  }
+  await page.close();
+}
+
+await assertAvailabilityChecks10to14(browser);
+await assertEnquiry422TopPlacement(browser);
+
 const adminHost = 'admin.test';
 const adminApi = await playwrightRequest.newContext({
   baseURL: base,
@@ -3598,8 +4265,8 @@ const adminApi = await playwrightRequest.newContext({
 async function adminFetch(path, opts = {}) {
   const method = (opts.method || 'GET').toUpperCase();
   const headers = opts.headers || {};
-  if (method === 'GET') return adminApi.get(path, { headers });
-  return adminApi.post(path, {
+  return adminApi.fetch(path, {
+    method,
     headers,
     data: opts.body,
     maxRedirects: opts.redirect === 'manual' ? 0 : undefined,
@@ -3678,6 +4345,16 @@ await runAdminV3Verify({
   pass,
   fail,
   base,
+});
+
+await runAdminCalendarVerify({
+  adminFetch,
+  sessionCookie,
+  adminOrigin: `http://admin.test:${PORT}`,
+  browser,
+  artifactsDir,
+  pass,
+  fail,
 });
 
 

@@ -85,11 +85,15 @@ type reservation struct {
 	DraftReply                 string           `json:"draft_reply,omitempty"` // legacy; migrated on read
 	DraftAction                string           `json:"draft_action,omitempty"`
 	DraftStep                  string           `json:"draft_step,omitempty"`
+	ApprovedBufferOverride     bool             `json:"approved_buffer_override,omitempty"`
+	BufferOverrideAt           time.Time        `json:"buffer_override_at,omitempty"`
+	BufferOverrideBy           string           `json:"buffer_override_by,omitempty"`
 }
 
 type reservationsDoc struct {
 	SchemaVersion int            `json:"schema_version"`
 	Reservations  []reservation  `json:"reservations"`
+	ClosedRanges  []closedRange  `json:"closed_ranges,omitempty"`
 }
 
 type reservationStore struct {
@@ -317,15 +321,24 @@ func reservationFromEnquiry(rec enquiryRecord) (reservation, error) {
 }
 
 func (s *reservationStore) insertFromEnquiry(rec enquiryRecord) (string, error) {
-	r, err := reservationFromEnquiry(rec)
-	if err != nil {
-		return "", err
-	}
-	err = s.mutate(func(doc *reservationsDoc) error {
+	return s.insertFromEnquiryAt(rec, time.Now().UTC())
+}
+
+func (s *reservationStore) insertFromEnquiryAt(rec enquiryRecord, now time.Time) (string, error) {
+	var id string
+	err := s.mutate(func(doc *reservationsDoc) error {
+		if rec.Checkin != "" && rec.Checkout != "" && datesUnavailableForEnquiry(doc, rec.Checkin, rec.Checkout, now) {
+			return errDatesUnavailable
+		}
+		r, err := reservationFromEnquiry(rec)
+		if err != nil {
+			return err
+		}
 		doc.Reservations = append(doc.Reservations, r)
+		id = r.ID
 		return nil
 	})
-	return r.ID, err
+	return id, err
 }
 
 func (s *reservationStore) findIndex(doc *reservationsDoc, id string) (int, error) {
@@ -338,28 +351,7 @@ func (s *reservationStore) findIndex(doc *reservationsDoc, id string) (int, erro
 }
 
 func (s *reservationStore) approvedOverlap(exceptID, checkin, checkout string) (*reservation, error) {
-	for i := range s.doc.Reservations {
-		r := &s.doc.Reservations[i]
-		if r.ID == exceptID {
-			continue
-		}
-		eff := effectiveState(*r, time.Now().UTC())
-		if !statusOccupiesDates(normalizeStoredStatus(r.Status), eff) {
-			continue
-		}
-		if r.Checkin == "" || r.Checkout == "" {
-			continue
-		}
-		ov, err := staysOverlap(checkin, checkout, r.Checkin, r.Checkout)
-		if err != nil {
-			return nil, err
-		}
-		if ov {
-			cp := *r
-			return &cp, nil
-		}
-	}
-	return nil, nil
+	return overlapBlockingDoc(&s.doc, exceptID, checkin, checkout, time.Now().UTC())
 }
 
 func (s *reservationStore) hasOverlappingNew(exceptID, checkin, checkout string) bool {
@@ -390,3 +382,4 @@ var errVersionConflict = errors.New("version conflict")
 var errInvalidState = errors.New("invalid state")
 var errMissingDates = errors.New("missing dates")
 var errOverlapBlock = errors.New("overlap")
+var errDatesUnavailable = errors.New("dates unavailable")

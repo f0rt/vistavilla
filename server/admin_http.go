@@ -47,6 +47,7 @@ func registerAdminRoutes(e *echo.Echo, a *adminRuntime, oauthLimiter echo.Middle
 
 	e.GET("/admin/static/admin.css", handleAdminCSS, gate, noindex)
 	e.GET("/admin/static/panel.css", handlePanelCSS, gate, noindex)
+	e.GET("/admin/static/calendar.js", handleCalendarJS, gate, noindex)
 	e.GET("/auth/login", a.handleAuthLogin, gate, noindex)
 	e.GET("/auth/denied", a.handleAuthDenied, gate, noindex)
 	e.GET("/auth/google", a.handleAuthGoogle, gate, noindex, oauthLimiter)
@@ -62,6 +63,8 @@ func registerAdminRoutes(e *echo.Echo, a *adminRuntime, oauthLimiter echo.Middle
 	e.GET("/admin/contacts/:key", a.handlePanelContact, gate, noindex, sess)
 	e.GET("/admin/reservations/:id", a.handlePanelReservation, gate, noindex, sess)
 
+	a.registerCalendarRoutes(e, gate, noindex, sess, sessOrRead)
+
 	e.GET("/admin/legacy", a.handleAdminList, gate, noindex, sess, legacy)
 	e.GET("/admin/legacy/reservations/:id", a.handleAdminDetail, gate, noindex, sess, legacy)
 	e.POST("/admin/reservations/:id/preview", a.handlePreview, gate, noindex, sess, legacy)
@@ -75,6 +78,7 @@ func registerAdminRoutes(e *echo.Echo, a *adminRuntime, oauthLimiter echo.Middle
 	e.GET("/api/admin/reservations/:id", a.handleAPIGet, gate, noindex, sessOrRead)
 	e.GET("/api/admin/backup", a.handleAPIBackup, gate, noindex, sess)
 	a.registerStateAPI(e, gate, noindex)
+	a.registerClosedRangeAPI(e, gate, noindex, sessOrRead)
 
 	e.GET("/robots.txt", a.handleAdminRobots, gate, adminHostOnlyMiddleware(a.admin))
 }
@@ -194,7 +198,7 @@ func (a *adminRuntime) handleAdminList(c echo.Context) error {
 	now := a.nowTime()
 	for _, r := range rs {
 		dr := formatDisplayDate(r.Checkin) + " – " + formatDisplayDate(r.Checkout)
-		ol, blocked := overlapApprovedWarning(a, r)
+		ol, blocked, _, _ := overlapApprovedWarning(a, r)
 		it := item{
 			ID: r.ID, Name: r.Name, DateRange: dr, NightsLabel: nightsLabel(r.Nights),
 			Total: euroDisplay(r.TotalEurText), Age: formatAge(now.Sub(r.ReceivedAt)),
@@ -270,7 +274,11 @@ func (a *adminRuntime) renderDetail(c echo.Context, r reservation) error {
 			overlapNew = "Another new enquiry asks for overlapping dates."
 		}
 	}
-	overlapWarn, overlapBlocked := overlapApprovedWarning(a, r)
+	overlapWarn, overlapBlocked, overlapAllowOverride, approveConflict := overlapApprovedWarning(a, r)
+	overlapEarliest := ""
+	if approveConflict != nil && approveConflict.EarliestCheckin != "" {
+		overlapEarliest = formatDisplayDate(approveConflict.EarliestCheckin)
+	}
 	draftAction := r.DraftAction
 	if draftAction == "" {
 		draftAction = "approve"
@@ -301,7 +309,6 @@ func (a *adminRuntime) renderDetail(c echo.Context, r reservation) error {
 		confirmCh = "phone"
 		confirmChLabel = "Phone"
 	}
-	confirmOverlapBlocked := showConfirm && overlapBlocked && draftAction == "approve"
 	confirmDraft := draftTextForAction(r, draftAction)
 	data := map[string]any{
 		"BackupLine": a.backup.statusLine(), "CSRF": sess.CSRF, "R": r,
@@ -310,7 +317,8 @@ func (a *adminRuntime) renderDetail(c echo.Context, r reservation) error {
 		"DateRange": formatDisplayDate(r.Checkin) + " – " + formatDisplayDate(r.Checkout),
 		"Total": euroDisplay(r.TotalEurText), "PromoLabel": promo,
 		"OverlapNewLine": overlapNew, "OverlapWarning": overlapWarn, "OverlapBlocked": overlapBlocked,
-		"ConfirmOverlapBlocked": confirmOverlapBlocked,
+		"OverlapAllowOverride": overlapAllowOverride, "ApproveConflict": approveConflict,
+		"OverlapEarliestDisplay": overlapEarliest,
 		"Pending": r.Pending, "PendingLine": pendingLine, "PendingSeconds": pendingSec,
 		"StatusBadge": statusBadge(r.Status), "GuestsLabel": guestsLabel(r.Adults, r.Children),
 		"NightsLabel": nightsLabel(r.Nights), "TelHref": telHref(r.Contact),
@@ -441,6 +449,8 @@ func (a *adminRuntime) handleConfirm(c echo.Context) error {
 	a.processDueSends(a.nowTime())
 
 	var overlapErr string
+	var overlapConflict *approveConflict
+	overrideBuffer := c.FormValue("override_buffer") == "true" || c.FormValue("override_buffer") == "1"
 	err := a.store.mutate(func(doc *reservationsDoc) error {
 		i, err := docFind(doc, id)
 		if err != nil {
@@ -450,24 +460,30 @@ func (a *adminRuntime) handleConfirm(c echo.Context) error {
 		if r.Version != ver || normalizeStoredStatus(r.Status) != "received" || r.Pending != nil {
 			return errVersionConflict
 		}
+		now := a.nowTime()
 		if action == "approve" {
 			if r.Checkin == "" || r.Checkout == "" {
 				return errMissingDates
 			}
-			other, err := approvedOverlapDoc(doc, r.ID, r.Checkin, r.Checkout)
-			if err != nil {
-				return err
-			}
-			if other != nil {
-				overlapErr = overlapBlockedMessage(r.Lang, *other)
-				return errOverlapBlock
+			conflict, msg := detectApproveConflict(doc, r.ID, r.Checkin, r.Checkout, now, false)
+			if conflict != nil {
+				if !approveConflictAllowsOverride(conflict) || !overrideBuffer {
+					overlapErr = msg
+					overlapConflict = conflict
+					return errOverlapBlock
+				}
+				r.ApprovedBufferOverride = true
+				r.BufferOverrideAt = now.UTC()
+				r.BufferOverrideBy = sess.Email
+				r.History = append(r.History, historyEntry{
+					At: now, Action: "approved_with_buffer_override", Actor: sess.Email,
+				})
 			}
 		}
 		tok, err := randomHex(16)
 		if err != nil {
 			return err
 		}
-		now := a.nowTime()
 		reply = normalizeDraftText(reply)
 		r.Pending = &pendingAction{
 			Action: action, ReplyText: reply, ActorEmail: sess.Email,
@@ -488,7 +504,7 @@ func (a *adminRuntime) handleConfirm(c echo.Context) error {
 	}
 	if err == errOverlapBlock {
 		r, _ := a.store.get(id)
-		return a.renderAdminMessage(c, http.StatusConflict, "Approve blocked", overlapErr, r)
+		return a.renderApproveConflict(c, overlapErr, overlapConflict, r)
 	}
 	if err != nil {
 		return serveNotFound(c)
@@ -669,8 +685,8 @@ func docFind(doc *reservationsDoc, id string) (int, error) {
 	return -1, errInvalidState
 }
 
-func approvedOverlapDoc(doc *reservationsDoc, exceptID, checkin, checkout string) (*reservation, error) {
-	return overlapBlockingDoc(doc, exceptID, checkin, checkout, time.Now().UTC())
+func approvedOverlapDoc(doc *reservationsDoc, exceptID, checkin, checkout string, now time.Time) (*reservation, error) {
+	return overlapBlockingDoc(doc, exceptID, checkin, checkout, now)
 }
 
 func parseVer(s string) int {

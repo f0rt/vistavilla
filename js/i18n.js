@@ -216,6 +216,15 @@ export const TRANSLATIONS = {
     datePickPlaceholder: 'Изберете',
     datePickerPrevMonth: 'Предишен месец',
     datePickerNextMonth: 'Следващ месец',
+    datePickerLegendUnavailable: 'Заето, затворено или ден между резервации',
+    datePickerLegendPast: 'Минала дата или твърде скоро',
+    datePickerDayUnavailable: 'недостъпна',
+    datePickerLoading: 'Зареждане…',
+    datePickerLoadError: 'Календарът за наличност не се зареди.',
+    datePickerRetry: 'Опитай отново',
+    datePickerDayBooked: 'заета или затворена дата',
+    datePickerDayPast: 'минала или твърде скоро',
+    datePickerDayOutOfReach: 'извън обхват за отпътуване',
     phoneShowBtn: 'Обади се на Миряна',
     phoneShowBtnHeader: 'Обади се',
     hostCardSub: `${SITE_CONFIG.host.nameBg} · отговаря лично · BG, EN`,
@@ -388,7 +397,8 @@ export const TRANSLATIONS = {
     tierChangeNotice:
       'От 1 февруари 2027 г. нощувката става €350 (седмично €2\u00A0450, месечно €10\u00A0500). При престой, който обхваща и двата периода, калкулаторът изчислява всяка нощ по точната ѝ тарифа.',
     calcTitle: 'Калкулатор за престоя',
-    calcSubtitle: 'Без календар за заетост — въведете желаните дати, а домакинът ще потвърди лично.',
+    calcSubtitle:
+      'Календарът показва дни, в които не можете да се настаните — изберете свободни дати; домакинът потвърждава лично.',
     rulesTitle: 'Правила и удобства на престоя',
     rulesKnownTitle: 'Основни правила',
     rulesKnown: [
@@ -601,6 +611,15 @@ export const TRANSLATIONS = {
     datePickPlaceholder: 'Select',
     datePickerPrevMonth: 'Previous month',
     datePickerNextMonth: 'Next month',
+    datePickerLegendUnavailable: 'Booked, closed or gap day between stays',
+    datePickerLegendPast: 'Past or too soon to book',
+    datePickerDayUnavailable: 'unavailable',
+    datePickerLoading: 'Loading…',
+    datePickerLoadError: 'The availability calendar did not load.',
+    datePickerRetry: 'Try again',
+    datePickerDayBooked: 'booked or closed',
+    datePickerDayPast: 'past or too soon',
+    datePickerDayOutOfReach: 'checkout out of reach',
     phoneShowBtn: 'Call Miriana',
     phoneShowBtnHeader: 'Call',
     hostCardSub: `${SITE_CONFIG.host.nameEn} · personal replies · BG, EN`,
@@ -773,7 +792,8 @@ export const TRANSLATIONS = {
     tierChangeNotice:
       'From 1 February 2027 the rate updates to €350/night (€2,450 weekly, €10,500 monthly). Stays crossing 1 February are calculated accurately night by night.',
     calcTitle: 'Stay total calculator',
-    calcSubtitle: 'No public availability calendar — select your requested dates and the host will confirm personally.',
+    calcSubtitle:
+      'The calendar marks dates you cannot book — choose open dates; the host still confirms personally.',
     rulesTitle: 'House rules & practical details',
     rulesKnownTitle: 'Key rules',
     rulesKnown: [

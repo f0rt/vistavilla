@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 
 	"github.com/labstack/echo/v4"
@@ -29,14 +28,12 @@ func (a *adminRuntime) handleRetrySend(c echo.Context) error {
 			return errVersionConflict
 		}
 		if r.Decision.Action == "approve" {
-			other, err := approvedOverlapDoc(doc, r.ID, r.Checkin, r.Checkout)
-			if err != nil {
-				return err
-			}
-			if other != nil {
-				dr := formatDisplayDate(other.Checkin) + "–" + formatDisplayDate(other.Checkout)
-				overlapMsg = fmt.Sprintf("These dates overlap an approved stay (%s). Approve is blocked.", dr)
-				return errOverlapBlock
+			conflict, msg := detectApproveConflict(doc, r.ID, r.Checkin, r.Checkout, a.nowTime(), false)
+			if conflict != nil {
+				if !reservationHasBufferOverride(*r) || !approveConflictAllowsOverride(conflict) {
+					overlapMsg = msg
+					return errOverlapBlock
+				}
 			}
 		}
 		reply := r.Decision.ReplyText
@@ -59,7 +56,7 @@ func (a *adminRuntime) handleRetrySend(c echo.Context) error {
 	})
 	if err == errOverlapBlock {
 		r, _ := a.store.get(id)
-		return a.renderAdminMessage(c, http.StatusConflict, "Approve blocked", overlapMsg, r)
+		return a.renderAdminMessage(c, http.StatusConflict, "Dates overlap", overlapMsg, r)
 	}
 	if err == errVersionConflict {
 		return c.String(http.StatusConflict, conflictMsg)

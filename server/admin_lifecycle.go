@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"strings"
 	"time"
 )
@@ -336,21 +335,14 @@ func replySentFlag(r reservation) bool {
 func overlapBlockingDoc(doc *reservationsDoc, exceptID, checkin, checkout string, now time.Time) (*reservation, error) {
 	for i := range doc.Reservations {
 		r := &doc.Reservations[i]
-		if r.ID == exceptID {
+		if r.ID == exceptID || r.Checkin == "" || r.Checkout == "" {
 			continue
 		}
-		eff := effectiveState(*r, now)
-		if !statusOccupiesDates(normalizeStoredStatus(r.Status), eff) {
+		if !reservationBlocksCalendar(*r, now) {
 			continue
 		}
-		if r.Checkin == "" || r.Checkout == "" {
-			continue
-		}
-		ov, err := staysOverlap(checkin, checkout, r.Checkin, r.Checkout)
-		if err != nil {
-			return nil, err
-		}
-		if ov {
+		bc, err := staysBufferConflict(checkin, checkout, r.Checkin, r.Checkout)
+		if err == nil && bc {
 			cp := *r
 			return &cp, nil
 		}
@@ -367,6 +359,6 @@ func apiConflictJSON(effective string, r reservation, now time.Time) map[string]
 }
 
 func fmtOverlapErr(other reservation) string {
-	dr := formatDisplayDate(other.Checkin) + "–" + formatDisplayDate(other.Checkout)
-	return fmt.Sprintf("These dates overlap a stay with %s (%s).", other.Name, dr)
+	earliest, _ := addIsoDays(other.Checkout, 2)
+	return bufferConflictMessage(other, earliest, true)
 }

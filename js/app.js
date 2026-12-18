@@ -65,6 +65,21 @@ let apiPromo = {
 /** Minimum calendar days before arrival (from /api/config). */
 let bookingLeadDays = 4;
 
+/** @type {{ loaded: boolean, loading: boolean, failed: boolean, ranges: {start:string,end:string}[], closed: string[], from: string, to: string, windows: {from:string,to:string}[], fetchedAt: number }} */
+const availabilityState = {
+  loaded: false,
+  loading: false,
+  failed: false,
+  ranges: [],
+  closed: [],
+  from: '',
+  to: '',
+  windows: [],
+  fetchedAt: 0,
+};
+
+let availabilityInFlight = null;
+
 const SVG_CHECK = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>`;
 const SVG_INFO = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>`;
 const SVG_CLOCK = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>`;
@@ -601,12 +616,217 @@ function updateDateDisplays() {
   });
 }
 
+function monthIsoBounds(year, month) {
+  const pad = (n) => String(n).padStart(2, '0');
+  const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  return {
+    start: `${year}-${pad(month + 1)}-01`,
+    end: `${year}-${pad(month + 1)}-${pad(daysInMonth)}`,
+  };
+}
+
+function mergeStayRanges(existing, incoming) {
+  const map = new Map();
+  for (const r of [...existing, ...incoming]) {
+    if (r?.start && r?.end) map.set(`${r.start}|${r.end}`, { start: r.start, end: r.end });
+  }
+  return [...map.values()].sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
+}
+
+function mergeClosedDates(existing, incoming) {
+  return [...new Set([...existing, ...incoming].filter(Boolean))].sort();
+}
+
+function mergeLoadedWindows(windows, from, to) {
+  if (!from || !to || from > to) return windows;
+  const next = [...windows, { from, to }].sort((a, b) => a.from.localeCompare(b.from));
+  const out = [];
+  for (const w of next) {
+    if (!out.length || w.from > addDaysIso(out[out.length - 1].to, 1)) {
+      out.push({ from: w.from, to: w.to });
+    } else if (w.to > out[out.length - 1].to) {
+      out[out.length - 1].to = w.to;
+    }
+  }
+  return out;
+}
+
+function gapsInLoadedRange(from, to, windows) {
+  if (!from || !to || from > to) return [];
+  if (!windows.length) return [{ from, to }];
+  const gaps = [];
+  let cur = from;
+  for (const w of windows) {
+    if (w.to < cur) continue;
+    if (w.from > to) break;
+    if (w.from > cur) gaps.push({ from: cur, to: addDaysIso(w.from, -1) });
+    const nextCur = addDaysIso(w.to, 1);
+    if (nextCur > cur) cur = nextCur;
+    if (cur > to) return gaps;
+  }
+  if (cur <= to) gaps.push({ from: cur, to });
+  return gaps;
+}
+
+function isRangeFullyLoaded(from, to, windows) {
+  return gapsInLoadedRange(from, to, windows).length === 0;
+}
+
+async function fillAvailabilityGaps(from, to) {
+  let guard = 0;
+  while (guard < 24) {
+    guard += 1;
+    const gaps = gapsInLoadedRange(from, to, availabilityState.windows);
+    if (!gaps.length) return;
+    const g = gaps[0];
+    await fetchAvailabilityWindow(g.from, g.to, { force: true });
+  }
+}
+
+let gapFillPromise = null;
+let gapSpanFrom = '';
+let gapSpanTo = '';
+
+function scheduleAvailabilityGapFill(from, to) {
+  if (!from || !to || from > to) return;
+  if (!gapSpanFrom || from < gapSpanFrom) gapSpanFrom = from;
+  if (!gapSpanTo || to > gapSpanTo) gapSpanTo = to;
+  if (gapFillPromise) return;
+  gapFillPromise = drainAvailabilityGapFills();
+}
+
+async function drainAvailabilityGapFills() {
+  try {
+    for (;;) {
+      if (!gapSpanFrom || !gapSpanTo) break;
+      const spanFrom = gapSpanFrom;
+      const spanTo = gapSpanTo;
+      gapSpanFrom = '';
+      gapSpanTo = '';
+      await fillAvailabilityGaps(spanFrom, spanTo);
+    }
+  } finally {
+    gapFillPromise = null;
+    if (gapSpanFrom && gapSpanTo) scheduleAvailabilityGapFill(gapSpanFrom, gapSpanTo);
+  }
+}
+
+async function fetchAvailabilityWindow(from, to, { force = false } = {}) {
+  const today = sofiaTodayIso();
+  const rangeFrom = from < today ? today : from;
+  const rangeTo = to;
+  const fresh = Date.now() - availabilityState.fetchedAt <= 30000;
+  if (
+    !force &&
+    availabilityState.loaded &&
+    fresh &&
+    isRangeFullyLoaded(rangeFrom, rangeTo, availabilityState.windows)
+  ) {
+    return;
+  }
+  if (availabilityInFlight) {
+    await availabilityInFlight;
+    const stillGaps = gapsInLoadedRange(rangeFrom, rangeTo, availabilityState.windows);
+    if (!force && fresh && stillGaps.length === 0) return;
+  }
+  availabilityInFlight = (async () => {
+    availabilityState.loading = true;
+    availabilityState.failed = false;
+    dateRangePicker?.refreshAvailability?.();
+    const requestedFrom = rangeFrom;
+    const requestedTo = rangeTo;
+    try {
+      const q = new URLSearchParams({ from: rangeFrom, to: rangeTo });
+      const res = await fetch(`/api/availability?${q}`);
+      if (!res.ok) throw new Error('availability HTTP');
+      const data = await res.json();
+      const newRanges = Array.isArray(data.ranges) ? data.ranges : [];
+      const newClosed = Array.isArray(data.closed) ? data.closed : [];
+      const dataFrom = typeof data.from === 'string' ? data.from : rangeFrom;
+      const dataTo = typeof data.to === 'string' ? data.to : rangeTo;
+      if (availabilityState.loaded) {
+        availabilityState.ranges = mergeStayRanges(availabilityState.ranges, newRanges);
+        availabilityState.closed = mergeClosedDates(availabilityState.closed, newClosed);
+        availabilityState.from =
+          !availabilityState.from || dataFrom < availabilityState.from ? dataFrom : availabilityState.from;
+        availabilityState.to =
+          !availabilityState.to || dataTo > availabilityState.to ? dataTo : availabilityState.to;
+      } else {
+        availabilityState.ranges = newRanges;
+        availabilityState.closed = newClosed;
+        availabilityState.from = dataFrom;
+        availabilityState.to = dataTo;
+      }
+      availabilityState.windows = mergeLoadedWindows(availabilityState.windows, dataFrom, dataTo);
+      availabilityState.loaded = true;
+      availabilityState.failed = false;
+      availabilityState.fetchedAt = Date.now();
+      const gaps = gapsInLoadedRange(requestedFrom, requestedTo, availabilityState.windows);
+      if (gaps.length) {
+        scheduleAvailabilityGapFill(requestedFrom, requestedTo);
+      }
+    } catch (_) {
+      availabilityState.failed = true;
+      if (!availabilityState.loaded) {
+        availabilityState.ranges = [];
+        availabilityState.closed = [];
+        availabilityState.from = '';
+        availabilityState.to = '';
+        availabilityState.windows = [];
+      }
+    } finally {
+      availabilityState.loading = false;
+      availabilityInFlight = null;
+      dateRangePicker?.refreshAvailability?.();
+    }
+  })();
+  await availabilityInFlight;
+}
+
+function handleAvailabilityRefetch(hint) {
+  const force = Boolean(hint?.force);
+  const today = sofiaTodayIso();
+  if (hint && typeof hint.viewYear === 'number' && typeof hint.viewMonth === 'number') {
+    const { start, end } = monthIsoBounds(hint.viewYear, hint.viewMonth);
+    const padFrom = addDaysIso(start, -5);
+    const padTo = addDaysIso(end, 5);
+    const from = padFrom < today ? today : padFrom;
+    const to = padTo;
+    const gaps = availabilityState.loaded
+      ? gapsInLoadedRange(from, to, availabilityState.windows)
+      : [{ from, to }];
+    if (gaps.length === 0 && !force && Date.now() - availabilityState.fetchedAt <= 30000) return;
+    for (const g of gaps.length ? gaps : [{ from, to }]) {
+      void fetchAvailabilityWindow(g.from, g.to, { force });
+    }
+    return;
+  }
+  let from = availabilityState.from || today;
+  let to = availabilityState.to || addDaysIso(today, 120);
+  if (!force && availabilityState.loaded && Date.now() - availabilityState.fetchedAt <= 30000) {
+    return;
+  }
+  void fetchAvailabilityWindow(from, to, { force });
+}
+
 function initDateCellTriggers() {
   dateRangePicker = createDateRangePicker({
     getLang: () => state.lang,
     getMinBookingLeadDays: () => bookingLeadDays,
     getCheckin: () => state.checkin,
     getCheckout: () => state.checkout,
+    getAvailability: () => ({
+      loaded: availabilityState.loaded,
+      loading: availabilityState.loading,
+      failed: availabilityState.failed,
+      ranges: availabilityState.ranges,
+      closed: availabilityState.closed,
+      from: availabilityState.from,
+      to: availabilityState.to,
+      windows: availabilityState.windows,
+      fetchedAt: availabilityState.fetchedAt,
+    }),
+    onRefetchRequest: (hint) => handleAvailabilityRefetch(hint),
     onCheckinOnly: (iso) => {
       syncDates('checkin', iso, { clearCheckout: true, skipCheckoutSuggest: true });
     },
@@ -1433,9 +1653,13 @@ function setEnquiryDatesError(message) {
   if (message) {
     err.innerHTML = `${SVG_ALERT}<span>${escapeHtml(message)}</span>`;
     err.classList.add('is-visible');
+    err.setAttribute('tabindex', '-1');
+    err.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    err.focus({ preventScroll: true });
   } else {
     err.innerHTML = '';
     err.classList.remove('is-visible');
+    err.removeAttribute('tabindex');
   }
 }
 
@@ -1559,6 +1783,8 @@ async function handleEnquirySubmit(event) {
     if (res.status === 422) {
       const data = await res.json();
       applyServerEnquiryErrors(data.errors);
+      const today = sofiaTodayIso();
+      void fetchAvailabilityWindow(addDaysIso(today, -5), addDaysIso(today, 120), { force: true });
       return;
     }
 
@@ -2021,7 +2247,11 @@ async function loadBookingApi() {
       // default bookingLeadDays
     }
   })();
-  await Promise.all([loadPromo, loadConfig]);
+  const loadAvailability = (async () => {
+    const today = sofiaTodayIso();
+    await fetchAvailabilityWindow(today, addDaysIso(today, 540), { force: true });
+  })();
+  await Promise.all([loadPromo, loadConfig, loadAvailability]);
   initDateConstraints();
   renderBookingLeadNote();
   renderPricingUI();
@@ -2062,6 +2292,22 @@ function bootstrap() {
     // Ignore
   }
   applyLanguage(savedLang);
+}
+
+if (typeof window !== 'undefined') {
+  window.__vistavillaBooking = {
+    getAvailability: () => ({
+      loaded: availabilityState.loaded,
+      loading: availabilityState.loading,
+      failed: availabilityState.failed,
+      ranges: availabilityState.ranges,
+      closed: availabilityState.closed,
+      from: availabilityState.from,
+      to: availabilityState.to,
+      windows: availabilityState.windows,
+      fetchedAt: availabilityState.fetchedAt,
+    }),
+  };
 }
 
 bootstrap();

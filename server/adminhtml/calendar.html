@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+{{template "panel-head" .}}
+<title>Vista Villa admin — Calendar</title>
+</head>
+<body class="panel-page">
+<div class="shell">
+{{template "panel-side" .}}
+<div class="content">
+{{template "panel-mbar" .}}
+{{template "panel-seg" .}}
+<div class="topbar">
+  <div><h1>Calendar</h1><p class="subtitle">Approved stays, pending requests, cleaning days and dates you closed.</p></div>
+  <div class="top-actions">
+    <button type="button" class="iconbtn themebtn" aria-label="Switch theme"><span class="ic-sun" aria-hidden="true">☀</span><span class="ic-moon" aria-hidden="true">☾</span></button>
+  </div>
+</div>
+<nav class="crumb" aria-label="Breadcrumb"><a href="/admin">Admin</a><span aria-hidden="true">›</span><span class="cur" aria-current="page">Calendar</span></nav>
+<div class="main">
+
+<div class="undo-toast" id="undo-banner" hidden>
+  <span id="undo-text">Dates closed.</span>
+  <button type="button" class="undo-btn" id="undo-btn">Undo</button>
+</div>
+
+<div class="cal-layout">
+<section class="box cal-box cal-wrap" aria-labelledby="h-cal">
+  <h2 class="sr-only" id="h-cal">Month calendar</h2>
+  <div class="acal-head">
+    <button type="button" class="iconbtn" id="cal-prev" aria-label="Previous month">‹</button>
+    <h3 class="acal-title" id="cal-title">…</h3>
+    <button type="button" class="iconbtn" id="cal-next" aria-label="Next month">›</button>
+  </div>
+  <div class="acal" role="grid" id="cal-grid" aria-label="Calendar month">
+    <div class="acal__wd" aria-hidden="true"><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span><span>Su</span></div>
+    <div class="acal__cells" id="cal-cells"></div>
+  </div>
+  <ul class="aleg" aria-label="Legend">
+    <li><span class="sw sw--stay"><s>8</s></span><svg class="mi" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6"/><path d="M3 18h18"/><path d="M7 10V7h4v3"/></svg>Approved stay (struck: blocked for guests)</li>
+    <li><span class="sw sw--cleaning"><s>12</s></span><svg class="mi" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z"/></svg>Cleaning: one full free day before and after stays</li>
+    <li><span class="sw sw--owner"><s>18</s></span><svg class="mi" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/></svg>Closed: Owner use</li>
+    <li><span class="sw sw--maint"><s>29</s></span><svg class="mi" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-2.4z"/></svg>Closed: Maintenance</li>
+    <li><span class="sw sw--other"><s>30</s></span><svg class="mi" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Closed: Other</li>
+    <li><span class="sw sw--pending">15</span><svg class="mi" aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Pending request (not struck: does not block)</li>
+    <li><span class="sw sw--free">4</span>Free</li>
+    <li><span class="sw sw--today">3</span>Today</li>
+  </ul>
+  <p class="cal-hint">Tap any day to see why it is unavailable, or to close a free day.</p>
+</section>
+
+<div class="cal-side">
+  <button type="button" class="cta-primary act-primary close-cta" id="close-cta">Close dates…</button>
+
+  <section class="box detail-box" id="detail-panel" hidden aria-labelledby="h-detail">
+    <h3 class="sr-only" id="h-detail">Day details</h3>
+    <button type="button" class="pop__x iconbtn" id="detail-close" aria-label="Close details">✕</button>
+    <div id="detail-body"></div>
+  </section>
+
+  <section class="box close-box" id="close-panel" hidden aria-labelledby="h-close">
+    <h3 id="h-close">Close dates</h3>
+    <div class="fld-row">
+      <label class="fld"><span>From</span><input type="text" class="inp num" id="close-from" inputmode="numeric" autocomplete="off"></label>
+      <label class="fld"><span>To (inclusive)</span><input type="text" class="inp num" id="close-to" inputmode="numeric" autocomplete="off"></label>
+    </div>
+    <fieldset class="reason">
+      <legend>Reason</legend>
+      <div class="reason__grid" id="close-reasons"></div>
+    </fieldset>
+    <label class="fld"><span>Private note <em>(optional)</em></span><input type="text" class="inp" id="close-note" placeholder="Only visible in the admin" autocomplete="off"></label>
+    <div id="close-err" class="notice notice--err" hidden role="alert"></div>
+    <div id="close-warn" hidden></div>
+    <p class="close-sum" id="close-sum"></p>
+    <div class="act-row">
+      <button type="button" class="cta-primary act-primary" id="close-submit">Close days</button>
+      <button type="button" class="btn-secondary" id="close-cancel">Cancel</button>
+    </div>
+    <p class="ro-note">Dates close immediately. You can undo straight after, or reopen them later.</p>
+  </section>
+
+  <section class="box" aria-labelledby="h-closed">
+    <h3 id="h-closed">Closed dates</h3>
+    <ul class="sub-list cl-list" id="closed-list"></ul>
+    <p class="ro-note">Guests see closed dates as unavailable. Notes are private and never shown on the website.</p>
+  </section>
+
+  <section class="box" aria-labelledby="h-stays">
+    <h3 id="h-stays">Approved stays <span id="stays-month-label">this month</span></h3>
+    <ul class="sub-list" id="stays-list"></ul>
+  </section>
+</div>
+</div>
+
+</div>
+</div>
+</div>
+
+<div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
+<div id="cal-pop" class="pop" role="dialog" aria-modal="true" hidden>
+  <span class="sheet__grip" aria-hidden="true"></span>
+  <button type="button" class="pop__x iconbtn" id="pop-close" aria-label="Close details">✕</button>
+  <div id="pop-body"></div>
+</div>
+
+<div id="reopen-dialog" class="pop reopen-pop" role="dialog" aria-modal="true" hidden>
+  <h3 class="pop__title">Reopen dates?</h3>
+  <fieldset class="re-choice">
+    <legend>What should reopen?</legend>
+    <label class="rdo"><input type="radio" name="reopen-scope" value="range" checked> Reopen the whole range</label>
+    <label class="rdo"><input type="radio" name="reopen-scope" value="day"> Reopen only <span id="reopen-day-label">this day</span></label>
+  </fieldset>
+  <div class="pop__acts">
+    <button type="button" class="cta-primary act-primary" id="reopen-confirm">Reopen</button>
+    <button type="button" class="btn-secondary" id="reopen-cancel">Cancel</button>
+  </div>
+</div>
+
+<div id="cal-boot" hidden data-csrf="{{.CSRF}}" data-year="{{.Year}}" data-month="{{.Month}}"></div>
+<script src="/admin/static/calendar.js"></script>
+{{template "panel-theme-script" .}}
+</body>
+</html>

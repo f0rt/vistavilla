@@ -19,7 +19,7 @@
   <ul class="nav">
     <li><a href="/admin" {{if eq .Tab "reservations"}}aria-current="page"{{end}}><span class="ico" aria-hidden="true">▤</span>Reservations</a></li>
     <li><a href="/admin/contacts" {{if eq .Tab "contacts"}}aria-current="page"{{end}}><span class="ico" aria-hidden="true">☺</span>Contacts</a></li>
-    <li><span class="later" aria-disabled="true"><span class="ico" aria-hidden="true">▦</span>Overview<span class="tag">Later</span></span></li>
+    <li><a href="/admin/calendar" {{if eq .Tab "calendar"}}aria-current="page"{{end}}><span class="ico" aria-hidden="true">▦</span>Calendar</a></li>
   </ul>
   <div class="side__foot">
     <div class="user"><span class="avatar" aria-hidden="true">{{.UserInitial}}</span><span class="user__t"><span class="user__n">{{.UserName}}</span><br><span class="user__e">{{.UserEmail}}</span></span></div>
@@ -41,9 +41,10 @@
 </div>
 {{end}}
 {{define "panel-seg"}}
-<div class="seg-wrap"><nav class="seg" aria-label="Reservations or Contacts">
+<div class="seg-wrap"><nav class="seg" aria-label="Admin sections">
   <a href="/admin" {{if eq .Tab "reservations"}}aria-current="page"{{end}}>Reservations</a>
   <a href="/admin/contacts" {{if eq .Tab "contacts"}}aria-current="page"{{end}}>Contacts</a>
+  <a href="/admin/calendar" {{if eq .Tab "calendar"}}aria-current="page"{{end}}>Calendar</a>
 </nav></div>
 {{end}}
 {{define "panel-top-actions"}}

@@ -13,6 +13,8 @@ const WEEKDAYS_EN = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
  *   onCheckinOnly: (checkin: string) => void,
  *   onClose: () => void,
  *   getMinBookingLeadDays: () => number,
+ *   getAvailability: () => { loaded: boolean, loading?: boolean, failed?: boolean, ranges: {start:string,end:string}[], closed: string[], from: string, to: string, windows?: {from:string,to:string}[] },
+ *   onRefetchRequest?: (hint?: { viewYear: number, viewMonth: number }) => void,
  * }} hooks
  */
 export function createDateRangePicker(hooks) {
@@ -23,6 +25,8 @@ export function createDateRangePicker(hooks) {
   const prevBtn = document.getElementById('date-picker-prev');
   const nextBtn = document.getElementById('date-picker-next');
   const anchor = document.getElementById('date-picker-anchor');
+  const loadErrorEl = document.getElementById('date-picker-load-error');
+  const legendEl = document.getElementById('date-picker-legend');
   if (!root || !grid || !monthLabel) {
     return { open: () => {}, close: () => {}, isOpen: () => false };
   }
@@ -35,6 +39,9 @@ export function createDateRangePicker(hooks) {
   let hoverIso = '';
   let focusIso = '';
   let lastFocus = null;
+  /** @type {{ checkin: string, cap: string, lastLegalCheckout: string, firstOutOfReach: string }|null} */
+  let checkoutCtx = null;
+  let openRefetchTimer = null;
 
   function lang() {
     return hooks.getLang() === 'en' ? 'en' : 'bg';
@@ -51,6 +58,190 @@ export function createDateRangePicker(hooks) {
   function minBookingLeadDays() {
     const n = hooks.getMinBookingLeadDays?.();
     return typeof n === 'number' && n >= 0 ? n : 0;
+  }
+
+  function availability() {
+    const raw = hooks.getAvailability?.();
+    if (!raw) {
+      return { loaded: false, ranges: [], closed: [], from: '', to: '' };
+    }
+    return {
+      loaded: Boolean(raw.loaded),
+      loading: Boolean(raw.loading),
+      failed: Boolean(raw.failed),
+      ranges: Array.isArray(raw.ranges) ? raw.ranges : [],
+      closed: Array.isArray(raw.closed) ? raw.closed : [],
+      from: typeof raw.from === 'string' ? raw.from : '',
+      to: typeof raw.to === 'string' ? raw.to : '',
+      windows: Array.isArray(raw.windows) ? raw.windows : [],
+    };
+  }
+
+  function availabilityLoaded() {
+    return availability().loaded;
+  }
+
+  function isoInHalfOpen(iso, start, endExclusive) {
+    return Boolean(iso && start && endExclusive && iso >= start && iso < endExclusive);
+  }
+
+  function isClosedDate(iso) {
+    return availability().closed.includes(iso);
+  }
+
+  function isExpandedStayDay(iso) {
+    if (!iso) return false;
+    for (const r of availability().ranges) {
+      const expStart = addDaysIso(r.start, -2);
+      const expEnd = addDaysIso(r.end, 2);
+      if (isoInHalfOpen(iso, expStart, expEnd)) return true;
+    }
+    return false;
+  }
+
+  function isUnavailableCheckinDay(iso) {
+    if (!availabilityLoaded()) return false;
+    return isExpandedStayDay(iso) || isClosedDate(iso);
+  }
+
+  function maxCheckoutIso(checkinIso) {
+    if (!checkinIso || !availabilityLoaded()) return checkinIso;
+    let cap = addDaysIso(checkinIso, 365);
+    for (const r of availability().ranges) {
+      const zPlus2 = addDaysIso(r.end, 2);
+      if (checkinIso < zPlus2) {
+        const yMinus2 = addDaysIso(r.start, -2);
+        if (yMinus2 < cap) cap = yMinus2;
+      }
+    }
+    for (const d of availability().closed) {
+      if (d >= checkinIso && d < cap) cap = d;
+    }
+    let horizonEnd = '';
+    const windows = availability().windows;
+    if (windows.length) {
+      for (const w of windows) {
+        if (!horizonEnd || w.to > horizonEnd) horizonEnd = w.to;
+      }
+    } else {
+      horizonEnd = availability().to;
+    }
+    if (horizonEnd) {
+      const horizon = addDaysIso(horizonEnd, 1);
+      if (horizon < cap) cap = horizon;
+    }
+    return cap;
+  }
+
+  function isIsoInLoadedWindows(iso) {
+    if (!iso || !availabilityLoaded()) return false;
+    const windows = availability().windows;
+    if (windows.length) {
+      return windows.some((w) => iso >= w.from && iso <= w.to);
+    }
+    const av = availability();
+    return Boolean(av.from && av.to && iso >= av.from && iso <= av.to);
+  }
+
+  function isOutsideLoadedData(iso) {
+    if (!iso || isPastOrLeadBlocked(iso)) return false;
+    if (!availabilityLoaded()) return iso >= todayIso();
+    return !isIsoInLoadedWindows(iso);
+  }
+
+  function computeCheckoutContext(checkinIso) {
+    const cap = maxCheckoutIso(checkinIso);
+    let lastLegalCheckout = '';
+    let cur = addDaysIso(checkinIso, 1);
+    while (cur <= cap) {
+      if (stayWouldConflict(checkinIso, cur)) break;
+      lastLegalCheckout = cur;
+      cur = addDaysIso(cur, 1);
+    }
+    const firstOutOfReach = lastLegalCheckout ? addDaysIso(lastLegalCheckout, 1) : addDaysIso(checkinIso, 1);
+    return { cap, lastLegalCheckout, firstOutOfReach };
+  }
+
+  function ensureCheckoutCtx() {
+    const ci = checkoutMinIso();
+    if (phase === 'checkout' && ci && availabilityLoaded()) {
+      if (!checkoutCtx || checkoutCtx.checkin !== ci) {
+        checkoutCtx = { checkin: ci, ...computeCheckoutContext(ci) };
+      }
+    } else {
+      checkoutCtx = null;
+    }
+  }
+
+  function stayWouldConflict(ci, co) {
+    if (!ci || !co || co <= ci || !availabilityLoaded()) return true;
+    for (const r of availability().ranges) {
+      const existStart = addDaysIso(r.start, -2);
+      const existEnd = addDaysIso(r.end, 2);
+      if (ci < existEnd && existStart < co) return true;
+    }
+    let cur = ci;
+    while (cur < co) {
+      if (isClosedDate(cur)) return true;
+      cur = addDaysIso(cur, 1);
+    }
+    return false;
+  }
+
+  function isCalendarBlockedDay(iso) {
+    if (!iso || !availabilityLoaded()) return false;
+    return isExpandedStayDay(iso) || isClosedDate(iso);
+  }
+
+  function fadeCheckoutFromIso(checkinIso) {
+    if (!checkinIso || !availabilityLoaded()) return '';
+    let fadeFrom = '';
+    const noteFade = (fade) => {
+      if (fade && (!fadeFrom || fade < fadeFrom)) fadeFrom = fade;
+    };
+    for (const r of availability().ranges) {
+      const existEnd = addDaysIso(r.end, 2);
+      if (checkinIso >= existEnd) continue;
+      noteFade(addDaysIso(r.end, 1));
+    }
+    for (const d of availability().closed) {
+      if (checkinIso >= d) continue;
+      noteFade(addDaysIso(d, 1));
+    }
+    return fadeFrom;
+  }
+
+  function isFadedOutOfReachCheckout(iso, checkinIso) {
+    if (!iso || !checkinIso || iso <= checkinIso || !availabilityLoaded()) return false;
+    if (isLegalCheckoutDay(iso, checkinIso)) return false;
+    ensureCheckoutCtx();
+    const ctx = checkoutCtx;
+    if (ctx && ctx.checkin === checkinIso && iso <= ctx.lastLegalCheckout) return false;
+    const fadeFrom = fadeCheckoutFromIso(checkinIso);
+    return Boolean(fadeFrom && iso >= fadeFrom);
+  }
+
+  function isBlockedCheckoutDay(iso, checkinIso) {
+    if (!iso || !checkinIso || iso <= checkinIso) return false;
+    if (isLegalCheckoutDay(iso, checkinIso)) return false;
+    if (isFadedOutOfReachCheckout(iso, checkinIso)) return false;
+    ensureCheckoutCtx();
+    const ctx = checkoutCtx;
+    if (!ctx || ctx.checkin !== checkinIso || iso <= ctx.lastLegalCheckout) return false;
+    return true;
+  }
+
+  function isOutOfReachCheckout(iso, checkinIso) {
+    return isFadedOutOfReachCheckout(iso, checkinIso);
+  }
+
+  function isLegalCheckoutDay(iso, checkinIso) {
+    if (!iso || !checkinIso || iso <= checkinIso || !availabilityLoaded()) return false;
+    if (isPastOrLeadBlocked(iso) || isOutsideLoadedData(iso)) return false;
+    ensureCheckoutCtx();
+    const ctx = checkoutCtx;
+    if (!ctx || ctx.checkin !== checkinIso) return false;
+    return iso <= ctx.lastLegalCheckout;
   }
 
   function checkinTooSoon(iso) {
@@ -76,17 +267,41 @@ export function createDateRangePicker(hooks) {
     return pendingCheckin;
   }
 
-  function isDisabled(iso) {
+  function isPastOrLeadBlocked(iso) {
     if (!iso || !parseIsoDate(iso)) return true;
     if (iso < todayIso()) return true;
     if (phase === 'checkin' && checkinTooSoon(iso)) return true;
-    const ci = checkoutMinIso();
-    if (phase === 'checkout' && ci && iso < ci) return true;
     return false;
+  }
+
+  function isDisabled(iso) {
+    if (isPastOrLeadBlocked(iso)) return true;
+    if (isOutsideLoadedData(iso)) return true;
+    if (!availabilityLoaded()) {
+      return iso >= todayIso();
+    }
+    const ci = checkoutMinIso();
+    if (phase === 'checkout' && ci && iso <= ci) return true;
+    if (phase === 'checkin' && isUnavailableCheckinDay(iso)) return true;
+    if (phase === 'checkout' && ci) {
+      if (isLegalCheckoutDay(iso, ci)) return false;
+      if (isFadedOutOfReachCheckout(iso, ci)) return true;
+      if (isBlockedCheckoutDay(iso, ci)) return true;
+    }
+    return false;
+  }
+
+  function isUnavailableStyled(iso) {
+    if (!availabilityLoaded() || isPastOrLeadBlocked(iso)) return false;
+    return isCalendarBlockedDay(iso);
   }
 
   function rangeWouldCrossDisabled(fromIso, toIso) {
     if (!fromIso || !toIso || toIso <= fromIso) return true;
+    if (!availabilityLoaded()) return true;
+    if (stayWouldConflict(fromIso, toIso)) return true;
+    const cap = maxCheckoutIso(fromIso);
+    if (toIso > cap) return true;
     let cur = addDaysIso(fromIso, 1);
     while (cur < toIso) {
       if (cur < todayIso()) return true;
@@ -120,7 +335,13 @@ export function createDateRangePicker(hooks) {
     const start = rangeStartIso();
     const end = rangeEndIso();
     const isStart = start && iso === start;
-    if (isDisabled(iso) && !isStart) classes.push('cal-day--disabled');
+    const ci = checkoutMinIso();
+    const fadedReach = phase === 'checkout' && ci && isFadedOutOfReachCheckout(iso, ci);
+    const blockedCo = phase === 'checkout' && ci && isBlockedCheckoutDay(iso, ci);
+    const showStrike = (isUnavailableStyled(iso) || blockedCo) && !isStart && !fadedReach;
+    const unavailable = showStrike;
+    if (unavailable) classes.push('cal-day--unavailable');
+    else if ((isDisabled(iso) || fadedReach) && !isStart) classes.push('cal-day--disabled');
     if (start && end && iso > start && iso < end) classes.push('cal-day--in-range');
     if (isStart) {
       classes.push('cal-day--range-start');
@@ -144,10 +365,92 @@ export function createDateRangePicker(hooks) {
     return classes.join(' ');
   }
 
+  function dayAriaLabel(iso, dayNum) {
+    const t = dict();
+    const bits = [String(dayNum)];
+    const ci = checkoutMinIso();
+    if (phase === 'checkout' && ci && isFadedOutOfReachCheckout(iso, ci)) {
+      bits.push(t.datePickerDayOutOfReach || (lang() === 'bg' ? 'извън обхват' : 'checkout out of reach'));
+    } else if (isUnavailableStyled(iso)) {
+      bits.push(t.datePickerDayBooked || t.datePickerDayUnavailable || 'unavailable');
+    } else if (isDisabled(iso) && !isUnavailableStyled(iso)) {
+      if (isOutsideLoadedData(iso) && availabilityLoaded()) {
+        bits.push(t.datePickerLoading || (lang() === 'bg' ? 'зареждане' : 'loading'));
+      } else {
+        bits.push(t.datePickerDayPast || (lang() === 'bg' ? 'недостъпна' : 'not selectable'));
+      }
+    }
+    return bits.join(', ');
+  }
+
+  function updateLegendCopy() {
+    if (!legendEl) return;
+    const t = dict();
+    legendEl.querySelectorAll('[data-i18n]').forEach((el) => {
+      const key = el.getAttribute('data-i18n');
+      if (key && typeof t[key] === 'string') el.textContent = t[key];
+    });
+  }
+
+  function availabilityMeta() {
+    return hooks.getAvailability?.() || {};
+  }
+
+  function updateLoadError() {
+    if (!loadErrorEl) return;
+    const t = dict();
+    if (!open) {
+      loadErrorEl.textContent = '';
+      loadErrorEl.hidden = true;
+      loadErrorEl.querySelector?.('[data-load-retry]')?.remove();
+      return;
+    }
+    const meta = availabilityMeta();
+    if (meta.loading) {
+      loadErrorEl.textContent = t.datePickerLoading || 'Loading…';
+      loadErrorEl.hidden = false;
+      return;
+    }
+    if (availabilityLoaded()) {
+      loadErrorEl.textContent = '';
+      loadErrorEl.hidden = true;
+      return;
+    }
+    if (meta.failed) {
+      loadErrorEl.innerHTML = '';
+      const span = document.createElement('span');
+      span.textContent = t.datePickerLoadError || '';
+      loadErrorEl.appendChild(span);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'date-picker__retry link-btn';
+      btn.dataset.loadRetry = '1';
+      btn.textContent = t.datePickerRetry || 'Try again';
+      btn.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        hooks.onRefetchRequest?.({ viewYear, viewMonth, force: true });
+      });
+      loadErrorEl.appendChild(document.createTextNode(' '));
+      loadErrorEl.appendChild(btn);
+      loadErrorEl.hidden = false;
+      return;
+    }
+    loadErrorEl.textContent = t.datePickerLoading || 'Loading…';
+    loadErrorEl.hidden = false;
+  }
+
   function updateNavLabels() {
     const t = dict();
     if (prevBtn) prevBtn.setAttribute('aria-label', t.datePickerPrevMonth || 'Previous month');
     if (nextBtn) nextBtn.setAttribute('aria-label', t.datePickerNextMonth || 'Next month');
+    updateLegendCopy();
+    updateLoadError();
+    grid.querySelectorAll('button[data-iso]').forEach((btn) => {
+      const iso = btn.dataset.iso;
+      if (!iso) return;
+      btn.setAttribute('aria-label', dayAriaLabel(iso, parseInt(iso.slice(-2), 10)));
+    });
   }
 
   function updateNightCount() {
@@ -198,11 +501,18 @@ export function createDateRangePicker(hooks) {
     btn.className = dayClasses(iso);
     btn.setAttribute('tabindex', focusIso === iso ? '0' : '-1');
     const start = rangeStartIso();
-    const disable = isDisabled(iso) && !(start && iso === start);
+    const ci = checkoutMinIso();
+    const legalCheckout = phase === 'checkout' && ci && isLegalCheckoutDay(iso, ci);
+    const disable = isDisabled(iso) && !legalCheckout && !(start && iso === start);
     btn.disabled = disable;
+    if (disable) btn.setAttribute('aria-disabled', 'true');
+    else btn.removeAttribute('aria-disabled');
+    const dayNum = parseInt(iso.slice(-2), 10);
+    btn.setAttribute('aria-label', dayAriaLabel(iso, dayNum));
   }
 
   function renderGrid() {
+    ensureCheckoutCtx();
     monthLabel.textContent = monthTitle();
     updateNavLabels();
     grid.innerHTML = '';
@@ -259,9 +569,11 @@ export function createDateRangePicker(hooks) {
     });
     grid.appendChild(cells);
     updateNightCount();
+    updateLoadError();
   }
 
   function refreshDayClasses() {
+    ensureCheckoutCtx();
     grid.querySelectorAll('button[data-iso]').forEach((btn) => {
       const iso = btn.dataset.iso;
       if (!iso) return;
@@ -313,7 +625,9 @@ export function createDateRangePicker(hooks) {
 
   function selectDay(iso) {
     if (!pickerPointerReady) return;
-    if (isDisabled(iso) && !(pendingCheckin && iso === pendingCheckin)) return;
+    const ci = checkoutMinIso();
+    const legalCheckout = phase === 'checkout' && ci && isLegalCheckoutDay(iso, ci);
+    if (isDisabled(iso) && !(pendingCheckin && iso === pendingCheckin) && !legalCheckout) return;
     if (phase === 'checkin') {
       pendingCheckin = iso;
       phase = 'checkout';
@@ -324,9 +638,9 @@ export function createDateRangePicker(hooks) {
       focusDayButton(focusIso);
       return;
     }
-    const ci = pendingCheckin || hooks.getCheckin();
-    if (!ci || iso <= ci || rangeWouldCrossDisabled(ci, iso)) return;
-    hooks.onCommit(ci, iso);
+    const checkinIso = pendingCheckin || hooks.getCheckin();
+    if (!checkinIso || iso <= checkinIso || rangeWouldCrossDisabled(checkinIso, iso)) return;
+    hooks.onCommit(checkinIso, iso);
     closePicker(true);
     focusAfterClose();
   }
@@ -434,6 +748,7 @@ export function createDateRangePicker(hooks) {
     if (!anchor || !root.classList.contains('date-picker--portal')) return;
     const bodyEl = document.getElementById('date-picker-body');
     const headEl = root.querySelector('.date-picker__head');
+    const legendH = legendEl?.offsetHeight ?? 0;
     const margin = 8;
     const minTop = Math.max(margin, headerBottomPx() + 4);
     const rect = anchor.getBoundingClientRect();
@@ -459,9 +774,10 @@ export function createDateRangePicker(hooks) {
     const maxRootH = window.innerHeight - margin - top;
     root.style.maxHeight = `${maxRootH}px`;
     const headH = headEl?.offsetHeight ?? 0;
+    const loadErrH = loadErrorEl && !loadErrorEl.hidden ? loadErrorEl.offsetHeight + 8 : 0;
     const pad = 24;
     if (bodyEl) {
-      bodyEl.style.maxHeight = `${Math.max(120, maxRootH - headH - pad)}px`;
+      bodyEl.style.maxHeight = `${Math.max(120, maxRootH - headH - legendH - loadErrH - pad)}px`;
     }
   }
 
@@ -483,6 +799,45 @@ export function createDateRangePicker(hooks) {
     portalListenersAttached = false;
   }
 
+  function monthOutsideAvailabilityWindow() {
+    if (!availabilityLoaded()) return true;
+    const monthStart = isoFromParts(viewYear, viewMonth, 1);
+    const daysInMonth = new Date(Date.UTC(viewYear, viewMonth + 1, 0)).getUTCDate();
+    let monthEnd = isoFromParts(viewYear, viewMonth, daysInMonth);
+    const today = todayIso();
+    const from = monthStart < today ? today : monthStart;
+    if (from > monthEnd) return false;
+    let cur = from;
+    while (cur <= monthEnd) {
+      if (!isIsoInLoadedWindows(cur)) return true;
+      cur = addDaysIso(cur, 1);
+    }
+    return false;
+  }
+
+  function clearOpenRefetchTimer() {
+    if (openRefetchTimer) {
+      clearInterval(openRefetchTimer);
+      openRefetchTimer = null;
+    }
+  }
+
+  function startOpenRefetchTimer() {
+    clearOpenRefetchTimer();
+    openRefetchTimer = setInterval(() => {
+      if (open) requestAvailabilityIfNeeded(true);
+    }, 30000);
+  }
+
+  function requestAvailabilityIfNeeded(force = false) {
+    const meta = availabilityMeta();
+    if (meta.loading && !force) return;
+    const staleMs = Date.now() - (meta.fetchedAt || 0);
+    const stale = force || !availabilityLoaded() || staleMs > 30000;
+    if (!stale && !monthOutsideAvailabilityWindow()) return;
+    hooks.onRefetchRequest?.({ viewYear, viewMonth, force });
+  }
+
   function openPicker(mode = 'checkin') {
     lastFocus = document.activeElement;
     open = true;
@@ -496,6 +851,8 @@ export function createDateRangePicker(hooks) {
     hoverIso = '';
     focusIso = pendingCheckin || ci || todayIso();
     setViewFromIso(focusIso);
+    requestAvailabilityIfNeeded(false);
+    startOpenRefetchTimer();
     renderGrid();
     updateNightCount();
     const focusAfterOpen = focusIso;
@@ -505,6 +862,7 @@ export function createDateRangePicker(hooks) {
 
   function closePicker(didComplete) {
     scrollSettleGen += 1;
+    clearOpenRefetchTimer();
     open = false;
     root.hidden = true;
     document.body.classList.remove('date-picker-open');
@@ -585,6 +943,7 @@ export function createDateRangePicker(hooks) {
       viewMonth = 11;
       viewYear -= 1;
     }
+    if (monthOutsideAvailabilityWindow()) requestAvailabilityIfNeeded();
     renderGrid();
     positionPortal();
     (firstFocusableInPicker() || prevBtn)?.focus({ preventScroll: true });
@@ -596,6 +955,7 @@ export function createDateRangePicker(hooks) {
       viewMonth = 0;
       viewYear += 1;
     }
+    if (monthOutsideAvailabilityWindow()) requestAvailabilityIfNeeded();
     renderGrid();
     positionPortal();
     (firstFocusableInPicker() || nextBtn)?.focus({ preventScroll: true });
@@ -624,8 +984,15 @@ export function createDateRangePicker(hooks) {
     true,
   );
 
+  loadErrorEl?.addEventListener('click', (e) => {
+    if (e.target?.closest?.('[data-load-retry]')) {
+      e.stopPropagation();
+    }
+  });
+
   document.addEventListener('click', (e) => {
     if (shouldIgnoreOutsideDismiss(e)) return;
+    if (e.target?.closest?.('[data-load-retry]')) return;
     closePicker(false);
   });
 
@@ -636,6 +1003,14 @@ export function createDateRangePicker(hooks) {
     focusAfterClose,
     refreshNightCount: updateNightCount,
     refreshA11y: updateNavLabels,
+    refreshAvailability() {
+      if (open) {
+        renderGrid();
+        positionPortal();
+      } else {
+        updateLoadError();
+      }
+    },
     completeAndFocus() {
       focusAfterClose();
     },

@@ -1,11 +1,19 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>{{.R.Name}} — reservation</title>
 <link rel="stylesheet" href="/admin/static/admin.css">
+<script>
+(function () {
+  try {
+    var t = localStorage.getItem('vv_admin_theme');
+    if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
+  } catch (e) { /* ignore */ }
+})();
+</script>
 <noscript>{{if .Pending}}<meta http-equiv="refresh" content="2">{{end}}</noscript>
 {{if .Pending}}
 <script>
@@ -96,7 +104,25 @@ document.addEventListener('DOMContentLoaded', function () {
 </dl>
 </section>
 
-{{if .OverlapWarning}}
+{{if .ApproveConflict}}
+<section class="overlap-panel" aria-labelledby="overlap-heading">
+<h2 id="overlap-heading" class="overlap-heading">Date clash</h2>
+<p class="warn-banner overlap-summary">{{.OverlapWarning}}</p>
+{{if .ApproveConflict.Clashes}}
+<ul class="overlap-clash-list">
+{{range .ApproveConflict.Clashes}}
+<li><span class="overlap-clash-with">{{.With}}</span> <span class="overlap-clash-kind">({{if eq .Kind "gap"}}gap day{{else}}{{.Kind}}{{end}})</span></li>
+{{end}}
+</ul>
+{{end}}
+{{if .ApproveConflict.EarliestCheckin}}
+<p class="meta overlap-earliest"><strong>Earliest check-in without clash:</strong> {{.OverlapEarliestDisplay}}</p>
+{{end}}
+{{if and .OverlapAllowOverride (eq .DraftAction "approve")}}
+<p class="meta overlap-override-hint">Night overlaps cannot be approved. Gap-only clashes may be approved with an explicit session override on confirm.</p>
+{{end}}
+</section>
+{{else if .OverlapWarning}}
 <p class="warn-banner">{{.OverlapWarning}}</p>
 {{end}}
 {{if .OverlapNewLine}}<p class="meta">{{.OverlapNewLine}}</p>{{end}}
@@ -148,6 +174,9 @@ document.addEventListener('DOMContentLoaded', function () {
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="version" value="{{.R.Version}}">
 <input type="hidden" name="draft_action" value="{{.DraftAction}}">
+{{if and .OverlapAllowOverride (eq .DraftAction "approve")}}
+<p class="meta"><label><input type="checkbox" name="override_buffer" value="true"> Explicit override — approve despite the one-day gap rule</label></p>
+{{end}}
 <button type="submit" name="confirm" value="primary">{{.ConfirmPrimary}}</button>
 </form>
 {{else}}
@@ -156,11 +185,10 @@ document.addEventListener('DOMContentLoaded', function () {
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <input type="hidden" name="version" value="{{.R.Version}}">
 <input type="hidden" name="draft_action" value="{{.DraftAction}}">
-{{if and .ConfirmOverlapBlocked (eq .DraftAction "approve")}}
-<button type="button" disabled title="Approve blocked by overlap">{{.ConfirmPrimary}}</button>
-{{else}}
-<button type="submit" name="confirm" value="primary">{{.ConfirmPrimary}}</button>
+{{if and .OverlapAllowOverride (eq .DraftAction "approve")}}
+<p class="meta"><label><input type="checkbox" name="override_buffer" value="true"> Explicit override — approve despite the one-day gap rule</label></p>
 {{end}}
+<button type="submit" name="confirm" value="primary">{{.ConfirmPrimary}}</button>
 </form>
 {{if not .IsPhoneGuest}}
 <form method="post" action="/admin/reservations/{{.R.ID}}/confirm" class="link-form">
@@ -180,11 +208,7 @@ document.addEventListener('DOMContentLoaded', function () {
 <p class="label">Draft reply (edit before sending — not sent yet)</p>
 <textarea name="reply_text">{{.DraftEdit}}</textarea>
 <div class="action-row">
-{{if not .OverlapBlocked}}
 <button type="submit" name="draft_action" value="approve">Continue to confirm (approve)</button>
-{{else}}
-<button type="button" disabled title="Approve blocked by overlap">Continue to confirm (approve)</button>
-{{end}}
 <button type="submit" name="draft_action" value="deny" class="secondary deny-preview-btn">Continue to confirm (deny)</button>
 </div>
 </form>
@@ -195,11 +219,7 @@ document.addEventListener('DOMContentLoaded', function () {
 <p class="label">Notes for the call (optional)</p>
 <textarea name="reply_text">{{.DraftEdit}}</textarea>
 <div class="action-row">
-{{if not .OverlapBlocked}}
 <button type="submit" name="draft_action" value="approve">Continue to confirm (approve)</button>
-{{else}}
-<button type="button" disabled title="Approve blocked by overlap">Continue to confirm (approve)</button>
-{{end}}
 <button type="submit" name="draft_action" value="deny" class="secondary">Continue to confirm (deny)</button>
 </div>
 </form>
