@@ -683,6 +683,34 @@ async function fillAvailabilityGaps(from, to) {
   }
 }
 
+let gapFillPromise = null;
+let gapSpanFrom = '';
+let gapSpanTo = '';
+
+function scheduleAvailabilityGapFill(from, to) {
+  if (!from || !to || from > to) return;
+  if (!gapSpanFrom || from < gapSpanFrom) gapSpanFrom = from;
+  if (!gapSpanTo || to > gapSpanTo) gapSpanTo = to;
+  if (gapFillPromise) return;
+  gapFillPromise = drainAvailabilityGapFills();
+}
+
+async function drainAvailabilityGapFills() {
+  try {
+    for (;;) {
+      if (!gapSpanFrom || !gapSpanTo) break;
+      const spanFrom = gapSpanFrom;
+      const spanTo = gapSpanTo;
+      gapSpanFrom = '';
+      gapSpanTo = '';
+      await fillAvailabilityGaps(spanFrom, spanTo);
+    }
+  } finally {
+    gapFillPromise = null;
+    if (gapSpanFrom && gapSpanTo) scheduleAvailabilityGapFill(gapSpanFrom, gapSpanTo);
+  }
+}
+
 async function fetchAvailabilityWindow(from, to, { force = false } = {}) {
   const today = sofiaTodayIso();
   const rangeFrom = from < today ? today : from;
@@ -722,7 +750,7 @@ async function fetchAvailabilityWindow(from, to, { force = false } = {}) {
         availabilityState.from =
           !availabilityState.from || dataFrom < availabilityState.from ? dataFrom : availabilityState.from;
         availabilityState.to =
-          !availabilityState.to || dataTo > availabilityState.to ? availabilityState.to : availabilityState.to;
+          !availabilityState.to || dataTo > availabilityState.to ? dataTo : availabilityState.to;
       } else {
         availabilityState.ranges = newRanges;
         availabilityState.closed = newClosed;
@@ -735,9 +763,7 @@ async function fetchAvailabilityWindow(from, to, { force = false } = {}) {
       availabilityState.fetchedAt = Date.now();
       const gaps = gapsInLoadedRange(requestedFrom, requestedTo, availabilityState.windows);
       if (gaps.length) {
-        queueMicrotask(() => {
-          void fillAvailabilityGaps(requestedFrom, requestedTo);
-        });
+        scheduleAvailabilityGapFill(requestedFrom, requestedTo);
       }
     } catch (_) {
       availabilityState.failed = true;

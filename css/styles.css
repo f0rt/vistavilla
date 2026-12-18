@@ -853,6 +853,18 @@ body.date-picker-open .sel {
   line-height: 1.35;
   color: var(--cta-bg);
 }
+[data-theme='light'] .date-picker__load-error {
+  color: #7a5d00;
+}
+[data-theme='light'] .date-picker__load-error .date-picker__retry {
+  color: #7a5d00;
+}
+:root:not([data-theme='light']) .date-picker__load-error {
+  color: #f0d878;
+}
+:root:not([data-theme='light']) .date-picker__load-error .date-picker__retry {
+  color: #f0d878;
+}
 .date-picker__legend {
   display: flex;
   flex-wrap: nowrap;

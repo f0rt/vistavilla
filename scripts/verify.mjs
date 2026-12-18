@@ -3981,6 +3981,37 @@ async function assertAvailabilityChecks10to14(browserInst) {
   if (!mayLeadAudit.mayOpen || mayLeadAudit.strikeCount > 0) {
     fail(`Check 16 May 2027 empty availability lead test: ${JSON.stringify(mayLeadAudit)}`);
   } else pass('Check 16 May 2027 lead window ok with empty availability');
+
+  await openPickerNavToIso(mayLead, '2027-05-12');
+  await mayLead.locator('#date-range-picker button[data-iso="2027-05-12"]').click({ force: true });
+  await mayLead.waitForFunction(
+    () => {
+      const btn = document.querySelector('#date-range-picker button[data-iso="2027-05-13"]');
+      return btn && !btn.disabled;
+    },
+    { timeout: 12000 },
+  );
+  const distantCheckout = await mayLead.evaluate(() => {
+    const day = (iso) => {
+      const btn = document.querySelector(`#date-range-picker button[data-iso="${iso}"]`);
+      if (!btn) return { iso, missing: true };
+      const cs = getComputedStyle(btn);
+      return {
+        iso,
+        btnDisabled: btn.disabled,
+        unavailable: btn.classList.contains('cal-day--unavailable'),
+        strike: cs.textDecorationLine?.includes('line-through'),
+      };
+    };
+    return ['2027-05-13', '2027-05-16', '2027-05-20'].map(day);
+  });
+  const check21Ok = distantCheckout.every(
+    (d) =>
+      !d.missing && !d.btnDisabled && !d.unavailable && !d.strike,
+  );
+  if (!check21Ok) {
+    fail(`Check 21 May check-in >120d checkout not struck: ${JSON.stringify(distantCheckout)}`);
+  } else pass('Check 21 distant empty-calendar checkout days enabled');
   await mayLead.close();
 
   const checkoutFade = await browserInst.newPage();
@@ -4022,6 +4053,42 @@ async function assertAvailabilityChecks10to14(browserInst) {
     !fadeAudit.faded?.strike;
   if (!fadeOk) fail(`Check 17 checkout faded vs struck: ${JSON.stringify(fadeAudit)}`);
   else pass('Check 17 checkout beyond block faded not struck');
+
+  const closedFade = await browserInst.newPage();
+  await setupAvailabilityFixturePage(closedFade, { lang: 'en', theme: 'light', width: 390 });
+  await closedFade.click('[data-date-trigger="hero-checkin"]');
+  await openPickerNavToIso(closedFade, '2027-08-09');
+  await closedFade.locator('#date-range-picker button[data-iso="2027-08-09"]').click({ force: true });
+  await closedFade.waitForFunction(
+    () => {
+      const btn = document.querySelector('#date-range-picker button[data-iso="2027-08-10"]');
+      return btn && !btn.disabled;
+    },
+    { timeout: 8000 },
+  );
+  const closedFadeAudit = await closedFade.evaluate(() => {
+    const btn = document.querySelector('#date-range-picker button[data-iso="2027-08-11"]');
+    if (!btn) return { missing: true };
+    const cs = getComputedStyle(btn);
+    const aria = btn.getAttribute('aria-label') || '';
+    return {
+      unavailable: btn.classList.contains('cal-day--unavailable'),
+      disabled: btn.classList.contains('cal-day--disabled'),
+      btnDisabled: btn.disabled,
+      strike: cs.textDecorationLine?.includes('line-through'),
+      outOfReachA11y: aria.includes('checkout out of reach'),
+    };
+  });
+  const check22Ok =
+    !closedFadeAudit.missing &&
+    closedFadeAudit.disabled &&
+    !closedFadeAudit.unavailable &&
+    !closedFadeAudit.strike &&
+    closedFadeAudit.btnDisabled &&
+    closedFadeAudit.outOfReachA11y;
+  if (!check22Ok) fail(`Check 22 closed-range checkout fade a11y: ${JSON.stringify(closedFadeAudit)}`);
+  else pass('Check 22 after closed day checkout dates faded with out-of-reach label');
+  await closedFade.close();
 
   const clampGap = await browserInst.newPage();
   await setupAvailabilityFixturePage(clampGap, { lang: 'en', theme: 'light', width: 390 });

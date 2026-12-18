@@ -117,9 +117,17 @@ export function createDateRangePicker(hooks) {
     for (const d of availability().closed) {
       if (d >= checkinIso && d < cap) cap = d;
     }
-    const avTo = availability().to;
-    if (avTo) {
-      const horizon = addDaysIso(avTo, 1);
+    let horizonEnd = '';
+    const windows = availability().windows;
+    if (windows.length) {
+      for (const w of windows) {
+        if (!horizonEnd || w.to > horizonEnd) horizonEnd = w.to;
+      }
+    } else {
+      horizonEnd = availability().to;
+    }
+    if (horizonEnd) {
+      const horizon = addDaysIso(horizonEnd, 1);
       if (horizon < cap) cap = horizon;
     }
     return cap;
@@ -188,11 +196,17 @@ export function createDateRangePicker(hooks) {
   function fadeCheckoutFromIso(checkinIso) {
     if (!checkinIso || !availabilityLoaded()) return '';
     let fadeFrom = '';
+    const noteFade = (fade) => {
+      if (fade && (!fadeFrom || fade < fadeFrom)) fadeFrom = fade;
+    };
     for (const r of availability().ranges) {
       const existEnd = addDaysIso(r.end, 2);
       if (checkinIso >= existEnd) continue;
-      const fade = addDaysIso(r.end, 1);
-      if (!fadeFrom || fade < fadeFrom) fadeFrom = fade;
+      noteFade(addDaysIso(r.end, 1));
+    }
+    for (const d of availability().closed) {
+      if (checkinIso >= d) continue;
+      noteFade(addDaysIso(d, 1));
     }
     return fadeFrom;
   }
