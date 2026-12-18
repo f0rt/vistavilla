@@ -35,6 +35,11 @@
     { id: 'other', label: 'Other', cls: 'rtag--other', icon: ICONS.other }
   ];
 
+  var DETAIL_TAGS = {
+    stay: { cls: 'rtag--stay', icon: ICONS.stay, label: 'Approved stay' },
+    pending: { cls: 'rtag--pending', icon: ICONS.pending, label: 'Pending request' }
+  };
+
   function listArr(v) {
     return Array.isArray(v) ? v : [];
   }
@@ -148,7 +153,7 @@
   }
 
   function rtag(reason, text) {
-    var m = REASONS.find(function (r) { return r.id === reason; }) || REASONS[3];
+    var m = DETAIL_TAGS[reason] || REASONS.find(function (r) { return r.id === reason; }) || REASONS[3];
     return '<span class="rtag ' + m.cls + '">' + m.icon + escapeHtml(text || m.label) + '</span>';
   }
 
@@ -525,7 +530,11 @@
   }
 
   function openReopenDialog(openerEl, id, from, to, dayIso) {
-    closeDayDetail();
+    if (isMobileSheet()) {
+      closeDayDetail();
+    } else {
+      removeTrap('detail');
+    }
     state.reopen = { id: id, from: from, to: to, day: dayIso };
     state.reopenOpener = openerEl;
     document.getElementById('reopen-day-label').textContent = dayIso ? isoToDisplay(dayIso) : 'this day';
@@ -547,7 +556,11 @@
     var opener = state.reopenOpener;
     state.reopen = null;
     state.reopenOpener = null;
-    if (opener && opener.focus) opener.focus();
+    if (opener && opener.focus) {
+      window.requestAnimationFrame(function () {
+        if (opener.isConnected) opener.focus();
+      });
+    }
   }
 
   function confirmReopen() {

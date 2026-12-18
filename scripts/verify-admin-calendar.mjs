@@ -56,6 +56,10 @@ export async function runAdminCalendarVerify(ctx) {
   if (!popStay.includes('Open reservation')) fail('Stay detail panel missing link');
   else if (!popStay.includes('Cleaning days')) fail('Stay detail missing cleaning days row');
   else pass('Stay side-panel content');
+  const stayTagCls = await p128.locator('#detail-body .pop__kind .rtag').getAttribute('class');
+  if (!stayTagCls || !stayTagCls.includes('rtag--stay')) fail('Stay detail tag should use blue rtag--stay pill');
+  else pass('Stay detail uses rtag--stay pill');
+
   await p128.keyboard.press('Escape');
   await p128.waitForFunction(() => document.getElementById('detail-panel').hasAttribute('hidden'), null, { timeout: 10000 });
   const focusedAfterEsc = await p128.evaluate(() => {
@@ -71,6 +75,28 @@ export async function runAdminCalendarVerify(ctx) {
   if (!ownerChecked) fail('Close panel should preselect Owner use');
   else pass('Owner use preselected on close panel');
   await p128.locator('#close-cancel').click();
+
+  await p128.locator('#cal-cells .ad--owner').first().click();
+  await p128.waitForSelector('#detail-panel:not([hidden])');
+  const reopenBtn = p128.locator('#detail-body .pop-reopen');
+  if ((await reopenBtn.count()) === 0) fail('Closed detail missing Reopen button');
+  else {
+    await reopenBtn.click();
+    await p128.waitForSelector('#reopen-dialog:not([hidden])');
+    await p128.keyboard.press('Escape');
+    await p128.waitForFunction(() => document.getElementById('reopen-dialog').hasAttribute('hidden'), null, { timeout: 10000 });
+    await p128.waitForFunction(() => {
+      const el = document.activeElement;
+      return el && el.classList && el.classList.contains('pop-reopen');
+    }, null, { timeout: 5000 });
+    const reopenFocus = await p128.evaluate(() => {
+      const el = document.activeElement;
+      return el && el.classList && el.classList.contains('pop-reopen');
+    });
+    if (!reopenFocus) fail('Esc on reopen dialog did not return focus to Reopen trigger');
+    else pass('Reopen dialog Esc returns focus to trigger');
+    await p128.keyboard.press('Escape');
+  }
 
   await p128.screenshot({ path: join(artifactsDir, 'calendar-overview-1280-light.png'), fullPage: true });
   pass('Screenshot calendar-overview-1280-light.png');
