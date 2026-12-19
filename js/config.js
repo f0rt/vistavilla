@@ -46,7 +46,7 @@ export const SITE_CONFIG = {
     mapEmbedUrl: 'https://maps.google.com/maps?q=41.8880796,23.4252059&z=15&output=embed',
   },
 
-  // Pricing schedule; public picker loads GET /api/availability (ranges + closed days only — no guest names).
+  // Pricing schedule; public picker loads GET /api/availability (single unavailable[] list — no guest names).
   // EUR first; BGN equivalent uses Bulgaria's fixed EUR conversion rate (1 EUR = 1.95583 BGN).
   pricing: {
     eurToBgn: 1.95583,

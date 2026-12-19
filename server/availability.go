@@ -9,20 +9,74 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-type stayRange struct {
-	Start string `json:"start"`
-	End   string `json:"end"`
-}
-
 type availabilityResponse struct {
-	From    string      `json:"from"`
-	To      string      `json:"to"`
-	Ranges  []stayRange `json:"ranges"`
-	Closed  []string    `json:"closed"`
+	From         string   `json:"from"`
+	To           string   `json:"to"`
+	Unavailable  []string `json:"unavailable"`
 }
 
 func sofiaTodayISO() string {
 	return sofiaDay(time.Now().UTC()).Format("2006-01-02")
+}
+
+func isoDatesHalfOpen(start, endExclusive string, set map[string]struct{}) {
+	_ = isoDatesHalfOpenFn(start, endExclusive, func(iso string) {
+		set[iso] = struct{}{}
+	})
+}
+
+func isoDatesHalfOpenFn(start, endExclusive string, add func(string)) bool {
+	cur, ok1 := parseIsoDate(start)
+	end, ok2 := parseIsoDate(endExclusive)
+	if !ok1 || !ok2 {
+		return false
+	}
+	for cur.Before(end) {
+		add(cur.Format("2006-01-02"))
+		cur = cur.AddDate(0, 0, 1)
+	}
+	return true
+}
+
+func mapKeysSorted(set map[string]struct{}) []string {
+	if len(set) == 0 {
+		return []string{}
+	}
+	out := make([]string, 0, len(set))
+	for k := range set {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func buildPublicAvailability(doc *reservationsDoc, from, to string, now time.Time) []string {
+	unavailable := make(map[string]struct{})
+
+	for _, d := range closedDatesInWindow(doc.ClosedRanges, from, to) {
+		unavailable[d] = struct{}{}
+	}
+
+	for _, r := range doc.Reservations {
+		if r.Checkin == "" || r.Checkout == "" {
+			continue
+		}
+		if !reservationBlocksCalendar(r, now) {
+			continue
+		}
+		if !expandedStayMeetsWindow(r.Checkin, r.Checkout, from, to) {
+			continue
+		}
+		ci, ok1 := parseIsoDate(r.Checkin)
+		co, ok2 := parseIsoDate(r.Checkout)
+		if ok1 && ok2 {
+			expStart := ci.AddDate(0, 0, -2).Format("2006-01-02")
+			expEnd := co.AddDate(0, 0, 2).Format("2006-01-02")
+			isoDatesHalfOpen(expStart, expEnd, unavailable)
+		}
+	}
+
+	return mapKeysSorted(unavailable)
 }
 
 func handleAvailabilityAPI(store *reservationStore) echo.HandlerFunc {
@@ -61,35 +115,12 @@ func handleAvailabilityAPI(store *reservationStore) echo.HandlerFunc {
 		doc := store.doc
 		store.mu.Unlock()
 
-		var ranges []stayRange
-		for _, r := range doc.Reservations {
-			if r.Checkin == "" || r.Checkout == "" {
-				continue
-			}
-			if !reservationBlocksCalendar(r, now) {
-				continue
-			}
-			if !expandedStayMeetsWindow(r.Checkin, r.Checkout, from, to) {
-				continue
-			}
-			ranges = append(ranges, stayRange{Start: r.Checkin, End: r.Checkout})
-		}
-		sort.Slice(ranges, func(i, j int) bool {
-			if ranges[i].Start != ranges[j].Start {
-				return ranges[i].Start < ranges[j].Start
-			}
-			return ranges[i].End < ranges[j].End
-		})
-		closed := closedDatesInWindow(doc.ClosedRanges, from, to)
-		if ranges == nil {
-			ranges = []stayRange{}
-		}
-		if closed == nil {
-			closed = []string{}
-		}
+		unavailable := buildPublicAvailability(&doc, from, to, now)
 		c.Response().Header().Set("Cache-Control", "public, max-age=30")
 		return c.JSON(http.StatusOK, availabilityResponse{
-			From: from, To: to, Ranges: ranges, Closed: closed,
+			From:        from,
+			To:          to,
+			Unavailable: unavailable,
 		})
 	}
 }

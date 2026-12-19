@@ -220,6 +220,26 @@ const browser = await chromium.launch({
   args: ['--host-resolver-rules=MAP admin.test 127.0.0.1'],
 });
 
+function addIsoDay(iso, days) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function flattenPublicUnavailable(ranges, closed) {
+  const unavailable = new Set(closed);
+  for (const r of ranges) {
+    if (!r?.start || !r?.end) continue;
+    let exp = addIsoDay(r.start, -2);
+    const expEnd = addIsoDay(r.end, 2);
+    while (exp < expEnd) {
+      unavailable.add(exp);
+      exp = addIsoDay(exp, 1);
+    }
+  }
+  return { unavailable: [...unavailable].sort() };
+}
+
 const mockAvailabilityEmpty = async (route) => {
   const url = new URL(route.request().url());
   const from = url.searchParams.get('from') || '2026-12-15';
@@ -228,7 +248,7 @@ const mockAvailabilityEmpty = async (route) => {
     status: 200,
     contentType: 'application/json',
     headers: { 'Cache-Control': 'public, max-age=30' },
-    body: JSON.stringify({ from, to, ranges: [], closed: [] }),
+    body: JSON.stringify({ from, to, unavailable: [] }),
   });
 };
 
@@ -260,11 +280,12 @@ const mockAvailabilityFixture = async (route) => {
   if (from < '2028-01-01' && to >= '2028-01-01') {
     ranges.push({ start: '2028-06-01', end: '2028-06-05' });
   }
+  const flat = flattenPublicUnavailable(ranges, AVAILABILITY_FIXTURE_BODY.closed);
   await route.fulfill({
     status: 200,
     contentType: 'application/json',
     headers: { 'Cache-Control': 'public, max-age=30' },
-    body: JSON.stringify({ from, to, ranges, closed: AVAILABILITY_FIXTURE_BODY.closed }),
+    body: JSON.stringify({ from, to, ...flat }),
   });
 };
 
@@ -277,11 +298,25 @@ const mockAvailabilityClampFixture = async (route) => {
   if (from <= '2027-04-20' && to >= '2027-04-20') {
     closed.push('2027-04-20');
   }
+  const flat = flattenPublicUnavailable([], closed);
   await route.fulfill({
     status: 200,
     contentType: 'application/json',
     headers: { 'Cache-Control': 'public, max-age=30' },
-    body: JSON.stringify({ from, to, ranges: [], closed }),
+    body: JSON.stringify({ from, to, ...flat }),
+  });
+};
+
+const mockAvailabilityMultiDayClosure = async (route) => {
+  const url = new URL(route.request().url());
+  const from = url.searchParams.get('from') || '2027-09-01';
+  const to = url.searchParams.get('to') || '2027-09-30';
+  const flat = flattenPublicUnavailable([], ['2027-09-05', '2027-09-06', '2027-09-07']);
+  await route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    headers: { 'Cache-Control': 'public, max-age=30' },
+    body: JSON.stringify({ from, to, ...flat }),
   });
 };
 
@@ -3813,11 +3848,11 @@ async function assertAvailabilityChecks10to14(browserInst) {
 
     const LEGEND_COPY = {
       bg: {
-        unavailable: 'Заето, затворено или ден между резервации',
+        unavailable: 'Недостъпна дата',
         past: 'Минала дата или твърде скоро',
       },
       en: {
-        unavailable: 'Booked, closed or gap day between stays',
+        unavailable: 'Unavailable',
         past: 'Past or too soon to book',
       },
     };
@@ -4089,7 +4124,7 @@ async function assertAvailabilityChecks10to14(browserInst) {
         strike: cs.textDecorationLine?.includes('line-through'),
       };
     };
-    return { gapCheckout: day('2027-07-18'), blocked: day('2027-07-22'), faded: day('2027-07-26') };
+    return { gapCheckout: day('2027-07-18'), blocked: day('2027-07-22'), faded: day('2027-07-27') };
   });
   const fadeOk =
     fadeAudit.gapCheckout?.unavailable &&
@@ -4139,6 +4174,84 @@ async function assertAvailabilityChecks10to14(browserInst) {
   if (!check22Ok) fail(`Check 22 closed-range checkout fade a11y: ${JSON.stringify(closedFadeAudit)}`);
   else pass('Check 22 after closed day checkout dates faded with out-of-reach label');
   await closedFade.close();
+
+  const multiClose = await browserInst.newPage();
+  await multiClose.unroute('**/api/availability**');
+  await multiClose.route('**/api/availability**', mockAvailabilityMultiDayClosure);
+  await multiClose.setViewportSize({ width: 390, height: 844 });
+  await multiClose.goto(base, { waitUntil: 'networkidle' });
+  await multiClose.evaluate(() => {
+    document.documentElement.setAttribute('data-theme', 'light');
+    localStorage.setItem('vistavilla_theme', 'light');
+    localStorage.setItem('vistavilla_lang', 'en');
+  });
+  await multiClose.reload({ waitUntil: 'networkidle' });
+  await multiClose.waitForFunction(
+    () => window.__vistavillaBooking?.getAvailability?.().loaded === true,
+    { timeout: 8000 },
+  );
+  const noSplitKeys = await multiClose.evaluate(async () => {
+    const res = await fetch('/api/availability?from=2027-09-01&to=2027-09-15');
+    const body = await res.text();
+    return {
+      ok:
+        body.includes('"unavailable"') &&
+        !body.includes('blocked_checkin') &&
+        !body.includes('blocked_night'),
+    };
+  });
+  if (!noSplitKeys.ok) fail('Check 23 multi-day closure API must expose unavailable[] only');
+  else pass('Check 23 multi-day closure flat unavailable API');
+  await multiClose.click('[data-date-trigger="hero-checkin"]');
+  await openPickerNavToIso(multiClose, '2027-09-04');
+  await multiClose.locator('#date-range-picker button[data-iso="2027-09-04"]').click({ force: true });
+  await multiClose.waitForFunction(
+    () => {
+      const btn = document.querySelector('#date-range-picker button[data-iso="2027-09-05"]');
+      return btn && !btn.disabled;
+    },
+    { timeout: 8000 },
+  );
+  const multiCloseAudit = await multiClose.evaluate(() => {
+    const day = (iso) => {
+      const btn = document.querySelector(`#date-range-picker button[data-iso="${iso}"]`);
+      if (!btn) return { iso, missing: true };
+      const cs = getComputedStyle(btn);
+      const aria = btn.getAttribute('aria-label') || '';
+      return {
+        iso,
+        unavailable: btn.classList.contains('cal-day--unavailable'),
+        disabled: btn.classList.contains('cal-day--disabled'),
+        btnDisabled: btn.disabled,
+        strike: cs.textDecorationLine?.includes('line-through'),
+        outOfReachA11y: aria.includes('checkout out of reach'),
+      };
+    };
+  const enabledLegal = !document.querySelector('#date-range-picker button[data-iso="2027-09-06"]')?.disabled;
+  return {
+      capDay: day('2027-09-05'),
+      closedDay: day('2027-09-06'),
+      fadedFree: day('2027-09-08'),
+      enabledPastCap: enabledLegal,
+    };
+  });
+  const check23PickerOk =
+    !multiCloseAudit.capDay?.missing &&
+    multiCloseAudit.capDay?.unavailable &&
+    multiCloseAudit.capDay?.strike &&
+    !multiCloseAudit.capDay?.btnDisabled &&
+    multiCloseAudit.closedDay?.unavailable &&
+    multiCloseAudit.closedDay?.strike &&
+    multiCloseAudit.closedDay?.btnDisabled &&
+    multiCloseAudit.fadedFree?.disabled &&
+    !multiCloseAudit.fadedFree?.unavailable &&
+    !multiCloseAudit.fadedFree?.strike &&
+    multiCloseAudit.fadedFree?.outOfReachA11y &&
+    multiCloseAudit.enabledPastCap === false;
+  if (!check23PickerOk) {
+    fail(`Check 23 multi-day closure checkout cap/fade: ${JSON.stringify(multiCloseAudit)}`);
+  } else pass('Check 23 multi-day owner closure caps checkout and fades beyond');
+  await multiClose.close();
 
   const clampGap = await browserInst.newPage();
   await setupAvailabilityFixturePage(clampGap, { lang: 'en', theme: 'light', width: 390 });

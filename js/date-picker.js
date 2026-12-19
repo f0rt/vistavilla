@@ -13,7 +13,7 @@ const WEEKDAYS_EN = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
  *   onCheckinOnly: (checkin: string) => void,
  *   onClose: () => void,
  *   getMinBookingLeadDays: () => number,
- *   getAvailability: () => { loaded: boolean, loading?: boolean, failed?: boolean, ranges: {start:string,end:string}[], closed: string[], from: string, to: string, windows?: {from:string,to:string}[] },
+ *   getAvailability: () => { loaded: boolean, loading?: boolean, failed?: boolean, unavailable: string[], from: string, to: string, windows?: {from:string,to:string}[] },
  *   onRefetchRequest?: (hint?: { viewYear: number, viewMonth: number }) => void,
  * }} hooks
  */
@@ -63,59 +63,40 @@ export function createDateRangePicker(hooks) {
   function availability() {
     const raw = hooks.getAvailability?.();
     if (!raw) {
-      return { loaded: false, ranges: [], closed: [], from: '', to: '' };
+      return { loaded: false, unavailable: [], from: '', to: '' };
     }
     return {
       loaded: Boolean(raw.loaded),
       loading: Boolean(raw.loading),
       failed: Boolean(raw.failed),
-      ranges: Array.isArray(raw.ranges) ? raw.ranges : [],
-      closed: Array.isArray(raw.closed) ? raw.closed : [],
+      unavailable: Array.isArray(raw.unavailable) ? raw.unavailable : [],
       from: typeof raw.from === 'string' ? raw.from : '',
       to: typeof raw.to === 'string' ? raw.to : '',
       windows: Array.isArray(raw.windows) ? raw.windows : [],
     };
   }
 
+  function unavailableSet() {
+    return new Set(availability().unavailable);
+  }
+
   function availabilityLoaded() {
     return availability().loaded;
   }
 
-  function isoInHalfOpen(iso, start, endExclusive) {
-    return Boolean(iso && start && endExclusive && iso >= start && iso < endExclusive);
-  }
-
-  function isClosedDate(iso) {
-    return availability().closed.includes(iso);
-  }
-
-  function isExpandedStayDay(iso) {
-    if (!iso) return false;
-    for (const r of availability().ranges) {
-      const expStart = addDaysIso(r.start, -2);
-      const expEnd = addDaysIso(r.end, 2);
-      if (isoInHalfOpen(iso, expStart, expEnd)) return true;
-    }
-    return false;
-  }
-
   function isUnavailableCheckinDay(iso) {
     if (!availabilityLoaded()) return false;
-    return isExpandedStayDay(iso) || isClosedDate(iso);
+    return unavailableSet().has(iso);
   }
 
   function maxCheckoutIso(checkinIso) {
     if (!checkinIso || !availabilityLoaded()) return checkinIso;
     let cap = addDaysIso(checkinIso, 365);
-    for (const r of availability().ranges) {
-      const zPlus2 = addDaysIso(r.end, 2);
-      if (checkinIso < zPlus2) {
-        const yMinus2 = addDaysIso(r.start, -2);
-        if (yMinus2 < cap) cap = yMinus2;
+    for (const d of availability().unavailable) {
+      if (d >= checkinIso) {
+        cap = d;
+        break;
       }
-    }
-    for (const d of availability().closed) {
-      if (d >= checkinIso && d < cap) cap = d;
     }
     let horizonEnd = '';
     const windows = availability().windows;
@@ -175,50 +156,23 @@ export function createDateRangePicker(hooks) {
 
   function stayWouldConflict(ci, co) {
     if (!ci || !co || co <= ci || !availabilityLoaded()) return true;
-    for (const r of availability().ranges) {
-      const existStart = addDaysIso(r.start, -2);
-      const existEnd = addDaysIso(r.end, 2);
-      if (ci < existEnd && existStart < co) return true;
-    }
-    let cur = ci;
-    while (cur < co) {
-      if (isClosedDate(cur)) return true;
-      cur = addDaysIso(cur, 1);
+    for (const d of availability().unavailable) {
+      if (ci <= d && d < co) return true;
     }
     return false;
   }
 
   function isCalendarBlockedDay(iso) {
     if (!iso || !availabilityLoaded()) return false;
-    return isExpandedStayDay(iso) || isClosedDate(iso);
-  }
-
-  function fadeCheckoutFromIso(checkinIso) {
-    if (!checkinIso || !availabilityLoaded()) return '';
-    let fadeFrom = '';
-    const noteFade = (fade) => {
-      if (fade && (!fadeFrom || fade < fadeFrom)) fadeFrom = fade;
-    };
-    for (const r of availability().ranges) {
-      const existEnd = addDaysIso(r.end, 2);
-      if (checkinIso >= existEnd) continue;
-      noteFade(addDaysIso(r.end, 1));
-    }
-    for (const d of availability().closed) {
-      if (checkinIso >= d) continue;
-      noteFade(addDaysIso(d, 1));
-    }
-    return fadeFrom;
+    return unavailableSet().has(iso);
   }
 
   function isFadedOutOfReachCheckout(iso, checkinIso) {
     if (!iso || !checkinIso || iso <= checkinIso || !availabilityLoaded()) return false;
     if (isLegalCheckoutDay(iso, checkinIso)) return false;
-    ensureCheckoutCtx();
-    const ctx = checkoutCtx;
-    if (ctx && ctx.checkin === checkinIso && iso <= ctx.lastLegalCheckout) return false;
-    const fadeFrom = fadeCheckoutFromIso(checkinIso);
-    return Boolean(fadeFrom && iso >= fadeFrom);
+    if (unavailableSet().has(iso)) return false;
+    const cap = maxCheckoutIso(checkinIso);
+    return iso > cap;
   }
 
   function isBlockedCheckoutDay(iso, checkinIso) {

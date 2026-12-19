@@ -174,8 +174,14 @@ func TestGetAvailabilityPublicResponse(t *testing.T) {
 	require.NotContains(t, body, "closed_by")
 	require.NotContains(t, body, "closed_at")
 	require.NotContains(t, body, "updated_at")
-	require.Contains(t, body, `"start":"2027-06-28"`)
-	require.Contains(t, body, `"end":"2027-07-03"`)
+	require.NotContains(t, body, `"ranges"`)
+	require.NotContains(t, body, `"closed"`)
+	require.NotContains(t, body, `"blocked_checkin"`)
+	require.NotContains(t, body, `"blocked_night"`)
+	require.NotContains(t, body, `"start"`)
+	require.NotContains(t, body, `"end"`)
+	require.Contains(t, body, `"unavailable"`)
+	require.Contains(t, body, "2027-06-26")
 	require.Contains(t, body, "2027-08-10")
 	require.Contains(t, body, "2027-08-11")
 
@@ -495,5 +501,27 @@ func TestAvailabilityAPIClampsWideRange(t *testing.T) {
 	var body availabilityResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
 	require.Equal(t, "2028-05-01", body.From)
-	require.NotEmpty(t, body.Ranges)
+	require.NotEmpty(t, body.Unavailable)
+	require.Contains(t, body.Unavailable, "2028-05-30")
+}
+
+func TestGetAvailabilityMultiDayOwnerClosure(t *testing.T) {
+	e, art, _, store := newAdminTestEcho(t)
+	now := mustSofia(t, 2027, 8, 1)
+	art.setNow(now.UTC())
+	store.mu.Lock()
+	store.doc.ClosedRanges = []closedRange{{
+		ID: "cr_multi000001", From: "2027-09-05", To: "2027-09-07", Reason: "owner_use",
+	}}
+	store.mu.Unlock()
+
+	req := publicRequest(http.MethodGet, "/api/availability?from=2027-09-01&to=2027-09-15")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusOK, rec.Code)
+	var resp availabilityResponse
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+	require.NotContains(t, rec.Body.String(), `"blocked_checkin"`)
+	require.NotContains(t, rec.Body.String(), `"blocked_night"`)
+	require.Equal(t, []string{"2027-09-05", "2027-09-06", "2027-09-07"}, resp.Unavailable)
 }
