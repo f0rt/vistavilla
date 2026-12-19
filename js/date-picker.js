@@ -13,7 +13,7 @@ const WEEKDAYS_EN = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
  *   onCheckinOnly: (checkin: string) => void,
  *   onClose: () => void,
  *   getMinBookingLeadDays: () => number,
- *   getAvailability: () => { loaded: boolean, loading?: boolean, failed?: boolean, blockedCheckin: string[], blockedNight: string[], from: string, to: string, windows?: {from:string,to:string}[] },
+ *   getAvailability: () => { loaded: boolean, loading?: boolean, failed?: boolean, unavailable: string[], from: string, to: string, windows?: {from:string,to:string}[] },
  *   onRefetchRequest?: (hint?: { viewYear: number, viewMonth: number }) => void,
  * }} hooks
  */
@@ -63,60 +63,21 @@ export function createDateRangePicker(hooks) {
   function availability() {
     const raw = hooks.getAvailability?.();
     if (!raw) {
-      return { loaded: false, blockedCheckin: [], blockedNight: [], from: '', to: '' };
+      return { loaded: false, unavailable: [], from: '', to: '' };
     }
     return {
       loaded: Boolean(raw.loaded),
       loading: Boolean(raw.loading),
       failed: Boolean(raw.failed),
-      blockedCheckin: Array.isArray(raw.blockedCheckin) ? raw.blockedCheckin : [],
-      blockedNight: Array.isArray(raw.blockedNight) ? raw.blockedNight : [],
+      unavailable: Array.isArray(raw.unavailable) ? raw.unavailable : [],
       from: typeof raw.from === 'string' ? raw.from : '',
       to: typeof raw.to === 'string' ? raw.to : '',
       windows: Array.isArray(raw.windows) ? raw.windows : [],
     };
   }
 
-  function blockedCheckinSet() {
-    return new Set(availability().blockedCheckin);
-  }
-
-  function blockedNightSet() {
-    return new Set(availability().blockedNight);
-  }
-
-  /** Stay segments for gap buffers — excludes isolated closed nights (no buffer days in blocked_checkin). */
-  function staySegmentsFromBlockedNight() {
-    const nights = availability().blockedNight;
-    if (!nights.length) return [];
-    const checkin = blockedCheckinSet();
-    const sorted = [...nights].sort();
-    const raw = [];
-    let runStart = sorted[0];
-    let prev = sorted[0];
-    for (let i = 1; i < sorted.length; i += 1) {
-      const next = sorted[i];
-      const dayAfter = addDaysIso(prev, 1);
-      if (next !== dayAfter) {
-        raw.push({ start: runStart, end: addDaysIso(prev, 1) });
-        runStart = next;
-      }
-      prev = next;
-    }
-    raw.push({ start: runStart, end: addDaysIso(prev, 1) });
-    return raw.filter((seg) => {
-      const lastNight = addDaysIso(seg.end, -1);
-      return (
-        checkin.has(addDaysIso(seg.start, -2)) ||
-        checkin.has(addDaysIso(lastNight, 1)) ||
-        checkin.has(addDaysIso(seg.end, 1))
-      );
-    });
-  }
-
-  function isIsolatedBlockedNight(iso, nightSet) {
-    if (!iso || !nightSet.has(iso)) return false;
-    return !nightSet.has(addDaysIso(iso, -1)) && !nightSet.has(addDaysIso(iso, 1));
+  function unavailableSet() {
+    return new Set(availability().unavailable);
   }
 
   function availabilityLoaded() {
@@ -125,22 +86,17 @@ export function createDateRangePicker(hooks) {
 
   function isUnavailableCheckinDay(iso) {
     if (!availabilityLoaded()) return false;
-    return blockedCheckinSet().has(iso);
+    return unavailableSet().has(iso);
   }
 
   function maxCheckoutIso(checkinIso) {
     if (!checkinIso || !availabilityLoaded()) return checkinIso;
     let cap = addDaysIso(checkinIso, 365);
-    const nightSet = blockedNightSet();
-    for (const r of staySegmentsFromBlockedNight()) {
-      const zPlus2 = addDaysIso(r.end, 2);
-      if (checkinIso < zPlus2) {
-        const yMinus2 = addDaysIso(r.start, -2);
-        if (yMinus2 < cap) cap = yMinus2;
+    for (const d of availability().unavailable) {
+      if (d >= checkinIso) {
+        cap = d;
+        break;
       }
-    }
-    for (const d of availability().blockedNight) {
-      if (d >= checkinIso && d < cap && isIsolatedBlockedNight(d, nightSet)) cap = d;
     }
     let horizonEnd = '';
     const windows = availability().windows;
@@ -200,52 +156,23 @@ export function createDateRangePicker(hooks) {
 
   function stayWouldConflict(ci, co) {
     if (!ci || !co || co <= ci || !availabilityLoaded()) return true;
-    for (const r of staySegmentsFromBlockedNight()) {
-      const existStart = addDaysIso(r.start, -2);
-      const existEnd = addDaysIso(r.end, 2);
-      if (ci < existEnd && existStart < co) return true;
-    }
-    const nightSet = blockedNightSet();
-    let cur = ci;
-    while (cur < co) {
-      if (nightSet.has(cur)) return true;
-      cur = addDaysIso(cur, 1);
+    for (const d of availability().unavailable) {
+      if (ci <= d && d < co) return true;
     }
     return false;
   }
 
   function isCalendarBlockedDay(iso) {
     if (!iso || !availabilityLoaded()) return false;
-    return blockedCheckinSet().has(iso);
-  }
-
-  function fadeCheckoutFromIso(checkinIso) {
-    if (!checkinIso || !availabilityLoaded()) return '';
-    let fadeFrom = '';
-    const noteFade = (fade) => {
-      if (fade && (!fadeFrom || fade < fadeFrom)) fadeFrom = fade;
-    };
-    const nightSet = blockedNightSet();
-    for (const r of staySegmentsFromBlockedNight()) {
-      const existEnd = addDaysIso(r.end, 2);
-      if (checkinIso >= existEnd) continue;
-      noteFade(addDaysIso(r.end, 1));
-    }
-    for (const d of availability().blockedNight) {
-      if (checkinIso >= d) continue;
-      if (isIsolatedBlockedNight(d, nightSet)) noteFade(addDaysIso(d, 1));
-    }
-    return fadeFrom;
+    return unavailableSet().has(iso);
   }
 
   function isFadedOutOfReachCheckout(iso, checkinIso) {
     if (!iso || !checkinIso || iso <= checkinIso || !availabilityLoaded()) return false;
     if (isLegalCheckoutDay(iso, checkinIso)) return false;
-    ensureCheckoutCtx();
-    const ctx = checkoutCtx;
-    if (ctx && ctx.checkin === checkinIso && iso <= ctx.lastLegalCheckout) return false;
-    const fadeFrom = fadeCheckoutFromIso(checkinIso);
-    return Boolean(fadeFrom && iso >= fadeFrom);
+    if (unavailableSet().has(iso)) return false;
+    const cap = maxCheckoutIso(checkinIso);
+    return iso > cap;
   }
 
   function isBlockedCheckoutDay(iso, checkinIso) {

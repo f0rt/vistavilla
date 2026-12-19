@@ -65,13 +65,12 @@ let apiPromo = {
 /** Minimum calendar days before arrival (from /api/config). */
 let bookingLeadDays = 4;
 
-/** @type {{ loaded: boolean, loading: boolean, failed: boolean, blockedCheckin: string[], blockedNight: string[], from: string, to: string, windows: {from:string,to:string}[], fetchedAt: number }} */
+/** @type {{ loaded: boolean, loading: boolean, failed: boolean, unavailable: string[], from: string, to: string, windows: {from:string,to:string}[], fetchedAt: number }} */
 const availabilityState = {
   loaded: false,
   loading: false,
   failed: false,
-  blockedCheckin: [],
-  blockedNight: [],
+  unavailable: [],
   from: '',
   to: '',
   windows: [],
@@ -625,7 +624,7 @@ function monthIsoBounds(year, month) {
   };
 }
 
-function mergeBlockedDates(existing, incoming) {
+function mergeUnavailableDates(existing, incoming) {
   return [...new Set([...existing, ...incoming].filter(Boolean))].sort();
 }
 
@@ -732,23 +731,20 @@ async function fetchAvailabilityWindow(from, to, { force = false } = {}) {
       const res = await fetch(`/api/availability?${q}`);
       if (!res.ok) throw new Error('availability HTTP');
       const data = await res.json();
-      const newBlockedCheckin = Array.isArray(data.blocked_checkin) ? data.blocked_checkin : [];
-      const newBlockedNight = Array.isArray(data.blocked_night) ? data.blocked_night : [];
+      const newUnavailable = Array.isArray(data.unavailable) ? data.unavailable : [];
       const dataFrom = typeof data.from === 'string' ? data.from : rangeFrom;
       const dataTo = typeof data.to === 'string' ? data.to : rangeTo;
       if (availabilityState.loaded) {
-        availabilityState.blockedCheckin = mergeBlockedDates(
-          availabilityState.blockedCheckin,
-          newBlockedCheckin,
+        availabilityState.unavailable = mergeUnavailableDates(
+          availabilityState.unavailable,
+          newUnavailable,
         );
-        availabilityState.blockedNight = mergeBlockedDates(availabilityState.blockedNight, newBlockedNight);
         availabilityState.from =
           !availabilityState.from || dataFrom < availabilityState.from ? dataFrom : availabilityState.from;
         availabilityState.to =
-          !availabilityState.to || dataTo > availabilityState.to ? availabilityState.to : availabilityState.to;
+          !availabilityState.to || dataTo > availabilityState.to ? dataTo : availabilityState.to;
       } else {
-        availabilityState.blockedCheckin = newBlockedCheckin;
-        availabilityState.blockedNight = newBlockedNight;
+        availabilityState.unavailable = newUnavailable;
         availabilityState.from = dataFrom;
         availabilityState.to = dataTo;
       }
@@ -763,8 +759,7 @@ async function fetchAvailabilityWindow(from, to, { force = false } = {}) {
     } catch (_) {
       availabilityState.failed = true;
       if (!availabilityState.loaded) {
-        availabilityState.blockedCheckin = [];
-        availabilityState.blockedNight = [];
+        availabilityState.unavailable = [];
         availabilityState.from = '';
         availabilityState.to = '';
         availabilityState.windows = [];
@@ -814,8 +809,7 @@ function initDateCellTriggers() {
       loaded: availabilityState.loaded,
       loading: availabilityState.loading,
       failed: availabilityState.failed,
-      blockedCheckin: availabilityState.blockedCheckin,
-      blockedNight: availabilityState.blockedNight,
+      unavailable: availabilityState.unavailable,
       from: availabilityState.from,
       to: availabilityState.to,
       windows: availabilityState.windows,
@@ -2295,8 +2289,7 @@ if (typeof window !== 'undefined') {
       loaded: availabilityState.loaded,
       loading: availabilityState.loading,
       failed: availabilityState.failed,
-      blockedCheckin: availabilityState.blockedCheckin,
-      blockedNight: availabilityState.blockedNight,
+      unavailable: availabilityState.unavailable,
       from: availabilityState.from,
       to: availabilityState.to,
       windows: availabilityState.windows,

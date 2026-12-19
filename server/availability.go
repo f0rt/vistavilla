@@ -10,10 +10,9 @@ import (
 )
 
 type availabilityResponse struct {
-	From            string   `json:"from"`
-	To              string   `json:"to"`
-	BlockedCheckin  []string `json:"blocked_checkin"`
-	BlockedNight    []string `json:"blocked_night"`
+	From         string   `json:"from"`
+	To           string   `json:"to"`
+	Unavailable  []string `json:"unavailable"`
 }
 
 func sofiaTodayISO() string {
@@ -51,13 +50,11 @@ func mapKeysSorted(set map[string]struct{}) []string {
 	return out
 }
 
-func buildPublicAvailability(doc *reservationsDoc, from, to string, now time.Time) (blockedCheckin, blockedNight []string) {
-	checkSet := make(map[string]struct{})
-	nightSet := make(map[string]struct{})
+func buildPublicAvailability(doc *reservationsDoc, from, to string, now time.Time) []string {
+	unavailable := make(map[string]struct{})
 
 	for _, d := range closedDatesInWindow(doc.ClosedRanges, from, to) {
-		checkSet[d] = struct{}{}
-		nightSet[d] = struct{}{}
+		unavailable[d] = struct{}{}
 	}
 
 	for _, r := range doc.Reservations {
@@ -70,17 +67,16 @@ func buildPublicAvailability(doc *reservationsDoc, from, to string, now time.Tim
 		if !expandedStayMeetsWindow(r.Checkin, r.Checkout, from, to) {
 			continue
 		}
-		isoDatesHalfOpen(r.Checkin, r.Checkout, nightSet)
 		ci, ok1 := parseIsoDate(r.Checkin)
 		co, ok2 := parseIsoDate(r.Checkout)
 		if ok1 && ok2 {
 			expStart := ci.AddDate(0, 0, -2).Format("2006-01-02")
 			expEnd := co.AddDate(0, 0, 2).Format("2006-01-02")
-			isoDatesHalfOpen(expStart, expEnd, checkSet)
+			isoDatesHalfOpen(expStart, expEnd, unavailable)
 		}
 	}
 
-	return mapKeysSorted(checkSet), mapKeysSorted(nightSet)
+	return mapKeysSorted(unavailable)
 }
 
 func handleAvailabilityAPI(store *reservationStore) echo.HandlerFunc {
@@ -119,13 +115,12 @@ func handleAvailabilityAPI(store *reservationStore) echo.HandlerFunc {
 		doc := store.doc
 		store.mu.Unlock()
 
-		blockedCheckin, blockedNight := buildPublicAvailability(&doc, from, to, now)
+		unavailable := buildPublicAvailability(&doc, from, to, now)
 		c.Response().Header().Set("Cache-Control", "public, max-age=30")
 		return c.JSON(http.StatusOK, availabilityResponse{
-			From:           from,
-			To:             to,
-			BlockedCheckin: blockedCheckin,
-			BlockedNight:   blockedNight,
+			From:        from,
+			To:          to,
+			Unavailable: unavailable,
 		})
 	}
 }
