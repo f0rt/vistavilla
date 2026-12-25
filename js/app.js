@@ -172,8 +172,9 @@ function applyLanguage(lang) {
   });
 
   const dict = t();
-  const isEventsPage = document.body?.dataset?.page === 'events';
-  if (!isEventsPage) {
+  const keepServedMeta =
+    document.body?.dataset?.page === 'events' || document.body?.dataset?.page === 'guide';
+  if (!keepServedMeta) {
     document.title = dict.metaTitle;
     const metaDesc = document.querySelector('meta[name="description"]');
     if (metaDesc) metaDesc.setAttribute('content', dict.metaDescription);
@@ -904,10 +905,18 @@ function initDateCellTriggers() {
   });
 
   document.querySelectorAll('[data-date-trigger]').forEach((btn) => {
+    let openedFromTouch = false;
+    btn.addEventListener(
+      'pointerdown',
+      (e) => {
+        openedFromTouch = e.pointerType === 'touch';
+      },
+      true,
+    );
     btn.addEventListener('click', () => {
       const targetId = btn.getAttribute('data-date-trigger');
       const mode = targetId === 'hero-checkout' ? 'checkout' : 'checkin';
-      dateRangePicker?.open(mode);
+      dateRangePicker?.open(mode, { fromTouch: openedFromTouch });
     });
   });
 }
@@ -1160,12 +1169,9 @@ function consumeCalMonth() {
 
 function scrollToHeroDatePicker(opts = {}) {
   showHeroDateError('');
-  const trigger = document.querySelector('[data-date-trigger="hero-checkin"]');
-  trigger?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   if (dateRangePicker) {
-    dateRangePicker.open('checkin', opts);
+    dateRangePicker.open('checkin', { ...opts, pinDatesUnderHeader: true });
   }
-  trigger?.focus({ preventScroll: true });
 }
 
 function initEnquiryFormFocusScroll() {

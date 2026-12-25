@@ -359,11 +359,28 @@ export function createDateRangePicker(hooks) {
     const t = dict();
     const bits = [String(dayNum)];
     const ci = checkoutMinIso();
+    const start = rangeStartIso();
+    const blockedCo = phase === 'checkout' && ci && isBlockedCheckoutDay(iso, ci);
+    const unavailable = isUnavailableStyled(iso) || blockedCo;
+    if (phase === 'checkout' && start && iso === start) {
+      bits.push(
+        t.datePickerDaySelectedArrival || (lang() === 'bg' ? 'избрано пристигане' : 'selected arrival'),
+      );
+      return bits.join(', ');
+    }
+    if (unavailable) {
+      bits.push(t.datePickerDayUnavailable || (lang() === 'bg' ? 'недостъпна' : 'unavailable'));
+      return bits.join(', ');
+    }
+    if (phase === 'checkout' && start && iso === addDaysIso(start, 1)) {
+      bits.push(
+        t.datePickerDayMinStay || (lang() === 'bg' ? 'минимум 2 нощувки' : '2-night minimum'),
+      );
+      return bits.join(', ');
+    }
     if (phase === 'checkout' && ci && isFadedOutOfReachCheckout(iso, ci)) {
       bits.push(t.datePickerDayOutOfReach || (lang() === 'bg' ? 'извън обхват' : 'checkout out of reach'));
-    } else if (isUnavailableStyled(iso)) {
-      bits.push(t.datePickerDayBooked || t.datePickerDayUnavailable || 'unavailable');
-    } else if (isDisabled(iso) && !isUnavailableStyled(iso)) {
+    } else if (isDisabled(iso)) {
       if (isOutsideLoadedData(iso) && availabilityLoaded()) {
         bits.push(t.datePickerLoading || (lang() === 'bg' ? 'зареждане' : 'loading'));
       } else {
@@ -681,9 +698,67 @@ export function createDateRangePicker(hooks) {
   const SCROLL_SETTLE_MAX_MS = 400;
   let pickerPointerReady = true;
   let scrollSettleGen = 0;
+  let pinDatesUnderHeader = false;
+  let lastPointerType = 'mouse';
+  let touchGestureUntil = 0;
+
+  document.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (e.pointerType === 'touch') {
+        lastPointerType = 'touch';
+        touchGestureUntil = Date.now() + 1000;
+      } else if (Date.now() > touchGestureUntil) {
+        lastPointerType = e.pointerType || 'mouse';
+      }
+    },
+    true,
+  );
 
   function headerBottomPx() {
     return document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 8;
+  }
+
+  function isCoarsePointer() {
+    return Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
+  }
+
+  function firstPickableIsoInView() {
+    const daysInMonth = new Date(Date.UTC(viewYear, viewMonth + 1, 0)).getUTCDate();
+    const start = rangeStartIso();
+    const ci = checkoutMinIso();
+    for (let d = 1; d <= daysInMonth; d += 1) {
+      const iso = isoFromParts(viewYear, viewMonth, d);
+      const legalCheckout = phase === 'checkout' && ci && isLegalCheckoutDay(iso, ci);
+      const disable = isDisabled(iso) && !legalCheckout && !(start && iso === start);
+      if (!disable) return iso;
+    }
+    return '';
+  }
+
+  function preferredFocusIso() {
+    const chosen = pendingCheckin || hooks.getCheckin();
+    if (chosen) return chosen;
+    return firstPickableIsoInView() || todayIso();
+  }
+
+  /** Put the date fields just under the sticky header so the open calendar has room. */
+  function scrollDatesUnderHeader() {
+    if (!anchor) return false;
+    const minFieldTop = headerBottomPx() + 4;
+    const rect = anchor.getBoundingClientRect();
+    const delta = rect.top - minFieldTop;
+    if (Math.abs(delta) <= 1) return false;
+    scrollWindowNow(window.scrollY + delta);
+    return true;
+  }
+
+  function scrollWindowNow(top) {
+    const rootEl = document.documentElement;
+    const prev = rootEl.style.scrollBehavior;
+    rootEl.style.scrollBehavior = 'auto';
+    window.scrollTo({ top, behavior: 'auto' });
+    rootEl.style.scrollBehavior = prev;
   }
 
   /** Scroll the window (never .sel) only by the shortfall below the anchor; never under the header. */
@@ -700,7 +775,7 @@ export function createDateRangePicker(hooks) {
     const maxDown = Math.max(0, rect.top - minFieldTop);
     if (scrollDelta > maxDown) scrollDelta = maxDown;
     if (scrollDelta <= 1) return false;
-    window.scrollTo({ top: window.scrollY + scrollDelta, behavior: 'instant' });
+    scrollWindowNow(window.scrollY + scrollDelta);
     return true;
   }
 
@@ -761,17 +836,17 @@ export function createDateRangePicker(hooks) {
     rafId = requestAnimationFrame(poll);
   }
 
-  function beginOpenPositioning(didScroll, focusIsoAfter) {
+  function beginOpenPositioning(didScroll, focusIsoAfter, skipFocus) {
     markPickerNotReady();
-    if (!didScroll) {
+    const finish = () => {
       markPickerReady();
-      focusDayButton(focusIsoAfter);
+      if (!skipFocus) focusDayButton(focusIsoAfter);
+    };
+    if (!didScroll) {
+      finish();
       return;
     }
-    afterWindowScrollSettles(() => {
-      markPickerReady();
-      focusDayButton(focusIsoAfter);
-    });
+    afterWindowScrollSettles(finish);
   }
 
   function positionPortal() {
@@ -891,29 +966,42 @@ export function createDateRangePicker(hooks) {
   function openPicker(mode = 'checkin', opts = {}) {
     lastFocus = document.activeElement;
     open = true;
+    attachPortal();
     root.hidden = false;
     document.body.classList.add('date-picker-open');
-    attachPortal();
     const ci = hooks.getCheckin();
     const co = hooks.getCheckout();
     pendingCheckin = mode === 'checkout' && ci ? ci : '';
     phase = pendingCheckin ? 'checkout' : 'checkin';
     hoverIso = '';
-    focusIso = pendingCheckin || ci || todayIso();
+    pinDatesUnderHeader = Boolean(opts.pinDatesUnderHeader);
     const month = typeof opts.month === 'string' ? opts.month : '';
     if (/^\d{4}-\d{2}$/.test(month)) {
       viewYear = Number(month.slice(0, 4));
       viewMonth = Number(month.slice(5, 7)) - 1;
     } else {
-      setViewFromIso(focusIso);
+      setViewFromIso(pendingCheckin || ci || todayIso());
     }
+    focusIso = preferredFocusIso();
     requestAvailabilityIfNeeded(false);
     startOpenRefetchTimer();
     renderGrid();
     updateNightCount();
-    const focusAfterOpen = focusIso;
-    const didScroll = scrollWindowForPickerRoom();
-    beginOpenPositioning(didScroll, focusAfterOpen);
+    const focusAfterOpen = preferredFocusIso();
+    focusIso = focusAfterOpen;
+    let didScroll = false;
+    const fromTouch =
+      Boolean(opts.fromTouch) ||
+      lastPointerType === 'touch' ||
+      Date.now() < touchGestureUntil ||
+      isCoarsePointer();
+    const skipWindowScroll = fromTouch && !pinDatesUnderHeader;
+    if (pinDatesUnderHeader) {
+      didScroll = scrollDatesUnderHeader();
+    } else if (!skipWindowScroll) {
+      didScroll = scrollWindowForPickerRoom();
+    }
+    beginOpenPositioning(didScroll, focusAfterOpen, skipWindowScroll);
   }
 
   function closePicker(didComplete) {
@@ -927,6 +1015,7 @@ export function createDateRangePicker(hooks) {
     hoverIso = '';
     phase = 'checkin';
     pendingCheckin = '';
+    pinDatesUnderHeader = false;
     if (!didComplete) hooks.onClose();
   }
 
@@ -944,9 +1033,11 @@ export function createDateRangePicker(hooks) {
       e.preventDefault();
       e.stopPropagation();
       closePicker(false);
-      (lastFocus || document.querySelector('[data-date-trigger="hero-checkin"]'))?.focus({
-        preventScroll: true,
-      });
+      const field =
+        lastFocus?.matches?.('[data-date-trigger]')
+          ? lastFocus
+          : document.querySelector('[data-date-trigger="hero-checkin"]');
+      field?.focus({ preventScroll: true });
       return;
     }
     if (e.key === 'Tab') {
@@ -1062,7 +1153,13 @@ export function createDateRangePicker(hooks) {
     refreshAvailability() {
       if (open) {
         renderGrid();
+        if (pinDatesUnderHeader) scrollDatesUnderHeader();
         positionPortal();
+        const activeIso = document.activeElement?.dataset?.iso;
+        if (!activeIso) {
+          const next = preferredFocusIso();
+          if (next) focusDayButton(next);
+        }
       } else {
         updateLoadError();
       }

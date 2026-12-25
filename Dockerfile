@@ -8,7 +8,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /vistavilla-server .
 
 FROM gcr.io/distroless/static-debian12:nonroot
 COPY --from=build /vistavilla-server /vistavilla-server
-COPY index.html sabitia-bansko-razlog.html robots.txt sitemap.xml site.webmanifest favicon.svg favicon-32x32.png apple-touch-icon.png icon-192.png /static/
+COPY index.html sabitia-bansko-razlog.html ski-bansko-katarino.html kak-da-stignete-ot-sofia.html sedmichen-i-mesechen-prestoy.html robots.txt sitemap.xml site.webmanifest favicon.svg favicon-32x32.png apple-touch-icon.png icon-192.png /static/
 COPY en /static/en
 COPY css /static/css
 COPY js /static/js

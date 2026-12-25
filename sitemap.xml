@@ -37,4 +37,58 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://vistavilla.estate/en/events-bansko-razlog"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://vistavilla.estate/en/events-bansko-razlog"/>
   </url>
+  <url>
+    <loc>https://vistavilla.estate/ski-bansko-katarino</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="bg" href="https://vistavilla.estate/ski-bansko-katarino"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://vistavilla.estate/en/skiing-bansko-katarino"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vistavilla.estate/en/skiing-bansko-katarino"/>
+  </url>
+  <url>
+    <loc>https://vistavilla.estate/en/skiing-bansko-katarino</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="bg" href="https://vistavilla.estate/ski-bansko-katarino"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://vistavilla.estate/en/skiing-bansko-katarino"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vistavilla.estate/en/skiing-bansko-katarino"/>
+  </url>
+  <url>
+    <loc>https://vistavilla.estate/kak-da-stignete-ot-sofia</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="bg" href="https://vistavilla.estate/kak-da-stignete-ot-sofia"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://vistavilla.estate/en/getting-here-from-sofia"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vistavilla.estate/en/getting-here-from-sofia"/>
+  </url>
+  <url>
+    <loc>https://vistavilla.estate/en/getting-here-from-sofia</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="bg" href="https://vistavilla.estate/kak-da-stignete-ot-sofia"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://vistavilla.estate/en/getting-here-from-sofia"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vistavilla.estate/en/getting-here-from-sofia"/>
+  </url>
+  <url>
+    <loc>https://vistavilla.estate/sedmichen-i-mesechen-prestoy</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="bg" href="https://vistavilla.estate/sedmichen-i-mesechen-prestoy"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://vistavilla.estate/en/weekly-and-monthly-stays"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vistavilla.estate/en/weekly-and-monthly-stays"/>
+  </url>
+  <url>
+    <loc>https://vistavilla.estate/en/weekly-and-monthly-stays</loc>
+    <lastmod>2026-12-25</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+    <xhtml:link rel="alternate" hreflang="bg" href="https://vistavilla.estate/sedmichen-i-mesechen-prestoy"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://vistavilla.estate/en/weekly-and-monthly-stays"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://vistavilla.estate/en/weekly-and-monthly-stays"/>
+  </url>
 </urlset>

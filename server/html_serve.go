@@ -92,6 +92,12 @@ func publicHTMLPages() []publicHTMLPage {
 		{Path: "/en/", File: "en/index.html", Lang: "en"},
 		{Path: "/sabitia-bansko-razlog", File: "sabitia-bansko-razlog.html", Lang: "bg"},
 		{Path: "/en/events-bansko-razlog", File: "en/events-bansko-razlog.html", Lang: "en"},
+		{Path: "/ski-bansko-katarino", File: "ski-bansko-katarino.html", Lang: "bg"},
+		{Path: "/en/skiing-bansko-katarino", File: "en/skiing-bansko-katarino.html", Lang: "en"},
+		{Path: "/kak-da-stignete-ot-sofia", File: "kak-da-stignete-ot-sofia.html", Lang: "bg"},
+		{Path: "/en/getting-here-from-sofia", File: "en/getting-here-from-sofia.html", Lang: "en"},
+		{Path: "/sedmichen-i-mesechen-prestoy", File: "sedmichen-i-mesechen-prestoy.html", Lang: "bg"},
+		{Path: "/en/weekly-and-monthly-stays", File: "en/weekly-and-monthly-stays.html", Lang: "en"},
 	}
 }
 
