@@ -228,13 +228,26 @@ export function showsSeasonalPromoBadge(checkinIso, checkoutIso) {
   return calc.currentTierNights > 0;
 }
 
+export const LONG_STAY_WEEKLY_NIGHTS = 7;
+export const LONG_STAY_WEEKLY_PERCENT = 15;
+export const LONG_STAY_MONTHLY_NIGHTS = 30;
+export const LONG_STAY_MONTHLY_PERCENT = 30;
+
+/**
+ * Last night charged at currentTier (the day before rateChangeDate).
+ * @returns {string} YYYY-MM-DD
+ */
+export function lastCurrentRateNightIso() {
+  return addDaysIso(SITE_CONFIG.pricing.rateChangeDate, -1);
+}
+
 /**
  * @param {number} nights
  * @returns {'weekly'|'monthly'|null}
  */
 export function getLongStayTier(nights) {
-  if (nights >= 30) return 'monthly';
-  if (nights >= 7) return 'weekly';
+  if (nights >= LONG_STAY_MONTHLY_NIGHTS) return 'monthly';
+  if (nights >= LONG_STAY_WEEKLY_NIGHTS) return 'weekly';
   return null;
 }
 
@@ -278,7 +291,7 @@ export function evaluateBookingPromo(apiPromo, checkinIso, checkoutIso, nights, 
   }
   const minNights = apiPromo.minNights > 0 ? apiPromo.minNights : 2;
   const nightsFail = nights < minNights;
-  const vistaActive = vistaEntered && nights < 7;
+  const vistaActive = vistaEntered && nights < LONG_STAY_WEEKLY_NIGHTS;
   if (vistaActive && apiPromo.stacksWithCode === false) {
     return empty;
   }
@@ -323,13 +336,13 @@ export function computeStayPricing(checkinIso, checkoutIso, promoCode = '', apiP
   }
 
   let longStayPercent = 0;
-  if (longStayKind === 'weekly') longStayPercent = 15;
-  if (longStayKind === 'monthly') longStayPercent = 30;
+  if (longStayKind === 'weekly') longStayPercent = LONG_STAY_WEEKLY_PERCENT;
+  if (longStayKind === 'monthly') longStayPercent = LONG_STAY_MONTHLY_PERCENT;
 
   const longStayDiscountEur =
     longStayPercent > 0 ? roundMoney((subForPct * longStayPercent) / 100) : 0;
 
-  const vistaActive = vistaEntered && calc.nights < 7;
+  const vistaActive = vistaEntered && calc.nights < LONG_STAY_WEEKLY_NIGHTS;
   const vistaDiscountEur = vistaActive ? roundMoney(subForPct * 0.1) : 0;
 
   const discountEur = longStayDiscountEur > 0 ? longStayDiscountEur : vistaDiscountEur;
@@ -353,7 +366,7 @@ export function computeStayPricing(checkinIso, checkoutIso, promoCode = '', apiP
     bookingPromoIneligibleNotes: booking.bookingPromoIneligibleNotes || [],
     grandTotalEur,
     showSeasonalBadge: showsSeasonalPromoBadge(checkinIso, checkoutIso),
-    showNonStackNotice: vistaEntered && calc.nights >= 7 && longStayPercent > 0,
+    showNonStackNotice: vistaEntered && calc.nights >= LONG_STAY_WEEKLY_NIGHTS && longStayPercent > 0,
   };
 }
 

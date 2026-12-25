@@ -479,6 +479,17 @@ export function createDateRangePicker(hooks) {
         return;
       }
     }
+    const rules = hooks.getPickerRulesText?.() || '';
+    if (rules) {
+      nightCountEl.textContent = rules;
+      nightCountEl.classList.remove('date-picker__nights--empty');
+      nightCountEl.setAttribute('aria-hidden', 'false');
+      if (nightsEl && !hooks.getCheckout()) {
+        nightsEl.hidden = true;
+        nightsEl.textContent = '';
+      }
+      return;
+    }
     nightCountEl.textContent = '\u00a0';
     nightCountEl.classList.add('date-picker__nights--empty');
     nightCountEl.setAttribute('aria-hidden', 'true');
@@ -897,11 +908,16 @@ export function createDateRangePicker(hooks) {
     const southBudget = Math.max(0, Math.ceil(maxRootH - headH - bodyH - loadErrH - pad));
     const southNatural = southEl?.scrollHeight ?? 0;
     const slack = pad;
-    if (southEl && pickerNatural > maxRootH + slack) {
+    const canScrollSouth = southBudget >= Math.min(southNatural, 64);
+    if (pickerNatural > maxRootH + slack) {
       root.style.maxHeight = `${maxRootH}px`;
-      southEl.style.flexShrink = '1';
-      southEl.style.maxHeight = `${southBudget}px`;
-      southEl.style.overflowY = 'auto';
+      if (southEl && canScrollSouth) {
+        southEl.style.flexShrink = '1';
+        southEl.style.maxHeight = `${southBudget}px`;
+        southEl.style.overflowY = 'auto';
+      } else if (southEl) {
+        southEl.style.minHeight = `${southNatural}px`;
+      }
     } else {
       root.style.maxHeight = `${Math.max(maxRootH, pickerNatural)}px`;
       if (southEl) southEl.style.minHeight = `${southNatural}px`;
@@ -1155,7 +1171,10 @@ export function createDateRangePicker(hooks) {
     isOpen: () => open,
     focusAfterClose,
     refreshNightCount: updateNightCount,
-    refreshA11y: updateNavLabels,
+    refreshA11y: () => {
+      updateNavLabels();
+      updateNightCount();
+    },
     refreshAvailability() {
       if (open) {
         renderGrid();

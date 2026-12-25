@@ -212,7 +212,7 @@
           <div class="hero__scrim" aria-hidden="true"></div>
           <div class="hero__overlay">
             <div class="hero__top">
-              <span class="hero__badge num" id="hero-promo-badge" hidden data-i18n="heroPromoBadge" data-i18n-compact="heroPromoBadgeShort">−€50/нощ · резервирайте до 31.01</span>
+              <span class="hero__badge num" id="hero-promo-badge" hidden data-i18n="heroPromoBadge">−€50/нощ · резервирайте до 31.01</span>
               <div class="hero__counter">
                 <button type="button" class="hero__open" data-open-lightbox="5" aria-label="Отвори галерията" data-i18n-aria-label="lightboxOpenGalleryAria">
                   <i data-i="camera" class="s"></i>
@@ -243,32 +243,42 @@
 
         <div class="hero-layout__amenities section" id="amenities" aria-labelledby="amenities-heading">
           <h2 id="amenities-heading" class="section__title" data-i18n="amenitiesTitle">Удобства</h2>
-          <ul class="tiles" style="list-style:none;margin:0;padding:0;">
-            <li class="tile">
-              <span class="tile__icon"><i data-i="bed"></i></span>
-              <div><b data-i18n="tileBedrooms">2 спални</b><span data-i18n="tileGuests">до 8 гости</span></div>
-            </li>
-            <li class="tile">
-              <span class="tile__icon"><i data-i="fire"></i></span>
-              <div><b data-i18n="tileFireplace">Камина</b><span data-i18n="tileFireplaceSub">в дневната</span></div>
-            </li>
-            <li class="tile">
-              <span class="tile__icon"><i data-i="pool"></i></span>
-              <div><b data-i18n="tilePoolDist">100–120 м пеша</b><span data-i18n="tilePoolSub">до басейни и СПА</span></div>
-            </li>
-            <li class="tile">
-              <span class="tile__icon"><i data-i="balcony"></i></span>
-              <div><b data-i18n="tileBalcony">Балкон</b><span data-i18n="tileBalconySub">гледка към Пирин</span></div>
-            </li>
-            <li class="tile">
-              <span class="tile__icon"><i data-i="shuttle"></i></span>
-              <div><b data-i18n="tileShuttle">Безплатен трансфер</b><span data-i18n="tileShuttleSub">до гондолата в Банско</span></div>
-            </li>
-            <li class="tile">
-              <span class="tile__icon"><i data-i="wifi"></i></span>
-              <div><b>Wi-Fi</b><span data-i18n="tileWifiSub">100 Mbps</span></div>
-            </li>
-          </ul>
+          <div class="amenity-photos">
+            <button type="button" class="photo-tile" data-open-lightbox="bedroom-1-alt">
+              <img src="/img/tiles/bedroom.webp" alt="Спалня с двойно легло, гледана откъм краката на леглото, с прозорец и тъмни завеси" data-i18n-alt="photoBedroomAlt" width="540" height="396" loading="lazy" decoding="async">
+              <span class="photo-tile__label"><b data-i18n="tileBedrooms">2 спални</b><span data-i18n="tileGuests">до 8 гости</span></span>
+            </button>
+            <button type="button" class="photo-tile" data-open-lightbox="living-room-fireplace">
+              <img src="/img/tiles/fireplace.webp" alt="Дневна с каменна камина, сив ъглов диван и високи прозорци към планината" data-i18n-alt="photoFireplaceAlt" width="500" height="410" loading="lazy" decoding="async">
+              <span class="photo-tile__label"><b data-i18n="tileFireplace">Камина</b><span data-i18n="tileFireplaceSub">в дневната</span></span>
+            </button>
+            <button type="button" class="photo-tile" data-open-lightbox="kitchen">
+              <img src="/img/tiles/kitchen.webp" alt="Кухня с тъмни шкафове, дървена маса и гледка към дневната с камина" data-i18n-alt="photoKitchenAlt" width="540" height="396" loading="lazy" decoding="async">
+              <span class="photo-tile__label"><b data-i18n="tileKitchen">Кухня</b><span data-i18n="tileKitchenSub">с трапезна маса</span></span>
+            </button>
+            <button type="button" class="photo-tile" data-open-lightbox="bathroom">
+              <img src="/img/tiles/bathroom.webp" alt="Баня с мивка, тоалетна и стъклена душкабина с душ тип дъжд" data-i18n-alt="photoBathroomAlt" width="540" height="396" loading="lazy" decoding="async">
+              <span class="photo-tile__label"><b data-i18n="tileBathroom">Баня</b><span data-i18n="tileBathroomSub">с душ</span></span>
+            </button>
+            <ul class="amenity-facts">
+              <li>
+                <span class="tile__icon"><i data-i="balcony"></i></span>
+                <div><b data-i18n="tileBalcony">Балкон</b> <em data-i18n="tileBalconySub">с гледка към Пирин</em></div>
+              </li>
+              <li>
+                <span class="tile__icon"><i data-i="pool"></i></span>
+                <div><b data-i18n="tilePoolDist">100–120 м пеша</b> <em data-i18n="tilePoolSub">до басейни и СПА</em></div>
+              </li>
+              <li>
+                <span class="tile__icon"><i data-i="shuttle"></i></span>
+                <div><b data-i18n="tileShuttle">Безплатен трансфер</b> <em data-i18n="tileShuttleSub">до гондолата в Банско</em></div>
+              </li>
+              <li>
+                <span class="tile__icon"><i data-i="wifi"></i></span>
+                <div><b>Wi-Fi</b> <em data-i18n="tileWifiSub">100 Mbps</em></div>
+              </li>
+            </ul>
+          </div>
         </div>
         </div>
 
@@ -279,6 +289,9 @@
               <b id="booking-nightly-rate">€300</b>
               <span data-i18n="perNightShort">/ нощ</span>
             </div>
+            <p class="booking-promo-tag num" id="booking-promo-tag" hidden></p>
+            <p class="booking-promo-with num" id="booking-promo-with" hidden></p>
+            <p class="booking-stay-rules num" id="booking-stay-rules" hidden></p>
             <p class="booking-card__subrate num" id="booking-future-rate" data-i18n="futureRateNote">От 1 февруари 2027: €350/нощ (7 нощувки €2 082,50, 30 нощувки €7 350)</p>
             <div class="booking-promo-callout num" id="booking-promo-callout" hidden aria-live="polite">
               <span class="booking-promo-callout__head" id="booking-promo-callout-head"></span>
@@ -340,21 +353,25 @@
               </div>
               </div>
               <p class="field__error field__error--dates" id="hero-dates-error" role="alert"></p>
-              <div class="stps">
+              <button type="button" class="booking-guests-summary" id="booking-guests-toggle" aria-expanded="false" aria-controls="booking-guest-steppers">
+                <span class="booking-guests-summary__text" id="booking-guests-summary-text"></span>
+                <i data-i="chevd" class="s date-cell__chev" aria-hidden="true"></i>
+              </button>
+              <div class="stps" id="booking-guest-steppers">
                 <div class="stp">
                   <span class="stp__label" data-i18n="labelAdults">Възрастни</span>
                   <div class="stp__controls">
-                    <button type="button" class="stp__btn" data-guest-step="adults:-1" aria-label="-"><i data-i="minus" class="s"></i></button>
+                    <button type="button" class="stp__btn" data-guest-step="adults:-1" aria-label="Един възрастен по-малко" data-i18n-aria-label="guestFewerAdults"><i data-i="minus" class="s"></i></button>
                     <span class="stp__val num" data-guest-count="adults">2</span>
-                    <button type="button" class="stp__btn" data-guest-step="adults:1" aria-label="+"><i data-i="plus" class="s"></i></button>
+                    <button type="button" class="stp__btn" data-guest-step="adults:1" aria-label="Още един възрастен" data-i18n-aria-label="guestMoreAdults"><i data-i="plus" class="s"></i></button>
                   </div>
                 </div>
                 <div class="stp">
                   <span class="stp__label" data-i18n="labelChildren">Деца</span>
                   <div class="stp__controls">
-                    <button type="button" class="stp__btn" data-guest-step="children:-1" aria-label="-"><i data-i="minus" class="s"></i></button>
+                    <button type="button" class="stp__btn" data-guest-step="children:-1" aria-label="Едно дете по-малко" data-i18n-aria-label="guestFewerChildren"><i data-i="minus" class="s"></i></button>
                     <span class="stp__val num" data-guest-count="children">0</span>
-                    <button type="button" class="stp__btn" data-guest-step="children:1" aria-label="+"><i data-i="plus" class="s"></i></button>
+                    <button type="button" class="stp__btn" data-guest-step="children:1" aria-label="Още едно дете" data-i18n-aria-label="guestMoreChildren"><i data-i="plus" class="s"></i></button>
                   </div>
                 </div>
               </div>
@@ -393,28 +410,24 @@
       </div>
     </section>
 
-    <section class="section" aria-labelledby="mosaic-heading">
+    <section class="section" aria-labelledby="view-heading">
       <div class="container">
-        <h2 id="mosaic-heading" class="section__title" data-i18n="mosaicTitle">Усетете дома</h2>
-        <div class="mosaic">
-          <button type="button" class="mosaic__tile" data-open-lightbox="1">
-            <img src="/img/thumbs/balcony.webp" alt="Балкон с два фотьойла, масичка и гледка към борове и планина" data-i18n-alt="mosaicBalconyAlt" width="800" height="600" loading="lazy" decoding="async">
-            <span class="mosaic__label" data-i18n="mosaicBalcony">Балконът към Пирин</span>
+        <h2 id="view-heading" class="section__title" data-i18n="viewTitle">Гледката към Пирин</h2>
+        <div class="view-row" id="view-row">
+          <button type="button" class="photo-tile" data-open-lightbox="pirin-winter-sun">
+            <img src="/img/tiles/pirin-after-snow.webp" alt="Заснежени дървета и покриви пред планинска верига под синьо небе" data-i18n-alt="viewAfterSnowAlt" width="960" height="540" loading="lazy" decoding="async">
+            <span class="photo-tile__label"><b data-i18n="viewAfterSnow">След снега</b></span>
           </button>
-          <button type="button" class="mosaic__tile" data-open-lightbox="4">
-            <img src="/img/thumbs/bedroom-2.webp" alt="Спалня с двойно легло, шарена кувертюра, стол и прозорци към дървета" data-i18n-alt="mosaicBedroomAlt" width="800" height="600" loading="lazy" decoding="async">
-            <span class="mosaic__label" data-i18n="mosaicBedroom">Топла спалня</span>
+          <button type="button" class="photo-tile" data-open-lightbox="pirin-winter-morning">
+            <img src="/img/tiles/pirin-winter-morning.webp" alt="Заснежени покриви, борове и планински върхове в утринна светлина" data-i18n-alt="viewWinterMorningAlt" width="720" height="540" loading="lazy" decoding="async">
+            <span class="photo-tile__label"><b data-i18n="viewWinterMorning">Зимна сутрин</b></span>
           </button>
-          <button type="button" class="mosaic__tile" data-open-lightbox="6">
-            <img src="/img/thumbs/kitchen.webp" alt="Кухня с тъмни шкафове, дървена маса и гледка към дневната с камина" data-i18n-alt="mosaicKitchenAlt" width="800" height="600" loading="lazy" decoding="async">
-            <span class="mosaic__label" data-i18n="mosaicKitchen">Кухня</span>
-          </button>
-          <button type="button" class="mosaic__tile" data-open-lightbox="11">
-            <img src="/img/thumbs/pirin-winter-morning.webp" alt="Заснежени покриви, борове и планински върхове в утринна светлина" data-i18n-alt="mosaicWinterAlt" width="800" height="600" loading="lazy" decoding="async">
-            <span class="mosaic__label" data-i18n="mosaicWinter">Зимен Пирин</span>
+          <button type="button" class="photo-tile" data-open-lightbox="pirin-autumn">
+            <img src="/img/tiles/pirin-autumn.webp" alt="Есенни дървета, зелена морава и планина под синьо небе с леки облаци" data-i18n-alt="viewAutumnAlt" width="720" height="540" loading="lazy" decoding="async">
+            <span class="photo-tile__label"><b data-i18n="viewAutumn">Есен</b></span>
           </button>
         </div>
-        <p style="margin-top:14px;">
+        <p class="view-row__all">
           <button type="button" class="btn-secondary" data-open-lightbox="0" data-i18n="galleryAllBtn">Всички 15 снимки</button>
         </p>
       </div>
@@ -423,7 +436,7 @@
     <section class="section" id="prices" aria-labelledby="prices-heading">
       <div class="container section--split">
         <div>
-          <h2 id="prices-heading" class="section__title" data-i18n="ratesTitle">По-дълъг престой — седмица или месец?</h2>
+          <h2 id="prices-heading" class="section__title" data-i18n="ratesTitle">Престой за седмица или месец</h2>
           <div class="rates num">
             <article class="rate-card">
               <small data-i18n="rateWeekLabel">Седмица · 7 нощи (−15%)</small>
