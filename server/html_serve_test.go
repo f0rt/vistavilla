@@ -168,6 +168,10 @@ func TestSitemapHreflangLastmod(t *testing.T) {
 	require.Contains(t, body, "<lastmod>2026-12-25</lastmod>")
 	require.Contains(t, body, "<loc>https://vistavilla.estate/</loc>")
 	require.Contains(t, body, "<loc>https://vistavilla.estate/en/</loc>")
+	require.Contains(t, body, "<loc>https://vistavilla.estate/sabitia-bansko-razlog</loc>")
+	require.Contains(t, body, "<loc>https://vistavilla.estate/en/events-bansko-razlog</loc>")
+	require.Regexp(t, regexp.MustCompile(`<loc>https://vistavilla.estate/sabitia-bansko-razlog</loc>\s*<lastmod>\d{4}-\d{2}-\d{2}</lastmod>`), body)
+	require.Regexp(t, regexp.MustCompile(`<loc>https://vistavilla.estate/en/events-bansko-razlog</loc>\s*<lastmod>\d{4}-\d{2}-\d{2}</lastmod>`), body)
 	require.Contains(t, body, `hreflang="bg"`)
 	require.Contains(t, body, `hreflang="en"`)
 	require.Contains(t, body, `hreflang="x-default"`)
@@ -302,7 +306,70 @@ func TestDockerfileCopiesEnglishPage(t *testing.T) {
 	root := filepath.Join("..")
 	df, err := os.ReadFile(filepath.Join(root, "Dockerfile"))
 	require.NoError(t, err)
-	require.Contains(t, string(df), "COPY en /static/en")
+	docker := string(df)
+	require.Contains(t, docker, "COPY en /static/en")
+	require.Contains(t, docker, "sabitia-bansko-razlog.html")
+	require.Contains(t, docker, "COPY img /static/img")
+}
+
+func TestEventsPagesServed(t *testing.T) {
+	e := newStaticRouter(t)
+	bg := doReq(e, http.MethodGet, "/sabitia-bansko-razlog")
+	en := doReq(e, http.MethodGet, "/en/events-bansko-razlog")
+	require.Equal(t, http.StatusOK, bg.Code)
+	require.Equal(t, http.StatusOK, en.Code)
+	bgBody := bg.Body.String()
+	enBody := en.Body.String()
+
+	require.Contains(t, bgBody, `lang="bg"`)
+	require.Contains(t, enBody, `lang="en"`)
+	require.Contains(t, bgBody, "Събития край Банско и Разлог през 2027 г. | Vista Villa")
+	require.Contains(t, enBody, "Events near Bansko and Razlog in 2027 | Vista Villa")
+	require.Contains(t, bgBody, `rel="canonical" href="https://vistavilla.estate/sabitia-bansko-razlog"`)
+	require.Contains(t, enBody, `rel="canonical" href="https://vistavilla.estate/en/events-bansko-razlog"`)
+	for _, body := range []string{bgBody, enBody} {
+		require.Contains(t, body, `hreflang="bg" href="https://vistavilla.estate/sabitia-bansko-razlog"`)
+		require.Contains(t, body, `hreflang="en" href="https://vistavilla.estate/en/events-bansko-razlog"`)
+		require.Contains(t, body, `hreflang="x-default" href="https://vistavilla.estate/en/events-bansko-razlog"`)
+		require.NotContains(t, body, `application/ld+json`)
+		require.Equal(t, 1, strings.Count(strings.ToLower(body), "<h1"))
+	}
+
+	ids := []string{"starchevata", "snowboard-world-cup", "nomad-fest", "bike-fest", "jazz-festival", "pirin-ultra"}
+	for _, id := range ids {
+		require.Contains(t, bgBody, `id="`+id+`"`)
+		require.Contains(t, enBody, `id="`+id+`"`)
+	}
+	star := strings.Index(bgBody, `id="starchevata"`)
+	pirin := strings.Index(bgBody, `id="pirin-ultra"`)
+	require.Greater(t, pirin, star)
+
+	require.Contains(t, bgBody, `target="_blank"`)
+	require.Contains(t, bgBody, `rel="noopener"`)
+	require.Contains(t, bgBody, `href="/#booking"`)
+	require.Contains(t, enBody, `href="/en/#booking"`)
+	require.Contains(t, bgBody, "Тук можете да проверите дати само за престой във Vista Villa")
+	require.Contains(t, enBody, "Here you can check dates only for a stay at Vista Villa")
+	require.Contains(t, bgBody, "Международен кукерски карнавал „Старчевата“")
+	require.Contains(t, enBody, "Starchevata International Kukeri Carnival")
+}
+
+func TestEventsPageRedirects(t *testing.T) {
+	e := newStaticRouter(t)
+	cases := []struct {
+		from string
+		to   string
+	}{
+		{"/sabitia-bansko-razlog/", "/sabitia-bansko-razlog"},
+		{"/sabitia-bansko-razlog.html", "/sabitia-bansko-razlog"},
+		{"/en/events-bansko-razlog/", "/en/events-bansko-razlog"},
+		{"/en/events-bansko-razlog.html", "/en/events-bansko-razlog"},
+	}
+	for _, tc := range cases {
+		rec := doReq(e, http.MethodGet, tc.from)
+		require.Equal(t, http.StatusMovedPermanently, rec.Code, tc.from)
+		require.Equal(t, tc.to, rec.Header().Get("Location"), tc.from)
+	}
 }
 
 func TestHeadSitemapRobotsNoBody(t *testing.T) {

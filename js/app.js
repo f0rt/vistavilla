@@ -172,11 +172,14 @@ function applyLanguage(lang) {
   });
 
   const dict = t();
-  document.title = dict.metaTitle;
-  const metaDesc = document.querySelector('meta[name="description"]');
-  if (metaDesc) metaDesc.setAttribute('content', dict.metaDescription);
-  document.querySelector('meta[property="og:title"]')?.setAttribute('content', dict.metaTitle);
-  document.querySelector('meta[property="og:description"]')?.setAttribute('content', dict.metaDescription);
+  const isEventsPage = document.body?.dataset?.page === 'events';
+  if (!isEventsPage) {
+    document.title = dict.metaTitle;
+    const metaDesc = document.querySelector('meta[name="description"]');
+    if (metaDesc) metaDesc.setAttribute('content', dict.metaDescription);
+    document.querySelector('meta[property="og:title"]')?.setAttribute('content', dict.metaTitle);
+    document.querySelector('meta[property="og:description"]')?.setAttribute('content', dict.metaDescription);
+  }
 
   const compactHeaderLang = typeof window !== 'undefined' && window.matchMedia('(max-width: 400px)').matches;
   document.querySelectorAll('[data-lang-btn]').forEach((btn) => {
@@ -184,7 +187,17 @@ function applyLanguage(lang) {
     const inHeader = Boolean(btn.closest('.site-header'));
     const target = btn.getAttribute('data-lang-btn');
     btn.classList.toggle('is-current', isActive);
-    btn.setAttribute('href', langPagePath(target) + window.location.hash);
+    const rawHref = btn.getAttribute('href') || '';
+    let path = rawHref;
+    try {
+      path = new URL(rawHref, window.location.origin).pathname;
+    } catch (_) {
+      // keep raw
+    }
+    const homeSwitch = path === '/' || path === '/en' || path === '/en/';
+    if (homeSwitch) {
+      btn.setAttribute('href', langPagePath(target) + window.location.hash);
+    }
     btn.removeAttribute('aria-pressed');
     if (isActive) {
       btn.setAttribute('aria-current', 'page');
@@ -1132,12 +1145,24 @@ function clearEnquiryFormErrors() {
   setEnquiryDatesError('');
 }
 
-function scrollToHeroDatePicker() {
+const CAL_MONTH_KEY = 'vistavilla_cal_month';
+
+function consumeCalMonth() {
+  try {
+    const month = sessionStorage.getItem(CAL_MONTH_KEY);
+    if (month) sessionStorage.removeItem(CAL_MONTH_KEY);
+    return month && /^\d{4}-\d{2}$/.test(month) ? month : '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function scrollToHeroDatePicker(opts = {}) {
   showHeroDateError('');
   const trigger = document.querySelector('[data-date-trigger="hero-checkin"]');
   trigger?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   if (dateRangePicker) {
-    dateRangePicker.open('checkin');
+    dateRangePicker.open('checkin', opts);
   }
   trigger?.focus({ preventScroll: true });
 }
@@ -2015,6 +2040,17 @@ function initEvents() {
       persistStay();
     });
   });
+  document.addEventListener('click', (e) => {
+    const stay = e.target.closest('a[data-event-month]');
+    if (!stay) return;
+    const month = stay.getAttribute('data-event-month');
+    if (!month) return;
+    try {
+      sessionStorage.setItem(CAL_MONTH_KEY, month);
+    } catch (_) {
+      // ignore
+    }
+  });
   window.addEventListener('pagehide', persistStay);
 
   // Synced date fields
@@ -2393,9 +2429,17 @@ function bootstrap() {
   initInlineCtaObserver();
   initEnquiryFormFocusScroll();
   initMobileMenu();
-  void loadBookingApi();
+  const hasBooking = Boolean(document.getElementById('booking'));
+  if (hasBooking) {
+    void loadBookingApi();
+  }
 
+  const calMonth = consumeCalMonth();
   restoreStay();
+  if (calMonth) {
+    state.checkin = '';
+    state.checkout = '';
+  }
   if (state.promoCode) {
     const promoInput = document.getElementById('promo-code');
     if (promoInput) promoInput.value = state.promoCode;
@@ -2408,6 +2452,13 @@ function bootstrap() {
     const co = state.checkout;
     syncDates('checkin', ci, { skipCheckoutSuggest: true });
     if (co) syncDates('checkout', co, { skipCheckoutSuggest: true });
+  } else if (calMonth) {
+    syncDates('checkin', '', { clearCheckout: true, skipCheckoutSuggest: true });
+  }
+  if (hasBooking && calMonth) {
+    window.requestAnimationFrame(() => {
+      scrollToHeroDatePicker({ month: calMonth });
+    });
   }
 }
 
