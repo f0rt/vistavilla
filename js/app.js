@@ -254,7 +254,11 @@ function applyLanguage(lang) {
   // Footer operator
   const footerOp = document.getElementById('footer-operator');
   if (footerOp) {
-    footerOp.textContent = state.lang === 'bg' ? SITE_CONFIG.operator.bg : SITE_CONFIG.operator.en;
+    const op = SITE_CONFIG.operator[state.lang === 'bg' ? 'bg' : 'en'];
+    footerOp.replaceChildren();
+    footerOp.append(document.createTextNode(op.line1));
+    footerOp.appendChild(document.createElement('br'));
+    footerOp.append(document.createTextNode(op.line2));
   }
 
   // Update BGN static labels in pricing tiers

@@ -25,8 +25,14 @@ export const SITE_CONFIG = {
 
   // Operator & legal footer info (Owner to fill legal name, address, ID/VAT)
   operator: {
-    bg: 'Vista Villa · Катарино, община Разлог · Етаж от къща · Директни резервации',
-    en: 'Vista Villa · Katarino, Razlog municipality · Floor of a house · Direct bookings',
+    bg: {
+      line1: 'Катарино, община Разлог',
+      line2: 'Етаж от къща · Директни резервации',
+    },
+    en: {
+      line1: 'Katarino, Razlog municipality',
+      line2: 'Floor of a house · Direct bookings',
+    },
   },
 
   // Property specs
