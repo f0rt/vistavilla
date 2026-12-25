@@ -904,7 +904,7 @@ function initDateConstraints() {
     input.min = earliest;
   });
   document.querySelectorAll('[data-sync-date="checkout"]').forEach((input) => {
-    input.min = addDaysIso(earliest, 1);
+    input.min = addDaysIso(earliest, publicMinStayNights());
   });
 }
 
@@ -926,12 +926,29 @@ function showHeroDateError(message) {
   }
 }
 
+function publicMinStayNights() {
+  const n = SITE_CONFIG.minNights;
+  return typeof n === 'number' && n > 0 ? n : 2;
+}
+
+function stayNightCount(checkin, checkout) {
+  const inDate = parseIsoDate(checkin);
+  const outDate = parseIsoDate(checkout);
+  if (!inDate || !outDate) return 0;
+  return Math.round((outDate.getTime() - inDate.getTime()) / 86400000);
+}
+
+function stayMeetsMinNights(checkin, checkout) {
+  return stayNightCount(checkin, checkout) >= publicMinStayNights();
+}
+
 function bookingDatesAreValid() {
   if (!state.checkin || !state.checkout) return false;
   const inDate = parseIsoDate(state.checkin);
   const outDate = parseIsoDate(state.checkout);
   if (!inDate || !outDate) return false;
-  return outDate.getTime() > inDate.getTime();
+  if (outDate.getTime() <= inDate.getTime()) return false;
+  return stayMeetsMinNights(state.checkin, state.checkout);
 }
 
 function validateBookingDates() {
@@ -943,6 +960,10 @@ function validateBookingDates() {
       showHeroDateError(dict.errCheckoutBefore);
       return false;
     }
+    if (inDate && outDate && outDate.getTime() > inDate.getTime() && !stayMeetsMinNights(state.checkin, state.checkout)) {
+      showHeroDateError(dict.errMinStay);
+      return false;
+    }
   }
   showHeroDateError('');
   return true;
@@ -952,7 +973,9 @@ function syncDates(field, value, options = {}) {
   if (field === 'checkin') {
     state.checkin = value;
     if (options.clearCheckout) state.checkout = '';
-    const minOut = value ? addDaysIso(value, 1) : addDaysIso(getTodayIso(), 1);
+    const minOut = value
+      ? addDaysIso(value, publicMinStayNights())
+      : addDaysIso(getTodayIso(), publicMinStayNights());
     document.querySelectorAll('[data-sync-date="checkout"]').forEach((input) => {
       input.min = minOut;
     });
@@ -965,10 +988,14 @@ function syncDates(field, value, options = {}) {
     ) {
       state.checkout = addDaysIso(value, 3);
     }
-    showHeroDateError('');
+    if (state.checkin && state.checkout) {
+      validateBookingDates();
+    } else {
+      showHeroDateError('');
+    }
   } else if (field === 'checkout') {
     state.checkout = value;
-    if (value && state.checkin && value <= state.checkin) {
+    if (state.checkin && value) {
       validateBookingDates();
     } else {
       showHeroDateError('');
@@ -1743,9 +1770,16 @@ function validateEnquiryForm() {
       setEnquiryDatesError(dict.errCheckoutRequired);
       firstInvalid = firstInvalid || document.querySelector('[data-date-trigger="hero-checkout"]');
     }
-  } else if (!datesOptional && !bookingDatesAreValid()) {
-    setEnquiryDatesError(dict.errCheckoutBefore);
-    firstInvalid = firstInvalid || document.getElementById('hero-checkout');
+  } else if (!datesOptional && state.checkin && state.checkout) {
+    const inDate = parseIsoDate(state.checkin);
+    const outDate = parseIsoDate(state.checkout);
+    if (inDate && outDate && outDate.getTime() <= inDate.getTime()) {
+      setEnquiryDatesError(dict.errCheckoutBefore);
+      firstInvalid = firstInvalid || document.getElementById('hero-checkout');
+    } else if (!stayMeetsMinNights(state.checkin, state.checkout)) {
+      setEnquiryDatesError(dict.errMinStay);
+      firstInvalid = firstInvalid || document.getElementById('hero-checkout');
+    }
   }
 
   const today = parseIsoDate(getTodayIso());
@@ -2082,7 +2116,16 @@ function initEvents() {
       return;
     }
     if (!bookingDatesAreValid()) {
-      showHeroDateError(dict.errCheckoutBefore);
+      if (
+        state.checkin &&
+        state.checkout &&
+        stayNightCount(state.checkin, state.checkout) > 0 &&
+        stayNightCount(state.checkin, state.checkout) < publicMinStayNights()
+      ) {
+        showHeroDateError(dict.errMinStay);
+      } else {
+        showHeroDateError(dict.errCheckoutBefore);
+      }
       return;
     }
     openEnquiryModal({ datesOptional: false });
@@ -2107,7 +2150,16 @@ function initEvents() {
         return;
       }
       if (!bookingDatesAreValid()) {
-        showHeroDateError(dict.errCheckoutBefore);
+        if (
+          state.checkin &&
+          state.checkout &&
+          stayNightCount(state.checkin, state.checkout) > 0 &&
+          stayNightCount(state.checkin, state.checkout) < publicMinStayNights()
+        ) {
+          showHeroDateError(dict.errMinStay);
+        } else {
+          showHeroDateError(dict.errCheckoutBefore);
+        }
         return;
       }
       openEnquiryModal({ datesOptional: false });

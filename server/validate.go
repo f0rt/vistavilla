@@ -32,6 +32,12 @@ func bookingLeadCheckinError(lang string, days int) string {
 		fmt.Sprintf("Bookings at least %d days before arrival.", days))
 }
 
+func minStayError(lang string) string {
+	return msg(lang,
+		"Минималният престой е 2 нощувки.",
+		"The minimum stay is 2 nights.")
+}
+
 func validateEnquiry(in enquiryInput, lang string, cfg serverConfig, bookingTime time.Time) (fieldErrors, *pricingResult, bool) {
 	errs := fieldErrors{}
 
@@ -82,6 +88,8 @@ func validateEnquiry(in enquiryInput, lang string, cfg serverConfig, bookingTime
 				errs["checkout"] = msg(lang,
 					"Заминаването трябва да е след пристигането",
 					"Check-out must be after check-in")
+			} else if nights := nightsBetween(in.Checkin, in.Checkout); nights < MinStayNights {
+				errs["checkout"] = minStayError(lang)
 			}
 		}
 		if in.Checkin != "" && errs["checkin"] == "" {

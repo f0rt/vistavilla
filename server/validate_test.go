@@ -37,6 +37,40 @@ func TestValidateEnquiryFields(t *testing.T) {
 	require.NotEmpty(t, errs["contact"])
 }
 
+func TestValidateEnquiryMinStay(t *testing.T) {
+	cfg := serverConfig{BookingRules: loadBookingRulesConfig()}
+	when := sofiaInstant(t, "2026-12-15", 12, 0)
+	base := enquiryInput{
+		Name:     "Test",
+		Contact:  "test@example.com",
+		Adults:   2,
+		Children: 0,
+		Checkin:  "2027-05-15",
+		Checkout: "2027-05-16",
+		Nights:   1,
+	}
+	errs, _, ok := validateEnquiry(base, "bg", cfg, when)
+	require.True(t, ok)
+	require.Equal(t, "Минималният престой е 2 нощувки.", errs["checkout"])
+
+	errs, _, ok = validateEnquiry(base, "en", cfg, when)
+	require.True(t, ok)
+	require.Equal(t, "The minimum stay is 2 nights.", errs["checkout"])
+
+	base.Checkout = "2027-05-17"
+	base.Nights = 2
+	errs, _, ok = validateEnquiry(base, "bg", cfg, when)
+	require.True(t, ok)
+	require.Empty(t, errs)
+
+	// Client nights field must not bypass the server date check.
+	base.Checkout = "2027-05-16"
+	base.Nights = 2
+	errs, _, ok = validateEnquiry(base, "en", cfg, when)
+	require.True(t, ok)
+	require.Equal(t, "The minimum stay is 2 nights.", errs["checkout"])
+}
+
 func TestValidateEnquiryRejectsShortBookingLead(t *testing.T) {
 	cfg := serverConfig{BookingRules: loadBookingRulesConfig()}
 	when := sofiaInstant(t, "2027-01-10", 12, 0)
