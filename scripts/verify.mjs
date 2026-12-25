@@ -1593,6 +1593,18 @@ async function assertCalendarFixesABC(browserInst) {
     const afterY = await touch.evaluate(() => window.scrollY);
     if (Math.abs(afterY - beforeY) > 8) fail(`Fix 5c touch open scrolled the page: ${beforeY} → ${afterY}`);
     else pass('Fix 5c: touch open does not scroll the page away');
+    await touch.goto(`${base}/sabitia-bansko-razlog`, { waitUntil: 'networkidle' });
+    await touch.locator('#starchevata a[data-event-month]').tap();
+    await touch.waitForSelector('#date-range-picker:not([hidden])', { timeout: 10000 });
+    await touch.waitForFunction(
+      () => window.__vistavillaBooking?.getAvailability?.().loaded === true,
+      null,
+      { timeout: 15000 },
+    );
+    await touch.waitForTimeout(400);
+    const focusedDay = await touch.evaluate(() => document.activeElement?.dataset?.iso || '');
+    if (focusedDay) fail(`Fix 5c: event open on touch highlights ${focusedDay} as if it were chosen`);
+    else pass('Fix 5c: event open on touch does not highlight a day');
   } catch (err) {
     fail(`Fix 5c touch open: ${err.message || err}`);
   }

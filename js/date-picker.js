@@ -701,6 +701,8 @@ export function createDateRangePicker(hooks) {
   let pinDatesUnderHeader = false;
   let lastPointerType = 'mouse';
   let touchGestureUntil = 0;
+  /** On touch, a focus ring on a day looks like a chosen date, so focus stays on the date field. */
+  let openedByTouch = false;
 
   document.addEventListener(
     'pointerdown',
@@ -995,13 +997,17 @@ export function createDateRangePicker(hooks) {
       lastPointerType === 'touch' ||
       Date.now() < touchGestureUntil ||
       isCoarsePointer();
+    openedByTouch = fromTouch;
     const skipWindowScroll = fromTouch && !pinDatesUnderHeader;
     if (pinDatesUnderHeader) {
       didScroll = scrollDatesUnderHeader();
     } else if (!skipWindowScroll) {
       didScroll = scrollWindowForPickerRoom();
     }
-    beginOpenPositioning(didScroll, focusAfterOpen, skipWindowScroll);
+    if (fromTouch && pinDatesUnderHeader) {
+      document.querySelector('[data-date-trigger="hero-checkin"]')?.focus({ preventScroll: true });
+    }
+    beginOpenPositioning(didScroll, focusAfterOpen, fromTouch);
   }
 
   function closePicker(didComplete) {
@@ -1156,7 +1162,7 @@ export function createDateRangePicker(hooks) {
         if (pinDatesUnderHeader) scrollDatesUnderHeader();
         positionPortal();
         const activeIso = document.activeElement?.dataset?.iso;
-        if (!activeIso) {
+        if (!activeIso && !openedByTouch) {
           const next = preferredFocusIso();
           if (next) focusDayButton(next);
         }
