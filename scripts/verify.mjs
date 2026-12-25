@@ -17,6 +17,25 @@ mkdirSync(artifactsDir, { recursive: true });
 const PORT = 4173;
 const base = `http://127.0.0.1:${PORT}`;
 
+function publicPage(lang) {
+  return lang === 'en' ? `${base}/en/` : `${base}/`;
+}
+
+async function clickLang(page, lang) {
+  const pathOk = (url) => {
+    const p = new URL(url).pathname;
+    return lang === 'en' ? p === '/en/' || p === '/en' : p === '/';
+  };
+  if (pathOk(page.url())) {
+    await page.locator(`[data-lang-btn="${lang}"]`).first().click({ force: true }).catch(() => {});
+    return;
+  }
+  await Promise.all([
+    page.waitForURL((url) => pathOk(url), { timeout: 15000 }),
+    page.locator(`.site-header [data-lang-btn="${lang}"]`).click({ force: true }),
+  ]);
+}
+
 const serverBin = join(root, 'server', 'vistavilla-verify-bin');
 execSync(`go build -o ${serverBin} .`, { cwd: join(root, 'server') });
 
@@ -105,7 +124,11 @@ function assertNoLegalDraftDisclaimerInText(text, label) {
 }
 
 async function assertNoLegalDraftDisclaimer() {
-  const staticFiles = ['index.html', ...readdirSync(join(root, 'js')).map((f) => join('js', f))];
+  const staticFiles = [
+    'index.html',
+    'en/index.html',
+    ...readdirSync(join(root, 'js')).map((f) => join('js', f)),
+  ];
   let ok = true;
   for (const rel of staticFiles) {
     const text = readFileSync(join(root, rel), 'utf8');
@@ -275,13 +298,8 @@ async function assertFebRateCopyOnPage(browserInst) {
 
   for (const lang of ['bg', 'en']) {
     const page = await browserInst.newPage();
-    await page.goto(base, { waitUntil: 'networkidle' });
-    await page.evaluate((l) => {
-      localStorage.setItem('vistavilla_lang', l);
-    }, lang);
-    await page.reload({ waitUntil: 'networkidle' });
+    await page.goto(publicPage(lang), { waitUntil: 'networkidle' });
     await page.waitForTimeout(120);
-    if (lang === 'en') await page.locator('.site-header [data-lang-btn="en"]').click();
 
     const bodyText = await page.evaluate(() => document.body.innerText);
     if (textHasLegacyWrongTierListPrices(bodyText)) {
@@ -320,13 +338,7 @@ async function assertBanskoDistanceCopyAndChips(browserInst) {
 
   for (const lang of ['bg', 'en']) {
     const page = await browserInst.newPage();
-    await page.goto(base, { waitUntil: 'networkidle' });
-    await page.evaluate((l) => {
-      localStorage.setItem('vistavilla_lang', l);
-    }, lang);
-    await page.reload({ waitUntil: 'networkidle' });
-    await page.waitForTimeout(150);
-    if (lang === 'en') await page.locator('.site-header [data-lang-btn="en"]').click();
+    await page.goto(publicPage(lang), { waitUntil: 'networkidle' });
     await page.waitForTimeout(80);
 
     const bodyText = await page.evaluate(() => document.body.innerText);
@@ -524,7 +536,7 @@ async function assertSeoMetaAfterJs(browserInst) {
     fail('EN heroValue string in i18n does not match SEO_EXPECTED');
   } else pass('EN heroValue string in i18n matches verify');
 
-  await page.click('.site-header [data-lang-btn="en"]');
+  await clickLang(page, 'en');
   await page.waitForTimeout(150);
   const enMeta = await page.evaluate(() => ({
     title: document.title,
@@ -580,6 +592,236 @@ async function assertServedConfigAreaSqm() {
   else pass('Served js/config.js areaSqm is 90');
 }
 
+function hasRelativeAsset(html) {
+  const re = /(?:href|src|srcset)="([^"]+)"/g;
+  let m;
+  const hits = [];
+  while ((m = re.exec(html))) {
+    const v = m[1];
+    if (
+      v.startsWith('/') ||
+      v.startsWith('http://') ||
+      v.startsWith('https://') ||
+      v.startsWith('mailto:') ||
+      v.startsWith('tel:') ||
+      v.startsWith('#')
+    ) {
+      continue;
+    }
+    hits.push(v);
+  }
+  return hits;
+}
+
+async function assertGeneratedPagesFresh() {
+  try {
+    execSync('node scripts/render-pages.mjs --check', { cwd: root, stdio: 'pipe' });
+    pass('Generated pages are not stale');
+  } catch {
+    fail('Generated pages stale — run node scripts/render-pages.mjs');
+  }
+}
+
+async function assertPagesCompleteJsOff() {
+  const bg = await (await fetch(`${base}/`)).text();
+  const enRes = await fetch(`${base}/en/`);
+  if (enRes.status !== 200) fail(`GET /en/ expected 200, got ${enRes.status}`);
+  else pass('GET /en/ is 200');
+  const en = await enRes.text();
+  if (!bg.includes('lang="bg"') || !bg.includes(SEO_EXPECTED.bg.metaTitle) || !bg.includes(SEO_EXPECTED.bg.heroPromise)) {
+    fail('JS-off BG HTML missing lang/title/H1');
+  } else pass('JS-off / is Bulgarian');
+  if (!en.includes('lang="en"') || !en.includes(SEO_EXPECTED.en.metaTitle) || !en.includes(SEO_EXPECTED.en.heroPromise)) {
+    fail('JS-off EN HTML missing lang/title/H1');
+  } else pass('JS-off /en/ is English');
+  for (const [label, html] of [['bg', bg], ['en', en]]) {
+    if (!html.includes('id="house-rules"') || !html.includes('rule-pill')) fail(`JS-off ${label} missing house-rule pills`);
+    else pass(`JS-off ${label} house-rule pills present`);
+    if (!html.includes('id="distances-chips"') || !html.includes('chip')) fail(`JS-off ${label} missing distance chips`);
+    else pass(`JS-off ${label} distance chips present`);
+    if (!/location-complex-note[^>]*>\S/.test(html) && !html.includes('locationComplexNote')) {
+      fail(`JS-off ${label} paid-hotel note empty`);
+    } else pass(`JS-off ${label} paid-hotel note present`);
+    const heroAlt = html.match(/data-i18n-alt="heroImageAlt"[^>]*alt="([^"]+)"/) ||
+      html.match(/alt="([^"]+)"[^>]*data-i18n-alt="heroImageAlt"/);
+    if (!heroAlt?.[1]) fail(`JS-off ${label} hero alt empty`);
+    else pass(`JS-off ${label} photo alts filled`);
+  }
+  if (!bg.includes('3 климатика') || !bg.includes('Пералня')) fail('JS-off BG missing AC/laundry pills');
+  else pass('JS-off BG AC and laundry pills');
+  if (!en.includes('3 AC units') || !en.includes('Washer')) fail('JS-off EN missing AC/laundry pills');
+  else pass('JS-off EN AC and laundry pills');
+  if (!bg.includes('>За дома<') || !bg.includes('>Усетете дома<')) fail('JS-off BG missing home nav/mosaic labels');
+  else pass('JS-off BG nav/mosaic home labels');
+  if (!en.includes('>The home<') || !en.includes('>Feel the home<')) fail('JS-off EN missing home nav/mosaic labels');
+  else pass('JS-off EN nav/mosaic home labels');
+}
+
+async function assertTitleDescH1StableAfterJs(browserInst) {
+  for (const lang of ['bg', 'en']) {
+    const html = await (await fetch(publicPage(lang))).text();
+    const title = extractServedHtmlMeta(html, 'title');
+    const desc = extractServedHtmlMeta(html, 'description');
+    const page = await browserInst.newPage();
+    await page.goto(publicPage(lang), { waitUntil: 'networkidle' });
+    const after = await page.evaluate(() => ({
+      title: document.title,
+      desc: document.querySelector('meta[name="description"]')?.getAttribute('content') || '',
+      h1: document.querySelector('.hero__promise')?.textContent?.trim() || '',
+      lang: document.documentElement.lang,
+    }));
+    const exp = SEO_EXPECTED[lang];
+    if (after.title !== title || after.title !== exp.metaTitle) fail(`${lang} title changed after JS`);
+    else pass(`${lang} title stable after JS`);
+    if (after.desc !== desc || after.desc !== exp.metaDescription) fail(`${lang} description changed after JS`);
+    else pass(`${lang} description stable after JS`);
+    if (after.h1 !== exp.heroPromise) fail(`${lang} H1 promise after JS: ${after.h1}`);
+    else pass(`${lang} H1 stable after JS`);
+    if (after.lang !== lang) fail(`${lang} documentElement.lang after JS: ${after.lang}`);
+    await page.close();
+  }
+}
+
+async function assertCanonicalHreflangReciprocal() {
+  const bg = await (await fetch(`${base}/`)).text();
+  const en = await (await fetch(`${base}/en/`)).text();
+  const want = [
+    'hreflang="bg" href="https://vistavilla.estate/"',
+    'hreflang="en" href="https://vistavilla.estate/en/"',
+    'hreflang="x-default" href="https://vistavilla.estate/en/"',
+  ];
+  for (const needle of want) {
+    if (!bg.includes(needle) || !en.includes(needle)) fail(`hreflang missing: ${needle}`);
+  }
+  if (!bg.includes('rel="canonical" href="https://vistavilla.estate/"')) fail('BG canonical');
+  else if (!en.includes('rel="canonical" href="https://vistavilla.estate/en/"')) fail('EN canonical');
+  else pass('canonical and reciprocal hreflang on both pages');
+}
+
+async function assertNoRelativeAssetsServed() {
+  for (const path of ['/', '/en/']) {
+    const html = await (await fetch(`${base}${path}`)).text();
+    const hits = hasRelativeAsset(html);
+    if (hits.length) fail(`relative assets on ${path}: ${hits.slice(0, 5).join(', ')}`);
+    else pass(`no relative assets on ${path}`);
+  }
+}
+
+async function assertEnNo404Assets() {
+  const html = await (await fetch(`${base}/en/`)).text();
+  const urls = new Set();
+  const re = /(?:href|src|srcset)="(\/[^"]+)"/g;
+  let m;
+  while ((m = re.exec(html))) {
+    const u = m[1].split(' ')[0];
+    if (u.startsWith('/api')) continue;
+    urls.add(u.split('#')[0]);
+  }
+  let bad = 0;
+  for (const u of urls) {
+    const res = await fetch(`${base}${u}`, { method: 'HEAD' });
+    if (res.status >= 400) {
+      fail(`EN asset ${u} HEAD ${res.status}`);
+      bad += 1;
+    }
+  }
+  if (!bad) pass(`EN page assets HEAD ok (${urls.size} urls)`);
+}
+
+async function assertStoredLangIgnored(browserInst) {
+  const page = await browserInst.newPage();
+  await page.goto(`${base}/`, { waitUntil: 'networkidle' });
+  await page.evaluate(() => localStorage.setItem('vistavilla_lang', 'en'));
+  await page.reload({ waitUntil: 'networkidle' });
+  const got = await page.evaluate(() => ({
+    lang: document.documentElement.lang,
+    title: document.title,
+    h1: document.querySelector('.hero__promise')?.textContent?.trim() || '',
+  }));
+  if (got.lang !== 'bg' || got.title !== SEO_EXPECTED.bg.metaTitle || got.h1 !== SEO_EXPECTED.bg.heroPromise) {
+    fail(`stored en on / should stay BG: ${JSON.stringify(got)}`);
+  } else pass('stored vistavilla_lang=en on / stays Bulgarian');
+  await page.close();
+}
+
+async function assertHeadPublicRoutes() {
+  for (const path of ['/', '/en/', '/sitemap.xml', '/robots.txt']) {
+    const res = await fetch(`${base}${path}`, { method: 'HEAD' });
+    if (res.status !== 200) fail(`HEAD ${path} ${res.status}`);
+    else pass(`HEAD ${path} 200`);
+  }
+  const en = await fetch(`${base}/en`, { method: 'HEAD', redirect: 'manual' });
+  if (en.status !== 301) fail(`HEAD /en expected 301, got ${en.status}`);
+  else pass('HEAD /en 301');
+  const getEn = await fetch(`${base}/en`, { redirect: 'manual' });
+  if (getEn.status !== 301 || !String(getEn.headers.get('location') || '').endsWith('/en/')) {
+    fail(`GET /en 301 Location: ${getEn.headers.get('location')}`);
+  } else pass('GET /en 301 to /en/');
+}
+
+async function assertVista10BothLangs(browserInst) {
+  const mockHolidayPromo = async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        active: true,
+        perNight: 50,
+        until: '2027-01-31',
+        minNights: 2,
+        minLeadDays: 4,
+        stacksWithCode: true,
+      }),
+    });
+  };
+  for (const lang of ['bg', 'en']) {
+    const p = await browserInst.newPage();
+    await p.route('**/api/promo', mockHolidayPromo);
+    await p.goto(publicPage(lang), { waitUntil: 'networkidle' });
+    await setStayDates(p, '2027-01-10', '2027-01-12');
+    await openPromoRow(p);
+    await p.fill('#promo-code', 'VISTA10');
+    await p.click('#promo-apply-btn');
+    await p.waitForTimeout(150);
+    const grand = await p.evaluate(
+      () => document.querySelector('.tot__grand--final b, .tot__grand b')?.textContent || '',
+    );
+    if (!grand.includes('450')) fail(`calendar-price-vista10 ${lang}: ${grand}`);
+    else pass(`calendar-price-vista10 ${lang} total €450`);
+    await p.close();
+  }
+}
+
+async function assertClockFebNo300(browserInst) {
+  const page = await browserInst.newPage();
+  await page.clock.install({ time: new Date('2027-02-01T12:00:00+02:00') });
+  await page.goto(`${base}/`, { waitUntil: 'networkidle' });
+  const audit = await page.evaluate(() => {
+    const nightly = document.getElementById('booking-nightly-rate')?.textContent || '';
+    const mobile = document.getElementById('mobile-bar-rate')?.textContent || '';
+    const future = document.getElementById('booking-future-rate');
+    const futureHidden = Boolean(future?.hidden);
+    const subs = [...document.querySelectorAll('.rate-card__sub')];
+    const subsHidden = subs.length > 0 && subs.every((el) => el.hidden);
+    const callout = document.getElementById('booking-promo-callout');
+    const badge = document.getElementById('hero-promo-badge');
+    const promoHidden = Boolean(callout?.hidden) && Boolean(badge?.hidden);
+    return {
+      nightly,
+      mobile,
+      futureHidden,
+      subsHidden,
+      promoHidden,
+      has300: /€300/.test(nightly + mobile),
+    };
+  });
+  if (audit.has300 || !audit.nightly.includes('350')) fail(`clock 2027-02-01 still current €300: ${JSON.stringify(audit)}`);
+  else if (!audit.futureHidden || !audit.subsHidden || !audit.promoHidden) {
+    fail(`clock 2027-02-01 expired Jan/promo still visible: ${JSON.stringify(audit)}`);
+  } else pass('clock 2027-02-01 Sofia: €350 current, no expired Jan promo');
+  await page.close();
+}
+
 await waitForHealthz();
 pass('Go server ready (healthz)');
 assertNoFormspreeInRepo();
@@ -587,6 +829,12 @@ assertNoPhoneInStaticAssets();
 await assertNoLegalDraftDisclaimer();
 await assertNoPublicCopyLeaksInServedI18n();
 await assertServedSeoMetaStatic();
+await assertGeneratedPagesFresh();
+await assertPagesCompleteJsOff();
+await assertCanonicalHreflangReciprocal();
+await assertNoRelativeAssetsServed();
+await assertEnNo404Assets();
+await assertHeadPublicRoutes();
 assertConfigAreaSqm();
 assertHeroWebpRemoved();
 assertGalleryImagesUnique();
@@ -664,6 +912,15 @@ const earlyTapDayIso = (() => {
 const browser = await chromium.launch({
   args: ['--host-resolver-rules=MAP admin.test 127.0.0.1'],
 });
+await assertTitleDescH1StableAfterJs(browser);
+await assertStoredLangIgnored(browser);
+await assertClockFebNo300(browser);
+await assertVista10BothLangs(browser);
+{
+  const lp = await browser.newPage();
+  await assertCompactLangSwitch(lp, 390, 'en');
+  await lp.close();
+}
 
 function addIsoDay(iso, days) {
   const d = new Date(`${iso}T00:00:00Z`);
@@ -1045,11 +1302,7 @@ async function assertMobileBarAtWidth(page, w, expectBar) {
 
 async function assertCompactLangSwitch(page, w, currentLang) {
   await page.setViewportSize({ width: w, height: 800 });
-  await page.goto(base, { waitUntil: 'networkidle' });
-  await page.evaluate((l) => {
-    localStorage.setItem('vistavilla_lang', l);
-  }, currentLang);
-  await page.reload({ waitUntil: 'networkidle' });
+  await page.goto(publicPage(currentLang), { waitUntil: 'networkidle' });
   await page.evaluate(() => window.scrollTo(0, 0));
   const checks = await page.evaluate((currentLang) => {
     const buttons = [...document.querySelectorAll('.site-header .lang-switch__btn')];
@@ -1059,8 +1312,10 @@ async function assertCompactLangSwitch(page, w, currentLang) {
     const rect = btn?.getBoundingClientRect();
     return {
       count: visible.length,
+      tag: btn?.tagName,
       lang: btn?.getAttribute('data-lang-btn'),
       other,
+      href: btn?.getAttribute('href') || '',
       ariaLabel: btn?.getAttribute('aria-label') || '',
       ariaPressed: btn?.getAttribute('aria-pressed'),
       width: rect?.width ?? 0,
@@ -1068,6 +1323,7 @@ async function assertCompactLangSwitch(page, w, currentLang) {
     };
   }, currentLang);
   if (checks.count !== 1) fail(`Lang buttons visible at ${w}px (${currentLang}): ${checks.count}`);
+  else if (checks.tag !== 'A') fail(`Lang control at ${w}px is ${checks.tag}, expected A`);
   else if (checks.lang !== checks.other) fail(`Lang button at ${w}px shows ${checks.lang}, expected ${checks.other}`);
   else if (checks.currentVisible) fail(`Current-language button visible at ${w}px`);
   else if (!checks.ariaLabel) fail(`Header lang missing aria-label at ${w}px`);
@@ -1096,15 +1352,7 @@ async function assertBrandLocFullAt360(page) {
 
 async function assertDateChevronGap(page, w, lang) {
   await page.setViewportSize({ width: w, height: 800 });
-  await page.goto(base, { waitUntil: 'networkidle' });
-  await page.evaluate((l) => {
-    localStorage.setItem('vistavilla_lang', l);
-  }, lang);
-  await page.reload({ waitUntil: 'networkidle' });
-  if (lang === 'en') {
-    const enBtn = page.locator('.site-header [data-lang-btn="en"]');
-    if (await enBtn.isVisible()) await enBtn.click();
-  }
+  await page.goto(publicPage(lang), { waitUntil: 'networkidle' });
   await setStayDates(page, '2027-09-28', '2027-10-01');
   await page.waitForTimeout(80);
   const gap = await page.evaluate(() => {
@@ -2495,7 +2743,7 @@ const nightsBgOne = await page.evaluate(
 if (nightsBgOne !== '1 нощувка') fail(`Night count BG singular: ${nightsBgOne}`);
 else pass('Night count BG: 1 нощувка');
 
-await page.click('[data-lang-btn="en"]');
+await clickLang(page, 'en');
 await page.waitForTimeout(120);
 await pickStayRangeInPicker(page, pickerEnCi, pickerEnCo);
 const nightsEn = await page.evaluate(() => document.getElementById('hero-date-nights')?.textContent);
@@ -2508,7 +2756,7 @@ const nightsEnOne = await page.evaluate(
 );
 if (nightsEnOne !== '1 night') fail(`Night count EN singular: ${nightsEnOne}`);
 else pass('Night count EN: 1 night');
-await page.click('[data-lang-btn="bg"]');
+await clickLang(page, 'bg');
 await page.waitForTimeout(120);
 
 await openDateRangePicker(page, 'checkin');
@@ -2846,11 +3094,7 @@ pass('Screenshot hero-promo-badge-1440-bg-light.png');
 const promoTeaserEn = await browser.newPage();
 await promoTeaserEn.route('**/api/promo', mockPromoActive);
 await promoTeaserEn.setViewportSize({ width: 390, height: 800 });
-await promoTeaserEn.goto(base, { waitUntil: 'networkidle' });
-await promoTeaserEn.evaluate(() => {
-  localStorage.setItem('vistavilla_lang', 'en');
-});
-await promoTeaserEn.reload({ waitUntil: 'networkidle' });
+await promoTeaserEn.goto(publicPage('en'), { waitUntil: 'networkidle' });
 await promoTeaserEn.waitForTimeout(200);
 const teaserEn = await promoTeaserEn.evaluate(() => ({
   head: document.getElementById('booking-promo-callout-head')?.textContent || '',
@@ -3006,12 +3250,7 @@ await promoInactivePage.close();
 
 const promoEnPage = await browser.newPage();
 await promoEnPage.route('**/api/promo', mockPromoActive);
-await promoEnPage.goto(base, { waitUntil: 'networkidle' });
-await promoEnPage.evaluate(() => {
-  localStorage.setItem('vistavilla_lang', 'en');
-  document.documentElement.lang = 'en';
-});
-await promoEnPage.reload({ waitUntil: 'networkidle' });
+await promoEnPage.goto(publicPage('en'), { waitUntil: 'networkidle' });
 await setStayDates(promoEnPage, '2027-01-14', '2027-01-17');
 await promoEnPage.waitForTimeout(180);
 const promoEnTotals = await promoEnPage.evaluate(
@@ -3048,13 +3287,10 @@ await vistaPromoPage.close();
 const leadNotePage = await browser.newPage();
 await leadNotePage.route('**/api/promo', mockPromoInactive);
 await leadNotePage.setViewportSize({ width: 390, height: 800 });
-await leadNotePage.goto(base, { waitUntil: 'networkidle' });
+await leadNotePage.goto(publicPage('en'), { waitUntil: 'networkidle' });
 await leadNotePage.evaluate(() => {
-  localStorage.setItem('vistavilla_lang', 'en');
-  document.documentElement.lang = 'en';
   document.documentElement.setAttribute('data-theme', 'light');
 });
-await leadNotePage.reload({ waitUntil: 'networkidle' });
 await leadNotePage.waitForTimeout(350);
 const leadNoteText = await leadNotePage.evaluate(
   () => document.getElementById('booking-lead-note')?.textContent || ''
@@ -3405,13 +3641,13 @@ if (!mapTitleBg || !mapTitleBg.includes('картата')) {
 } else pass('Map iframe title localized (BG)');
 await page.keyboard.press('Escape');
 await page.waitForTimeout(120);
-await page.locator('.site-header [data-lang-btn="en"]').click({ force: true });
+await clickLang(page, 'en');
 await page.waitForTimeout(120);
 const mapTitleEn = await page.getAttribute('#location-map-embed', 'title');
 if (!mapTitleEn || !/map/i.test(mapTitleEn)) {
   fail(`Map iframe title should be localized EN, got ${mapTitleEn}`);
 } else pass('Map iframe title localized (EN)');
-await page.locator('.site-header [data-lang-btn="bg"]').click({ force: true });
+await clickLang(page, 'bg');
 await page.waitForTimeout(80);
 let logAfter = existsSync(reservationsPath) ? readFileSync(reservationsPath, 'utf8').trim() : '';
 let countAfter = reservationCount(logAfter);
@@ -3510,12 +3746,12 @@ if (!winterSrc?.includes('pirin-winter-morning-enhanced')) {
 } else pass('“Зимен Пирин” opens pirin-winter-morning-enhanced');
 await page.keyboard.press('Escape');
 
-await page.click('[data-lang-btn="en"]');
+await clickLang(page, 'en');
 const enCta = await page.locator('#inline-booking-cta span').textContent();
 if (!/(Miriana|Select dates|Send an enquiry)/i.test(enCta || '')) {
   fail(`EN toggle did not update CTA copy: ${enCta}`);
 } else pass('EN language updates booking CTA');
-await page.click('[data-lang-btn="bg"]');
+await clickLang(page, 'bg');
 
 await page.click('[data-guest-step="adults:1"]');
 await page.click('[data-guest-step="children:1"]');
@@ -3531,8 +3767,8 @@ const hostRulesOk = await page.evaluate(() => {
 });
 if (hostRulesOk.inCard > 0) fail('Host card still contains rule chips');
 else pass('Host card has no rule chips');
-if (hostRulesOk.inRules !== 3) fail(`House rules block expected 3 chips, got ${hostRulesOk.inRules}`);
-else pass('Правила block has all three rule chips');
+if (hostRulesOk.inRules !== 5) fail(`House rules block expected 5 chips, got ${hostRulesOk.inRules}`);
+else pass('Правила block has all five rule chips');
 
 await page.setViewportSize({ width: 390, height: 800 });
 await page.evaluate(() => window.scrollTo(0, 0));
@@ -4081,16 +4317,11 @@ async function assertHeroTidy(browserInst) {
       for (const w of overflowWidths) {
         const hp = await browserInst.newPage();
         await hp.setViewportSize({ width: w, height: 900 });
-        await hp.goto(base, { waitUntil: 'networkidle' });
-        await hp.evaluate(
-          ({ l, t }) => {
-            document.documentElement.setAttribute('data-theme', t);
-            localStorage.setItem('vistavilla_theme', t);
-            localStorage.setItem('vistavilla_lang', l);
-          },
-          { l: lang, t: theme },
-        );
-        await hp.reload({ waitUntil: 'networkidle' });
+        await hp.goto(publicPage(lang), { waitUntil: 'networkidle' });
+        await hp.evaluate((t) => {
+          document.documentElement.setAttribute('data-theme', t);
+          localStorage.setItem('vistavilla_theme', t);
+        }, theme);
         await hp.waitForTimeout(150);
         const tidy = await hp.evaluate(() => {
           const cap = document.querySelector('.hero__cap');
@@ -4192,16 +4423,11 @@ async function assertHeroCtaClearance(browserInst) {
       for (const w of [320, 360, 390, 414, 480]) {
         const hp = await browserInst.newPage();
         await hp.setViewportSize({ width: w, height: 844 });
-        await hp.goto(base, { waitUntil: 'networkidle' });
-        await hp.evaluate(
-          ({ l, t }) => {
-            document.documentElement.setAttribute('data-theme', t);
-            localStorage.setItem('vistavilla_theme', t);
-            localStorage.setItem('vistavilla_lang', l);
-          },
-          { l: lang, t: theme },
-        );
-        await hp.reload({ waitUntil: 'networkidle' });
+        await hp.goto(publicPage(lang), { waitUntil: 'networkidle' });
+        await hp.evaluate((t) => {
+          document.documentElement.setAttribute('data-theme', t);
+          localStorage.setItem('vistavilla_theme', t);
+        }, theme);
         await hp.waitForTimeout(150);
         const ok = await hp.evaluate(() => {
           const hero = document.querySelector('.hero');
@@ -4231,15 +4457,11 @@ async function setupAvailabilityFixturePage(page, { lang, theme, width, height =
   await page.unroute('**/api/availability**');
   await page.route('**/api/availability**', mockAvailabilityFixture);
   await page.setViewportSize({ width, height });
-  await page.goto(base, { waitUntil: 'networkidle' });
-  await page.evaluate(
-    ({ l, t }) => {
-      document.documentElement.setAttribute('data-theme', t);
-      localStorage.setItem('vistavilla_theme', t);
-      localStorage.setItem('vistavilla_lang', l);
-    },
-    { l: lang, t: theme },
-  );
+  await page.goto(publicPage(lang), { waitUntil: 'networkidle' });
+  await page.evaluate((t) => {
+    document.documentElement.setAttribute('data-theme', t);
+    localStorage.setItem('vistavilla_theme', t);
+  }, theme);
   await page.reload({ waitUntil: 'networkidle' });
   await page.waitForFunction(
     () => window.__vistavillaBooking?.getAvailability?.().loaded === true,
@@ -4630,13 +4852,11 @@ async function assertAvailabilityChecks10to14(browserInst) {
   await multiClose.unroute('**/api/availability**');
   await multiClose.route('**/api/availability**', mockAvailabilityMultiDayClosure);
   await multiClose.setViewportSize({ width: 390, height: 844 });
-  await multiClose.goto(base, { waitUntil: 'networkidle' });
+  await multiClose.goto(publicPage('en'), { waitUntil: 'networkidle' });
   await multiClose.evaluate(() => {
     document.documentElement.setAttribute('data-theme', 'light');
     localStorage.setItem('vistavilla_theme', 'light');
-    localStorage.setItem('vistavilla_lang', 'en');
   });
-  await multiClose.reload({ waitUntil: 'networkidle' });
   await multiClose.waitForFunction(
     () => window.__vistavillaBooking?.getAvailability?.().loaded === true,
     { timeout: 8000 },
@@ -4775,9 +4995,8 @@ async function assertEnquiry422TopPlacement(browserInst) {
   await page.unroute('**/api/availability**');
   await page.route('**/api/availability**', mockAvailabilityFixture);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.goto(publicPage('en'), { waitUntil: 'networkidle' });
   await page.evaluate(() => {
-    localStorage.setItem('vistavilla_lang', 'en');
     localStorage.setItem('vistavilla_theme', 'light');
     document.documentElement.setAttribute('data-theme', 'light');
   });

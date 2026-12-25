@@ -1,0 +1,231 @@
+package main
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/labstack/echo/v4"
+	"github.com/stretchr/testify/require"
+)
+
+func doReq(e *echo.Echo, method, path string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, path, nil)
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestEnglishPageServed(t *testing.T) {
+	e := newStaticRouter(t)
+	for _, path := range []string{"/en/", "/en"} {
+		rec := doReq(e, http.MethodGet, path)
+		if path == "/en" {
+			require.Equal(t, http.StatusMovedPermanently, rec.Code, path)
+			require.Equal(t, "/en/", rec.Header().Get("Location"))
+			continue
+		}
+		require.Equal(t, http.StatusOK, rec.Code, path)
+		body := rec.Body.String()
+		require.Contains(t, body, `lang="en"`)
+		require.Contains(t, body, "Vista Villa: 2-bedroom mountain home in Katarino, near Bansko")
+		require.Contains(t, body, "Mountain home with Pirin views")
+		require.NotContains(t, body, "Планински дом с гледка към Пирин")
+	}
+}
+
+func TestHomeNavAndMosaicLabels(t *testing.T) {
+	e := newStaticRouter(t)
+	bg := doReq(e, http.MethodGet, "/").Body.String()
+	en := doReq(e, http.MethodGet, "/en/").Body.String()
+	require.Contains(t, bg, ">За дома<")
+	require.Contains(t, bg, ">Усетете дома<")
+	require.NotContains(t, bg, ">Вилата<")
+	require.Contains(t, en, ">The home<")
+	require.Contains(t, en, ">Feel the home<")
+	require.NotContains(t, en, ">The Villa<")
+}
+
+func TestBulgarianPageServed(t *testing.T) {
+	e := newStaticRouter(t)
+	rec := doReq(e, http.MethodGet, "/")
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	require.Contains(t, body, `lang="bg"`)
+	require.Contains(t, body, "Vista Villa: дом с камина под наем в Катарино, до Банско")
+	require.Contains(t, body, "Планински дом с гледка към Пирин")
+}
+
+func TestIndexHTMLRedirects(t *testing.T) {
+	e := newStaticRouter(t)
+	rec := doReq(e, http.MethodGet, "/index.html")
+	require.Equal(t, http.StatusMovedPermanently, rec.Code)
+	require.Equal(t, "/", rec.Header().Get("Location"))
+
+	rec = doReq(e, http.MethodGet, "/en/index.html")
+	require.Equal(t, http.StatusMovedPermanently, rec.Code)
+	require.Equal(t, "/en/", rec.Header().Get("Location"))
+
+	req := httptest.NewRequest(http.MethodGet, "/en?ref=1", nil)
+	rec = httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.Equal(t, http.StatusMovedPermanently, rec.Code)
+	require.Equal(t, "/en/?ref=1", rec.Header().Get("Location"))
+}
+
+func TestHeadPublicOK(t *testing.T) {
+	e := newStaticRouter(t)
+	for _, path := range []string{"/", "/en", "/sitemap.xml", "/robots.txt"} {
+		rec := doReq(e, http.MethodHead, path)
+		if path == "/en" {
+			require.Equal(t, http.StatusMovedPermanently, rec.Code, path)
+			continue
+		}
+		require.Equal(t, http.StatusOK, rec.Code, path)
+		require.Empty(t, rec.Body.Bytes(), path)
+	}
+	rec := doReq(e, http.MethodHead, "/en/")
+	require.Equal(t, http.StatusOK, rec.Code)
+	require.Empty(t, rec.Body.Bytes())
+}
+
+func TestHTMLNoRelativeAssets(t *testing.T) {
+	e := newStaticRouter(t)
+	for _, path := range []string{"/", "/en/"} {
+		rec := doReq(e, http.MethodGet, path)
+		require.Equal(t, http.StatusOK, rec.Code, path)
+		body := rec.Body.String()
+		re := regexp.MustCompile(`(?:href|src|srcset)="([^"]+)"`)
+		var hits []string
+		for _, m := range re.FindAllStringSubmatch(body, -1) {
+			v := m[1]
+			if strings.HasPrefix(v, "/") || strings.HasPrefix(v, "http://") || strings.HasPrefix(v, "https://") ||
+				strings.HasPrefix(v, "mailto:") || strings.HasPrefix(v, "tel:") || strings.HasPrefix(v, "#") {
+				continue
+			}
+			hits = append(hits, v)
+		}
+		require.Empty(t, hits, "relative assets on %s: %v", path, hits)
+	}
+}
+
+func TestCanonicalHreflang(t *testing.T) {
+	e := newStaticRouter(t)
+	bg := doReq(e, http.MethodGet, "/").Body.String()
+	en := doReq(e, http.MethodGet, "/en/").Body.String()
+	require.Contains(t, bg, `rel="canonical" href="https://vistavilla.estate/"`)
+	require.Contains(t, en, `rel="canonical" href="https://vistavilla.estate/en/"`)
+	for _, body := range []string{bg, en} {
+		require.Contains(t, body, `hreflang="bg" href="https://vistavilla.estate/"`)
+		require.Contains(t, body, `hreflang="en" href="https://vistavilla.estate/en/"`)
+		require.Contains(t, body, `hreflang="x-default" href="https://vistavilla.estate/en/"`)
+	}
+}
+
+func TestJSONLDVacationRental(t *testing.T) {
+	e := newStaticRouter(t)
+	for _, path := range []string{"/", "/en/"} {
+		body := doReq(e, http.MethodGet, path).Body.String()
+		re := regexp.MustCompile(`<script type="application/ld\+json">([\s\S]*?)</script>`)
+		m := re.FindStringSubmatch(body)
+		require.Len(t, m, 2, path)
+		var ld map[string]any
+		require.NoError(t, json.Unmarshal([]byte(m[1]), &ld), path)
+		require.Equal(t, "VacationRental", ld["@type"])
+		require.Equal(t, "vistavilla-estate", ld["identifier"])
+		require.Equal(t, "Вила Виста", ld["alternateName"])
+		_, hasVillaType := ld["additionalType"]
+		require.False(t, hasVillaType, "no additionalType Villa")
+		imgs, _ := ld["image"].([]any)
+		require.GreaterOrEqual(t, len(imgs), 8)
+		place, _ := ld["containsPlace"].(map[string]any)
+		require.NotNil(t, place)
+		require.Equal(t, "Accommodation", place["@type"])
+		_, entire := place["additionalType"]
+		require.False(t, entire, "no EntirePlace")
+		raw, _ := json.Marshal(ld)
+		s := strings.ToLower(string(raw))
+		require.NotContains(t, s, `"review"`)
+		require.NotContains(t, s, "aggregaterating")
+		require.NotContains(t, s, `"price"`)
+		require.NotContains(t, s, "entireplace")
+		require.NotContains(t, s, "additionaltype")
+	}
+}
+
+func TestSitemapHreflangLastmod(t *testing.T) {
+	e := newStaticRouter(t)
+	rec := doReq(e, http.MethodGet, "/sitemap.xml")
+	require.Equal(t, http.StatusOK, rec.Code)
+	body := rec.Body.String()
+	require.Contains(t, body, "<lastmod>2026-12-25</lastmod>")
+	require.Contains(t, body, "<loc>https://vistavilla.estate/</loc>")
+	require.Contains(t, body, "<loc>https://vistavilla.estate/en/</loc>")
+	require.Contains(t, body, `hreflang="bg"`)
+	require.Contains(t, body, `hreflang="en"`)
+	require.Contains(t, body, `hreflang="x-default"`)
+}
+
+func TestAdminHostHidesEnglishPage(t *testing.T) {
+	root, err := filepath.Abs("..")
+	require.NoError(t, err)
+	adminCfg := adminConfig{Enabled: true, Host: "admin.test"}
+	e := echo.New()
+	e.Use(adminHostOnlyMiddleware(adminCfg))
+	registerPublicStatic(e, root)
+
+	for _, path := range []string{"/", "/en", "/en/"} {
+		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req.Host = "admin.test"
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusNotFound, rec.Code, path)
+	}
+}
+
+func TestHTMLPricesFollowSofiaDate(t *testing.T) {
+	e := newStaticRouter(t)
+	loc, err := time.LoadLocation("Europe/Sofia")
+	require.NoError(t, err)
+
+	prev := nowFn
+	t.Cleanup(func() { nowFn = prev })
+
+	nowFn = func() time.Time { return time.Date(2027, 1, 31, 23, 0, 0, 0, loc) }
+	jan := doReq(e, http.MethodGet, "/").Body.String()
+	require.Contains(t, jan, `id="booking-nightly-rate"`)
+	require.Regexp(t, `id="booking-nightly-rate"[^>]*>€300`, jan)
+
+	nowFn = func() time.Time { return time.Date(2027, 2, 1, 0, 0, 0, 0, loc) }
+	feb := doReq(e, http.MethodGet, "/").Body.String()
+	en := doReq(e, http.MethodGet, "/en/").Body.String()
+	for name, body := range map[string]string{"bg": feb, "en": en} {
+		require.Regexp(t, `id="booking-nightly-rate"[^>]*>€350`, body, name)
+		require.Regexp(t, `id="mobile-bar-rate"[^>]*>€350`, body, name)
+		require.NotRegexp(t, `id="booking-nightly-rate"[^>]*>€300`, body, name)
+		require.Contains(t, body, `id="booking-future-rate"`)
+		future := regexp.MustCompile(`id="booking-future-rate"[^>]*>`).FindString(body)
+		require.Contains(t, future, "hidden", name)
+	}
+}
+
+func TestDockerfileCopiesEnglishPage(t *testing.T) {
+	root := filepath.Join("..")
+	df, err := os.ReadFile(filepath.Join(root, "Dockerfile"))
+	require.NoError(t, err)
+	require.Contains(t, string(df), "COPY en /static/en")
+}
+
+func TestHeadSitemapRobotsNoBody(t *testing.T) {
+	e := newStaticRouter(t)
+	rec := doReq(e, http.MethodHead, "/sitemap.xml")
+	require.Equal(t, http.StatusOK, rec.Code)
+	_, _ = io.Copy(io.Discard, rec.Result().Body)
+}

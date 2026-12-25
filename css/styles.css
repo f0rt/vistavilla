@@ -250,11 +250,16 @@ svg.i.l {
   font-weight: 600;
 }
 .lang-switch__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 44px;
   min-height: 44px;
   padding: 0 8px;
   border-radius: 999px;
   color: var(--muted);
+  font: inherit;
+  cursor: pointer;
 }
 .lang-switch__btn.is-current,
 .lang-switch__btn[aria-pressed='true'] {
