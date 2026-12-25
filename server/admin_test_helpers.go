@@ -47,6 +47,8 @@ func newAdminTestEcho(t *testing.T) (*echo.Echo, *adminRuntime, *fakeMailer, *re
 	art := newAdminRuntime(cfg, adminCfg, store, backup, fake, nil)
 	art.now = func() time.Time { return now }
 	art.admin.UndoHold = 50 * time.Millisecond
+	stats := newStatsStore(filepath.Join(dir, "stats.json"))
+	art.stats = stats
 
 	e := echo.New()
 	e.Use(middleware.BodyLimit("64K"))
@@ -70,11 +72,12 @@ func newAdminTestEcho(t *testing.T) (*echo.Echo, *adminRuntime, *fakeMailer, *re
 		return c.NoContent(http.StatusOK)
 	})
 	api := e.Group("/api")
-	api.POST("/enquiry", handleEnquiry(cfg, store))
+	api.POST("/enquiry", handleEnquiryStats(cfg, store, stats))
 	api.POST("/newsletter", handleNewsletter(cfg))
 	api.GET("/promo", handlePromoAPI(cfg.BookingPromo))
 	api.GET("/config", handleConfigAPI(cfg.BookingRules))
 	api.GET("/availability", handleAvailabilityAPI(store))
+	api.POST("/stats", handleStats(stats, adminCfg, newIPRateStore(1000, time.Minute)))
 
 	return e, art, fake, store
 }

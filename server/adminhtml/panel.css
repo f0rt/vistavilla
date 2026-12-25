@@ -150,8 +150,8 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
   .mbar .brand img { width: 36px; height: 36px; }
   .mbar__r { display: flex; gap: 8px; align-items: center; }
   .mbar .logout { padding: 0 14px; }
-  .seg { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4px; margin: 0 16px; padding: 4px; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
-  .seg a { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; border-radius: 999px; font-weight: 600; color: var(--muted); }
+  .seg { display: grid; grid-template-columns: 1fr 1fr 1fr 1fr; gap: 3px; margin: 0 12px; padding: 3px; border-radius: 18px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line); }
+  .seg a { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-height: 44px; padding: 4px 2px; border-radius: 14px; font-weight: 600; font-size: 12px; line-height: 1.15; text-align: center; color: var(--muted); }
   .seg a[aria-current='page'] { background: var(--cta-bg); color: var(--cta-fg); font-weight: 750; }
   .topbar { padding: 18px 16px 0; }
   .topbar h1 { font-size: 24px; }
@@ -467,4 +467,39 @@ ol.tl li.tl6-approval .dot, :root:not([data-theme='light']) ol.tl li.tl6-approva
   .pop { position: fixed; left: 0; right: 0; bottom: 0; width: auto; border-radius: 20px 20px 0 0; padding: 22px 18px 20px; box-shadow: 0 -10px 40px rgba(0,0,0,.28); z-index: 300; transform: none; }
   .sheet__grip { display: block; position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: 44px; height: 5px; border-radius: 999px; background: var(--btnline); }
   .sheet-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,.35); z-index: 290; }
+}
+
+.stats-period { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+.stats-period a { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 14px; border-radius: 999px; font-weight: 600; font-size: 14.5px; box-shadow: inset 0 0 0 1.5px var(--btnline); }
+.stats-period a[aria-current='page'] { background: var(--cta-bg); color: var(--cta-fg); box-shadow: none; }
+.stats-range { margin: 0 0 16px; color: var(--muted); font-size: 14.5px; }
+.stats-range + .stats-no-earlier { margin: -8px 0 16px; color: var(--muted); font-size: 14.5px; }
+.stats-main .box .stat-chart-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; margin: 0 0 8px; }
+.stats-main .box .stat-chart-head h2 { margin: 0; }
+.stat-chart-most { margin: 0; color: var(--muted); font-size: 13.5px; font-weight: 500; }
+.stat-chart-axis { display: flex; justify-content: space-between; gap: 12px; margin: 6px 0 0; color: var(--muted); font-size: 12.5px; }
+.stats-kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 16px; }
+.stat-card h2, .stats-main .box h2 { margin: 0 0 8px; font-size: 16px; font-weight: 650; }
+.stat-num { margin: 0; font-size: 32px; font-weight: 750; font-variant-numeric: tabular-nums; letter-spacing: -0.03em; }
+.stat-num--sm { font-size: 22px; }
+.stat-delta { margin: 6px 0 0; color: var(--muted); font-size: 13.5px; }
+.stats-main .box { margin: 0 0 16px; overflow-x: auto; }
+.stat-chart { display: block; width: 100%; height: auto; max-height: 140px; }
+.stat-chart rect { fill: var(--cta-bg); }
+.stats-table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+.stats-table th, .stats-table td { padding: 10px 8px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.stats-table tbody th { font-weight: 600; }
+.stats-muted { color: var(--muted); font-size: 13.5px; }
+.stats-actions { margin: 0; display: grid; gap: 12px; }
+.stats-actions > div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; align-items: baseline; }
+.stats-actions dt { color: var(--muted); font-weight: 550; }
+.stats-actions dd { margin: 0; display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; }
+.stats-note { margin: 8px 0 16px; color: var(--muted); font-size: 13.5px; line-height: 1.45; }
+.stats-nostats { font-size: 14.5px; line-height: 1.45; }
+.stats-nostats a { text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+.stats-empty h2 { margin: 0 0 8px; }
+.stats-empty p { margin: 0; color: var(--muted); }
+@media (max-width: 412px) {
+  .stats-kpis { grid-template-columns: 1fr; }
+  .stat-num { font-size: 28px; }
 }
