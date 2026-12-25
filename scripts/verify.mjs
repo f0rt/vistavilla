@@ -138,12 +138,229 @@ async function assertNoPublicCopyLeaksInServedI18n() {
   if (ok) pass('Served i18n has no VISTA10/Miryana/deposit/cleaning public strings');
 }
 
+const SEO_EXPECTED = {
+  bg: {
+    metaTitle: 'Vista Villa: планинска вила под наем в Катарино, до Банско',
+    metaDescription:
+      'Самостоятелна планинска вила под наем в Катарино, до Разлог и Банско, за до 8 гости (4 възрастни и 4 деца). Камина, гледка към Пирин и директна резервация от домакина.',
+    heroBrand: 'Vista Villa',
+    heroPromise: 'Планинска вила с гледка към Пирин',
+    villaIntro:
+      'Vista Villa (Вила Виста) е самостоятелна планинска вила в Катарино, до Разлог и Банско.',
+  },
+  en: {
+    metaTitle: 'Vista Villa: mountain villa to rent in Katarino, near Bansko',
+    metaDescription:
+      'Private mountain villa to rent in Katarino, near Razlog and Bansko, for up to 8 guests (4 adults and 4 children). Fireplace, Pirin views and direct booking with the host.',
+    heroBrand: 'Vista Villa',
+    heroPromise: 'Mountain villa with Pirin views',
+  },
+};
+
+function extractServedHtmlMeta(html, kind) {
+  if (kind === 'title') {
+    const m = html.match(/<title>([^<]*)<\/title>/i);
+    return m?.[1] ?? '';
+  }
+  if (kind === 'description') {
+    const m = html.match(/<meta\s+name="description"\s+content="([^"]*)"/i);
+    return m?.[1] ?? '';
+  }
+  if (kind === 'og:title') {
+    const m = html.match(/<meta\s+property="og:title"\s+content="([^"]*)"/i);
+    return m?.[1] ?? '';
+  }
+  if (kind === 'og:description') {
+    const m = html.match(/<meta\s+property="og:description"\s+content="([^"]*)"/i);
+    return m?.[1] ?? '';
+  }
+  return '';
+}
+
+async function assertServedSeoMetaStatic() {
+  const html = await (await fetch(`${base}/`)).text();
+  const exp = SEO_EXPECTED.bg;
+  for (const kind of ['title', 'description', 'og:title', 'og:description']) {
+    const val = kind === 'title' || kind === 'og:title' ? exp.metaTitle : exp.metaDescription;
+    const got = extractServedHtmlMeta(html, kind);
+    if (got !== val) fail(`Served ${kind} mismatch (want i18n BG): got ${JSON.stringify(got)}`);
+    else pass(`Served ${kind} matches BG meta copy`);
+  }
+  const badgeInner = html.match(/id="hero-promo-badge"[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? '';
+  if (/10%\s*промо|−10%/.test(badgeInner)) {
+    fail(`Served hero badge default still has −10% promo: ${JSON.stringify(badgeInner.trim())}`);
+  } else pass('Served hero badge has no −10% промо default');
+}
+
+async function assertSeoMetaAfterJs(browserInst) {
+  const page = await browserInst.newPage();
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate(() => {
+    localStorage.setItem('vistavilla_lang', 'bg');
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(120);
+
+  const bgMeta = await page.evaluate(() => ({
+    title: document.title,
+    desc: document.querySelector('meta[name="description"]')?.getAttribute('content') || '',
+    ogTitle: document.querySelector('meta[property="og:title"]')?.getAttribute('content') || '',
+    ogDesc: document.querySelector('meta[property="og:description"]')?.getAttribute('content') || '',
+  }));
+  const expBg = SEO_EXPECTED.bg;
+  if (bgMeta.title !== expBg.metaTitle) fail(`BG document.title after JS: ${JSON.stringify(bgMeta.title)}`);
+  else pass('BG document.title matches served/i18n after JS');
+  if (bgMeta.desc !== expBg.metaDescription) fail(`BG meta description after JS: ${JSON.stringify(bgMeta.desc)}`);
+  else pass('BG meta description matches served/i18n after JS');
+  if (bgMeta.ogTitle !== expBg.metaTitle || bgMeta.ogDesc !== expBg.metaDescription) {
+    fail(`BG og tags after JS: ${JSON.stringify(bgMeta)}`);
+  } else pass('BG og:title and og:description match after JS');
+
+  for (const label of ['served BG', 'after JS BG']) {
+    const desc = label === 'served BG' ? expBg.metaDescription : bgMeta.desc;
+    if (/[€$£¥]/.test(desc)) fail(`Currency sign in ${label} meta description`);
+  }
+  pass('No currency sign in BG meta descriptions');
+
+  const h1Bg = await page.evaluate((exp) => {
+    const h1s = [...document.querySelectorAll('h1')];
+    if (h1s.length !== 1) return { ok: false, why: `expected 1 h1, got ${h1s.length}` };
+    const h1 = h1s[0];
+    if (h1.id !== 'hero-heading') return { ok: false, why: 'h1 is not #hero-heading' };
+    const brandEl = h1.querySelector('.hero__brand');
+    const locEl = h1.querySelector('.hero__cap-loc');
+    const promiseEl = h1.querySelector('.hero__promise');
+    if (!brandEl || !locEl || !promiseEl) return { ok: false, why: 'missing h1 child nodes' };
+    const brandText = brandEl.textContent?.trim() || '';
+    const promiseText = promiseEl.textContent?.trim() || '';
+  const text = h1.innerText.replace(/\s+/g, ' ').trim();
+    const runTogether = /Villa[^\s]Планинска|Villa[^\s]Mountain/i.test(h1.innerText.replace(/\s/g, ''));
+    const orderOk =
+      (brandEl.compareDocumentPosition(locEl) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 &&
+      (locEl.compareDocumentPosition(promiseEl) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    return {
+      ok:
+        brandText === exp.heroBrand &&
+        promiseText === exp.heroPromise &&
+        text.includes(exp.heroBrand) &&
+        text.includes(exp.heroPromise) &&
+        !runTogether &&
+        orderOk,
+      brandText,
+      promiseText,
+      text,
+      runTogether,
+      orderOk,
+    };
+  }, SEO_EXPECTED.bg);
+  if (!h1Bg.ok) fail(`BG H1 structure/copy: ${JSON.stringify(h1Bg)}`);
+  else pass('BG: single H1 with brand + promise and word spacing');
+
+  const introCountBg = await page.evaluate((sentence) => {
+    const rootEl = document.getElementById('main-content');
+    const text = rootEl?.innerText || document.body.innerText;
+    let count = 0;
+    let idx = 0;
+    while (true) {
+      const at = text.indexOf(sentence, idx);
+      if (at === -1) break;
+      count += 1;
+      idx = at + sentence.length;
+    }
+    return count;
+  }, expBg.villaIntro);
+  if (introCountBg !== 1) fail(`Villa intro sentence count in visible BG text: ${introCountBg}`);
+  else pass('Villa intro sentence appears exactly once in visible BG text');
+
+  await page.click('.site-header [data-lang-btn="en"]');
+  await page.waitForTimeout(150);
+  const enMeta = await page.evaluate(() => ({
+    title: document.title,
+    desc: document.querySelector('meta[name="description"]')?.getAttribute('content') || '',
+    ogDesc: document.querySelector('meta[property="og:description"]')?.getAttribute('content') || '',
+  }));
+  const expEn = SEO_EXPECTED.en;
+  if (enMeta.title !== expEn.metaTitle) fail(`EN document.title: ${JSON.stringify(enMeta.title)}`);
+  else pass('EN document.title after language switch');
+  if (enMeta.desc !== expEn.metaDescription || enMeta.ogDesc !== expEn.metaDescription) {
+    fail(`EN descriptions: ${JSON.stringify(enMeta)}`);
+  } else pass('EN meta and og descriptions after language switch');
+  if (/[€$£¥]/.test(enMeta.desc)) fail('Currency sign in EN meta description');
+  else pass('No currency sign in EN meta description');
+
+  const h1En = await page.evaluate((exp) => {
+    const h1 = document.getElementById('hero-heading');
+    const brandText = h1?.querySelector('.hero__brand')?.textContent?.trim() || '';
+    const promiseText = h1?.querySelector('.hero__promise')?.textContent?.trim() || '';
+    const text = h1?.innerText.replace(/\s+/g, ' ').trim() || '';
+    const runTogether = /Villa[^\s]Mountain/i.test((h1?.innerText || '').replace(/\s/g, ''));
+    return {
+      ok: brandText === exp.heroBrand && promiseText === exp.heroPromise && !runTogether,
+      brandText,
+      promiseText,
+      text,
+    };
+  }, SEO_EXPECTED.en);
+  if (!h1En.ok) fail(`EN H1 structure/copy: ${JSON.stringify(h1En)}`);
+  else pass('EN: H1 has brand + promise with word spacing');
+
+  await page.close();
+}
+
+async function assertHeroPixelDiffReport(browserInst) {
+  const beforeDir = join(artifactsDir, 'hero-before');
+  const afterDir = join(artifactsDir, 'hero-after');
+  mkdirSync(afterDir, { recursive: true });
+  const widths = [320, 390, 768, 1440];
+  let maxDiff = 0;
+  let compared = 0;
+  for (const w of widths) {
+    for (const theme of ['light', 'dark']) {
+      const hp = await browserInst.newPage();
+      await hp.setViewportSize({ width: w, height: 900 });
+      await hp.goto(base, { waitUntil: 'networkidle' });
+      await hp.evaluate(({ t }) => {
+        document.documentElement.setAttribute('data-theme', t);
+        localStorage.setItem('vistavilla_theme', t);
+        localStorage.setItem('vistavilla_lang', 'bg');
+      }, { t: theme });
+      await hp.reload({ waitUntil: 'networkidle' });
+      await hp.waitForTimeout(150);
+      const afterPath = join(afterDir, `hero-${w}-${theme}.png`);
+      await hp.locator('.hero').screenshot({ path: afterPath });
+      await hp.close();
+      const beforePath = join(beforeDir, `hero-${w}-${theme}.png`);
+      if (!existsSync(beforePath)) {
+        fail(`Missing before hero screenshot: ${beforePath}`);
+        continue;
+      }
+      try {
+        const out = execSync(
+          `compare -metric AE ${JSON.stringify(beforePath)} ${JSON.stringify(afterPath)} null: 2>&1 || true`,
+          { encoding: 'utf8' },
+        ).trim();
+        const diff = Number.parseFloat(out.split('\n').pop() || out) || 0;
+        if (Number.isFinite(diff)) {
+          maxDiff = Math.max(maxDiff, diff);
+          compared += 1;
+          if (diff > 0) fail(`Hero pixel diff ${w}px ${theme}: ${diff} differing pixels`);
+          else pass(`Hero pixel-identical ${w}px ${theme}`);
+        }
+      } catch (e) {
+        fail(`Hero screenshot compare failed ${w}px ${theme}: ${e.message}`);
+      }
+    }
+  }
+  if (compared) pass(`Hero before/after compared at ${compared} viewports (max diff ${maxDiff}px)`);
+}
+
 await waitForHealthz();
 pass('Go server ready (healthz)');
 assertNoFormspreeInRepo();
 assertNoPhoneInStaticAssets();
 await assertNoLegalDraftDisclaimer();
 await assertNoPublicCopyLeaksInServedI18n();
+await assertServedSeoMetaStatic();
 assertHeroWebpRemoved();
 assertGalleryImagesUnique();
 
@@ -3667,8 +3884,11 @@ async function assertHeroTidy(browserInst) {
           const padX = (parseFloat(locCs.paddingLeft) || 0) + (parseFloat(locCs.paddingRight) || 0);
           if (hasChip || padX > 4) return { ok: false, why: 'location chip styling', hasChip, padX };
           const headline = document.getElementById('hero-heading');
-          if (headline?.querySelector('.hero__promise')) {
-            return { ok: false, why: 'promise still inside H1' };
+          if (!headline?.querySelector('.hero__promise') || !headline?.querySelector('.hero__cap-loc')) {
+            return { ok: false, why: 'location and promise must be inside H1' };
+          }
+          if (document.querySelectorAll('h1').length !== 1) {
+            return { ok: false, why: 'page must have exactly one h1' };
           }
           const orderNodes = [brand, loc, promise];
           if (cta && cta.offsetParent !== null) orderNodes.push(cta);
@@ -3771,7 +3991,9 @@ async function assertHeroCtaClearance(browserInst) {
   }
 }
 
+await assertSeoMetaAfterJs(browser);
 await assertHeroTidy(browser);
+await assertHeroPixelDiffReport(browser);
 await assertHeroCtaClearance(browser);
 
 await assertConversionFoldCtas(browser);

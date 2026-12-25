@@ -141,9 +141,9 @@ export const GALLERY_PHOTOS = [
 
 export const TRANSLATIONS = {
   bg: {
-    metaTitle: 'Vista Villa — директна резервация · Катарино, до Банско',
+    metaTitle: 'Vista Villa: планинска вила под наем в Катарино, до Банско',
     metaDescription:
-      'Цяла планинска вила за до 8 гости (4 възрастни + 4 деца) в Катарино, между Разлог и Банско. Камина, гледка към Пирин, безплатен трансфер до гондолата. Директна резервация при домакина.',
+      'Самостоятелна планинска вила под наем в Катарино, до Разлог и Банско, за до 8 гости (4 възрастни и 4 деца). Камина, гледка към Пирин и директна резервация от домакина.',
     skipToContent: 'Към съдържанието',
 
     navMainAria: 'Основна навигация',
@@ -433,7 +433,7 @@ export const TRANSLATIONS = {
     // Location
     locationTitle: 'Локация',
     locationSubtitle:
-      'к-с Катарино, общ. Разлог — частна вила на 9,5 км от гондолата в Банско (отделен имот в комплекса).',
+      'Vista Villa (Вила Виста) е самостоятелна планинска вила в Катарино, до Разлог и Банско. к-с Катарино, общ. Разлог — на 9,5 км от гондолата в Банско (отделен имот в комплекса).',
     locationComplexNote:
       'В комплекса (платено, при хотела): термални басейни и зареждане за електромобили. Наличността не е гарантирана.',
     openGoogleMaps: 'Отвори в Google Maps',
@@ -537,9 +537,9 @@ export const TRANSLATIONS = {
   },
 
   en: {
-    metaTitle: 'Vista Villa — direct booking · Katarino, near Bansko',
+    metaTitle: 'Vista Villa: mountain villa to rent in Katarino, near Bansko',
     metaDescription:
-      'Whole private mountain villa for up to 8 guests (4 adults + 4 children) in Katarino between Razlog and Bansko. Fireplace, Pirin views, free shuttle to the Bansko gondola. Book direct with your host.',
+      'Private mountain villa to rent in Katarino, near Razlog and Bansko, for up to 8 guests (4 adults and 4 children). Fireplace, Pirin views and direct booking with the host.',
     skipToContent: 'Skip to content',
 
     navMainAria: 'Main navigation',
@@ -828,7 +828,7 @@ export const TRANSLATIONS = {
     // Location
     locationTitle: 'Location',
     locationSubtitle:
-      'Katarino complex, Razlog — private villa 9.5 km from the Bansko ski gondola (standalone home in the resort).',
+      'Vista Villa is a private standalone mountain villa in Katarino, near Razlog and Bansko. Katarino complex, Razlog — 9.5 km from the Bansko ski gondola (standalone home in the resort).',
     locationComplexNote:
       'In the complex (paid, at the hotel): thermal pools and EV charging. Availability is not guaranteed.',
     openGoogleMaps: 'Open in Google Maps',
