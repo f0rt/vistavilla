@@ -46,10 +46,10 @@ func TestHomeNavAndMosaicLabels(t *testing.T) {
 	bg := doReq(e, http.MethodGet, "/").Body.String()
 	en := doReq(e, http.MethodGet, "/en/").Body.String()
 	require.Contains(t, bg, ">За дома<")
-	require.Contains(t, bg, ">Усетете дома<")
+	require.Contains(t, bg, ">Гледката към Пирин<")
 	require.NotContains(t, bg, ">Вилата<")
 	require.Contains(t, en, ">The home<")
-	require.Contains(t, en, ">Feel the home<")
+	require.Contains(t, en, ">The view of Pirin<")
 	require.NotContains(t, en, ">The Villa<")
 }
 

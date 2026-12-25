@@ -212,7 +212,7 @@
           <div class="hero__scrim" aria-hidden="true"></div>
           <div class="hero__overlay">
             <div class="hero__top">
-              <span class="hero__badge num" id="hero-promo-badge" hidden data-i18n="heroPromoBadge" data-i18n-compact="heroPromoBadgeShort">−€50/night · book by 31.01</span>
+              <span class="hero__badge num" id="hero-promo-badge" hidden data-i18n="heroPromoBadge">−€50/night · book by 31.01</span>
               <div class="hero__counter">
                 <button type="button" class="hero__open" data-open-lightbox="5" aria-label="Open gallery" data-i18n-aria-label="lightboxOpenGalleryAria">
                   <i data-i="camera" class="s"></i>
@@ -243,32 +243,42 @@
 
         <div class="hero-layout__amenities section" id="amenities" aria-labelledby="amenities-heading">
           <h2 id="amenities-heading" class="section__title" data-i18n="amenitiesTitle">Amenities</h2>
-          <ul class="tiles" style="list-style:none;margin:0;padding:0;">
-            <li class="tile">
-              <span class="tile__icon"><i data-i="bed"></i></span>
-              <div><b data-i18n="tileBedrooms">2 bedrooms</b><span data-i18n="tileGuests">up to 8 guests</span></div>
-            </li>
-            <li class="tile">
-              <span class="tile__icon"><i data-i="fire"></i></span>
-              <div><b data-i18n="tileFireplace">Fireplace</b><span data-i18n="tileFireplaceSub">in the living room</span></div>
-            </li>
-            <li class="tile">
-              <span class="tile__icon"><i data-i="pool"></i></span>
-              <div><b data-i18n="tilePoolDist">100–120 m walk</b><span data-i18n="tilePoolSub">to pools &amp; SPA</span></div>
-            </li>
-            <li class="tile">
-              <span class="tile__icon"><i data-i="balcony"></i></span>
-              <div><b data-i18n="tileBalcony">Balcony</b><span data-i18n="tileBalconySub">Pirin view</span></div>
-            </li>
-            <li class="tile">
-              <span class="tile__icon"><i data-i="shuttle"></i></span>
-              <div><b data-i18n="tileShuttle">Free gondola shuttle</b><span data-i18n="tileShuttleSub">to Bansko</span></div>
-            </li>
-            <li class="tile">
-              <span class="tile__icon"><i data-i="wifi"></i></span>
-              <div><b>Wi-Fi</b><span data-i18n="tileWifiSub">100 Mbps</span></div>
-            </li>
-          </ul>
+          <div class="amenity-photos">
+            <button type="button" class="photo-tile photo-tile--wide" data-open-lightbox="balcony">
+              <img src="/img/tiles/balcony.webp" alt="Balcony with two armchairs, a small table and a view of pines and mountains" data-i18n-alt="photoBalconyAlt" width="804" height="540" loading="lazy" decoding="async">
+              <span class="photo-tile__label"><b data-i18n="tileBalcony">Balcony</b><span data-i18n="tileBalconySub">view of Pirin</span></span>
+            </button>
+            <button type="button" class="photo-tile" data-open-lightbox="bedroom-1-alt">
+              <img src="/img/tiles/bedroom.webp" alt="Double bedroom seen from the foot of the bed, with a window and dark curtains" data-i18n-alt="photoBedroomAlt" width="540" height="396" loading="lazy" decoding="async">
+              <span class="photo-tile__label"><b data-i18n="tileBedrooms">2 bedrooms</b><span data-i18n="tileGuests">up to 8 guests</span></span>
+            </button>
+            <button type="button" class="photo-tile" data-open-lightbox="living-room-fireplace">
+              <img src="/img/tiles/fireplace.webp" alt="Living room with a stone fireplace, grey corner sofa and tall windows facing the mountains" data-i18n-alt="photoFireplaceAlt" width="540" height="396" loading="lazy" decoding="async">
+              <span class="photo-tile__label"><b data-i18n="tileFireplace">Fireplace</b><span data-i18n="tileFireplaceSub">in the living room</span></span>
+            </button>
+            <button type="button" class="photo-tile" data-open-lightbox="kitchen">
+              <img src="/img/tiles/kitchen.webp" alt="Kitchen with dark cabinets, a wooden table and a view of the living-room fireplace" data-i18n-alt="photoKitchenAlt" width="540" height="396" loading="lazy" decoding="async">
+              <span class="photo-tile__label"><b data-i18n="tileKitchen">Kitchen</b><span data-i18n="tileKitchenSub">with dining table</span></span>
+            </button>
+            <button type="button" class="photo-tile" data-open-lightbox="bathroom">
+              <img src="/img/tiles/bathroom.webp" alt="Bathroom with sink, toilet and glass shower with a large rain head" data-i18n-alt="photoBathroomAlt" width="540" height="396" loading="lazy" decoding="async">
+              <span class="photo-tile__label"><b data-i18n="tileBathroom">Bathroom</b><span data-i18n="tileBathroomSub">with shower</span></span>
+            </button>
+            <ul class="amenity-facts">
+              <li>
+                <span class="tile__icon"><i data-i="pool"></i></span>
+                <div><b data-i18n="tilePoolDist">100–120 m walk</b><em data-i18n="tilePoolSub">to pools &amp; SPA</em></div>
+              </li>
+              <li>
+                <span class="tile__icon"><i data-i="shuttle"></i></span>
+                <div><b data-i18n="tileShuttle">Free gondola shuttle</b><em data-i18n="tileShuttleSub">to Bansko</em></div>
+              </li>
+              <li>
+                <span class="tile__icon"><i data-i="wifi"></i></span>
+                <div><b>Wi-Fi</b><em data-i18n="tileWifiSub">100 Mbps</em></div>
+              </li>
+            </ul>
+          </div>
         </div>
         </div>
 
@@ -279,6 +289,9 @@
               <b id="booking-nightly-rate">€300</b>
               <span data-i18n="perNightShort">/ night</span>
             </div>
+            <p class="booking-promo-tag num" id="booking-promo-tag" hidden></p>
+            <p class="booking-promo-with num" id="booking-promo-with" hidden></p>
+            <p class="booking-stay-rules num" id="booking-stay-rules" hidden></p>
             <p class="booking-card__subrate num" id="booking-future-rate" data-i18n="futureRateNote">From 1 February 2027: €350/night (7 nights €2,082.50, 30 nights €7,350)</p>
             <div class="booking-promo-callout num" id="booking-promo-callout" hidden aria-live="polite">
               <span class="booking-promo-callout__head" id="booking-promo-callout-head"></span>
@@ -340,7 +353,11 @@
               </div>
               </div>
               <p class="field__error field__error--dates" id="hero-dates-error" role="alert"></p>
-              <div class="stps">
+              <button type="button" class="booking-guests-summary" id="booking-guests-toggle" aria-expanded="false" aria-controls="booking-guest-steppers">
+                <span class="booking-guests-summary__text" id="booking-guests-summary-text"></span>
+                <i data-i="chevd" class="s date-cell__chev" aria-hidden="true"></i>
+              </button>
+              <div class="stps" id="booking-guest-steppers">
                 <div class="stp">
                   <span class="stp__label" data-i18n="labelAdults">Adults</span>
                   <div class="stp__controls">
@@ -393,28 +410,24 @@
       </div>
     </section>
 
-    <section class="section" aria-labelledby="mosaic-heading">
+    <section class="section" aria-labelledby="view-heading">
       <div class="container">
-        <h2 id="mosaic-heading" class="section__title" data-i18n="mosaicTitle">Feel the home</h2>
-        <div class="mosaic">
-          <button type="button" class="mosaic__tile" data-open-lightbox="1">
-            <img src="/img/thumbs/balcony.webp" alt="Balcony with two armchairs, a small table and a view of pines and mountains" data-i18n-alt="mosaicBalconyAlt" width="800" height="600" loading="lazy" decoding="async">
-            <span class="mosaic__label" data-i18n="mosaicBalcony">Balcony facing Pirin</span>
+        <h2 id="view-heading" class="section__title" data-i18n="viewTitle">The view of Pirin</h2>
+        <div class="view-row" id="view-row">
+          <button type="button" class="photo-tile" data-open-lightbox="pirin-winter-sun">
+            <img src="/img/tiles/pirin-after-snow.webp" alt="Snowy trees and roofs in front of a mountain range under a blue sky" data-i18n-alt="viewAfterSnowAlt" width="804" height="534" loading="lazy" decoding="async">
+            <span class="photo-tile__label"><b data-i18n="viewAfterSnow">After the snow</b></span>
           </button>
-          <button type="button" class="mosaic__tile" data-open-lightbox="4">
-            <img src="/img/thumbs/bedroom-2.webp" alt="Bedroom with a double bed, patterned cover, a chair and windows onto trees" data-i18n-alt="mosaicBedroomAlt" width="800" height="600" loading="lazy" decoding="async">
-            <span class="mosaic__label" data-i18n="mosaicBedroom">Cozy bedroom</span>
+          <button type="button" class="photo-tile" data-open-lightbox="pirin-winter-morning">
+            <img src="/img/tiles/pirin-winter-morning.webp" alt="Snow-covered roofs, pines and mountain peaks in morning light" data-i18n-alt="viewWinterMorningAlt" width="804" height="534" loading="lazy" decoding="async">
+            <span class="photo-tile__label"><b data-i18n="viewWinterMorning">Winter morning</b></span>
           </button>
-          <button type="button" class="mosaic__tile" data-open-lightbox="6">
-            <img src="/img/thumbs/kitchen.webp" alt="Kitchen with dark cabinets, a wooden table and a view of the living-room fireplace" data-i18n-alt="mosaicKitchenAlt" width="800" height="600" loading="lazy" decoding="async">
-            <span class="mosaic__label" data-i18n="mosaicKitchen">Kitchen</span>
-          </button>
-          <button type="button" class="mosaic__tile" data-open-lightbox="11">
-            <img src="/img/thumbs/pirin-winter-morning.webp" alt="Snow-covered roofs, pines and mountain peaks in morning light" data-i18n-alt="mosaicWinterAlt" width="800" height="600" loading="lazy" decoding="async">
-            <span class="mosaic__label" data-i18n="mosaicWinter">Winter Pirin</span>
+          <button type="button" class="photo-tile" data-open-lightbox="pirin-autumn">
+            <img src="/img/tiles/pirin-autumn.webp" alt="Autumn trees, green lawn and mountains under a blue sky with light clouds" data-i18n-alt="viewAutumnAlt" width="804" height="534" loading="lazy" decoding="async">
+            <span class="photo-tile__label"><b data-i18n="viewAutumn">Autumn</b></span>
           </button>
         </div>
-        <p style="margin-top:14px;">
+        <p class="view-row__all">
           <button type="button" class="btn-secondary" data-open-lightbox="0" data-i18n="galleryAllBtn">All 15 photos</button>
         </p>
       </div>
@@ -423,7 +436,7 @@
     <section class="section" id="prices" aria-labelledby="prices-heading">
       <div class="container section--split">
         <div>
-          <h2 id="prices-heading" class="section__title" data-i18n="ratesTitle">Longer stays — week or month?</h2>
+          <h2 id="prices-heading" class="section__title" data-i18n="ratesTitle">Stay for a week or a month</h2>
           <div class="rates num">
             <article class="rate-card">
               <small data-i18n="rateWeekLabel">Week · 7 nights (−15%)</small>

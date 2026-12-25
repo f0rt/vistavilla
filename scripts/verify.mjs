@@ -654,10 +654,10 @@ async function assertPagesCompleteJsOff() {
   else pass('JS-off BG AC and laundry pills');
   if (!en.includes('3 AC units') || !en.includes('Washer')) fail('JS-off EN missing AC/laundry pills');
   else pass('JS-off EN AC and laundry pills');
-  if (!bg.includes('>За дома<') || !bg.includes('>Усетете дома<')) fail('JS-off BG missing home nav/mosaic labels');
-  else pass('JS-off BG nav/mosaic home labels');
-  if (!en.includes('>The home<') || !en.includes('>Feel the home<')) fail('JS-off EN missing home nav/mosaic labels');
-  else pass('JS-off EN nav/mosaic home labels');
+  if (!bg.includes('>За дома<') || !bg.includes('>Гледката към Пирин<')) fail('JS-off BG missing home nav/view labels');
+  else pass('JS-off BG nav/view home labels');
+  if (!en.includes('>The home<') || !en.includes('>The view of Pirin<')) fail('JS-off EN missing home nav/view labels');
+  else pass('JS-off EN nav/view home labels');
 }
 
 function auditHouseRulesListVisibility(lines) {
@@ -1795,11 +1795,18 @@ const ALIGN_EVAL = () => {
       issues.push(`${name}: glyph dx=${dx.toFixed(2)} dy=${dy.toFixed(2)}`);
     }
   };
-  document.querySelectorAll('.tile__icon').forEach((el, i) => checkSvgIn(el, `amenity-${i}`));
+  document.querySelectorAll('.tile__icon').forEach((el, i) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return;
+    checkSvgIn(el, `amenity-${i}`);
+  });
   const themeWrap = document.querySelector('#theme-toggle svg.i')?.parentElement;
   checkSvgIn(themeWrap, 'theme-toggle');
   document.querySelectorAll('.stp__btn').forEach((el, i) => {
-    if (i < 4) checkSvgIn(el, `stepper-${i}`);
+    if (i >= 4) return;
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return;
+    checkSvgIn(el, `stepper-${i}`);
   });
   document.querySelectorAll('.host-card .phone-cta__icon').forEach((el, i) => checkSvgIn(el, `phone-host-${i}`));
   document.querySelectorAll('.date-cell__icon-wrap').forEach((el, i) => checkSvgIn(el, `date-icon-${i}`));
@@ -2228,18 +2235,17 @@ async function assertEnquiryFormHiddenOnSuccess(page, label) {
 }
 
 async function assertBookingLinkTapTargets390(page) {
-  const sizes = await page.evaluate(() => {
-    const promo = document.getElementById('promo-toggle-btn');
-    const noDates = document.getElementById('enquiry-no-dates-btn');
-    return {
-      promo: Math.round(promo?.getBoundingClientRect().height ?? 0),
-      noDates: Math.round(noDates?.getBoundingClientRect().height ?? 0),
-    };
-  });
-  if (sizes.promo < 44) fail(`390px: promo toggle height ${sizes.promo}px < 44px`);
-  else pass(`390px: promo toggle height ${sizes.promo}px (≥44px)`);
-  if (sizes.noDates < 44) fail(`390px: no-dates link height ${sizes.noDates}px < 44px`);
-  else pass(`390px: no-dates link height ${sizes.noDates}px (≥44px)`);
+  const noDates = await page.evaluate(
+    () => Math.round(document.getElementById('enquiry-no-dates-btn')?.getBoundingClientRect().height ?? 0),
+  );
+  if (noDates < 44) fail(`390px: no-dates link height ${noDates}px < 44px`);
+  else pass(`390px: no-dates link height ${noDates}px (≥44px)`);
+  await setStayDates(page, '2027-01-10', '2027-01-13');
+  const promo = await page.evaluate(
+    () => Math.round(document.getElementById('promo-toggle-btn')?.getBoundingClientRect().height ?? 0),
+  );
+  if (promo < 44) fail(`390px: promo toggle height ${promo}px < 44px`);
+  else pass(`390px: promo toggle height ${promo}px (≥44px)`);
 }
 
 async function openEnquiryAndSubmitSuccess(page) {
@@ -2281,16 +2287,337 @@ async function assertEnquiryFocusTrap(page) {
 
 async function assertMosaicWebpLazy(page) {
   const ok = await page.evaluate(() => {
-    const imgs = [...document.querySelectorAll('.mosaic__tile img')];
-    if (imgs.length !== 4) return { ok: false, why: `expected 4 imgs, got ${imgs.length}` };
+    const imgs = [
+      ...document.querySelectorAll('.amenity-photos .photo-tile img, .view-row .photo-tile img'),
+    ];
+    if (imgs.length !== 8) return { ok: false, why: `expected 8 imgs, got ${imgs.length}` };
     for (const img of imgs) {
       if (!img.src.includes('.webp')) return { ok: false, why: img.src };
       if (img.getAttribute('loading') !== 'lazy') return { ok: false, why: `loading=${img.getAttribute('loading')}` };
+      if (!img.getAttribute('width') || !img.getAttribute('height')) {
+        return { ok: false, why: 'missing width/height' };
+      }
+      if (img.getAttribute('fetchpriority') === 'high') {
+        return { ok: false, why: 'tile must not be high priority' };
+      }
+    }
+    const hero = document.querySelector('.hero__img-wrap img');
+    if (hero?.getAttribute('fetchpriority') !== 'high') {
+      return { ok: false, why: 'hero is not the high-priority image' };
     }
     return { ok: true };
   });
-  if (!ok.ok) fail(`Mosaic images: ${ok.why}`);
-  else pass('Mosaic tiles use WebP thumbs with loading=lazy');
+  if (!ok.ok) fail(`Photo tiles: ${ok.why}`);
+  else pass('Amenity and view tiles use lazy WebP with width/height; hero stays high-priority');
+}
+
+function photoLabelContrastOk() {
+  const overlay = [8, 12, 16];
+  const white = [255, 255, 255];
+  const worstBg = overlay.map((c, i) => 0.9 * c + 0.1 * white[i]);
+  return contrastRatio(white, worstBg);
+}
+
+async function assertHomePageRebuild(browserInst) {
+  const tileIds = [
+    ['balcony', 'balcony-enhanced'],
+    ['bedroom-1-alt', 'bedroom-1-alt'],
+    ['living-room-fireplace', 'living-room-fireplace-enhanced'],
+    ['kitchen', 'kitchen-enhanced'],
+    ['bathroom', 'bathroom'],
+    ['pirin-winter-sun', 'pirin-winter-sun'],
+    ['pirin-winter-morning', 'pirin-winter-morning-enhanced'],
+    ['pirin-autumn', 'pirin-autumn'],
+  ];
+  const ratio = photoLabelContrastOk();
+  if (ratio < 4.5) fail(`Photo label contrast ${ratio.toFixed(2)}:1 (need ≥4.5:1)`);
+  else pass(`Photo label contrast on overlay ≥4.5:1 (${ratio.toFixed(2)}:1)`);
+
+  for (const width of [360, 412, 1280]) {
+    for (const lang of ['bg', 'en']) {
+      for (const theme of ['light', 'dark']) {
+        const p = await browserInst.newPage();
+        const mon = await setupPageMonitoring(p);
+        await p.route('**/api/promo', mockPromoActive);
+        await p.setViewportSize({ width, height: width === 1280 ? 900 : 800 });
+        await p.goto(publicPage(lang), { waitUntil: 'networkidle' });
+        await p.evaluate((t) => {
+          if (t === 'light') document.documentElement.setAttribute('data-theme', 'light');
+          else document.documentElement.removeAttribute('data-theme');
+        }, theme);
+        await p.waitForTimeout(200);
+        const overflow = await p.evaluate(
+          () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+        );
+        if (overflow) fail(`Home rebuild sideways scroll ${width}px ${lang} ${theme}`);
+        else pass(`No sideways page scroll ${width}px ${lang} ${theme}`);
+
+        const copy = await p.evaluate(() => {
+          const badge = document.getElementById('hero-promo-badge');
+          const heading = document.getElementById('prices-heading')?.textContent || '';
+          const view = document.getElementById('view-heading')?.textContent || '';
+          const amenityBtns = [...document.querySelectorAll('.amenity-photos .photo-tile')].map((b) =>
+            b.getAttribute('data-open-lightbox'),
+          );
+          const viewBtns = [...document.querySelectorAll('.view-row .photo-tile')].map((b) =>
+            b.getAttribute('data-open-lightbox'),
+          );
+          const labels = [...document.querySelectorAll('.photo-tile__label')].map((el) => getComputedStyle(el).color);
+          const eyebrow = document.querySelector('.booking-card .eyebrow');
+          const guestBtn = document.getElementById('booking-guests-toggle');
+          const steppers = document.getElementById('booking-guest-steppers');
+          const totals = document.getElementById('booking-totals');
+          const promoToggle = document.getElementById('promo-toggle-btn');
+          const tag = document.getElementById('booking-promo-tag');
+          const withLine = document.getElementById('booking-promo-with');
+          const vis = (el) => {
+            if (!el) return false;
+            const cs = getComputedStyle(el);
+            if (cs.display === 'none' || cs.visibility === 'hidden' || el.hidden) return false;
+            const r = el.getBoundingClientRect();
+            return r.width > 1 && r.height > 1;
+          };
+          return {
+            badge: badge?.textContent || '',
+            heading,
+            view,
+            amenityBtns,
+            viewBtns,
+            whiteLabels: labels.every((c) => c.includes('255')),
+            eyebrow: vis(eyebrow),
+            guestBtn: vis(guestBtn),
+            steppers: vis(steppers),
+            totals: vis(totals),
+            promoToggle: vis(promoToggle),
+            tag: vis(tag) ? tag.textContent : '',
+            withLine: vis(withLine) ? withLine.innerText : '',
+            stayRules: document.getElementById('booking-stay-rules')?.innerText || '',
+          };
+        });
+        if (copy.amenityBtns.join() !== 'balcony,bedroom-1-alt,living-room-fireplace,kitchen,bathroom') {
+          fail(`Amenity tile ids ${width} ${lang}: ${copy.amenityBtns}`);
+        }
+        if (copy.viewBtns.join() !== 'pirin-winter-sun,pirin-winter-morning,pirin-autumn') {
+          fail(`View tile ids ${width} ${lang}: ${copy.viewBtns}`);
+        }
+        if (!copy.whiteLabels) fail(`Photo labels not white at ${width} ${theme}`);
+        if (width <= 1099) {
+          if (lang === 'bg' && !copy.badge.includes('Промоция')) {
+            fail(`Phone hero badge BG ${width}: ${copy.badge}`);
+          }
+          if (lang === 'en' && !/Promotion/i.test(copy.badge)) {
+            fail(`Phone hero badge EN ${width}: ${copy.badge}`);
+          }
+          if (!copy.badge.includes('50')) fail(`Phone hero badge amount ${width} ${lang}: ${copy.badge}`);
+          if (copy.eyebrow) fail(`Phone form still shows eyebrow at ${width}`);
+          if (!copy.guestBtn) fail(`Guest row missing at ${width} ${lang}`);
+          if (copy.steppers) fail(`Steppers visible before dates at ${width}`);
+          if (copy.totals) fail(`Totals visible before dates at ${width}`);
+          if (copy.promoToggle) fail(`Code link visible before dates at ${width}`);
+          if (!copy.tag.includes('50')) fail(`Promo tag ${width} ${lang}: ${copy.tag}`);
+          if (!copy.withLine) fail(`With-promo line missing at ${width} ${lang}`);
+        } else {
+          if (lang === 'bg' && copy.badge.includes('Промоция')) {
+            fail(`Desktop hero badge should stay the long form: ${copy.badge}`);
+          }
+          if (!copy.eyebrow) fail('Desktop form lost eyebrow');
+          if (copy.guestBtn) fail('Desktop form shows compact guest row');
+        }
+        if (lang === 'bg' && !copy.heading.includes('Престой за седмица или месец')) {
+          fail(`Stay heading BG: ${copy.heading}`);
+        }
+        if (lang === 'en' && !copy.heading.includes('Stay for a week or a month')) {
+          fail(`Stay heading EN: ${copy.heading}`);
+        }
+        if (lang === 'bg' && !copy.view.includes('Гледката към Пирин')) fail(`View heading BG: ${copy.view}`);
+        if (lang === 'en' && !copy.view.includes('The view of Pirin')) fail(`View heading EN: ${copy.view}`);
+
+        if (width <= 1099) {
+          const row = await p.evaluate(() => {
+            const el = document.getElementById('view-row');
+            const tiles = [...el.querySelectorAll('.photo-tile')].map((t) => Math.round(t.getBoundingClientRect().width));
+            return {
+              scroll: el.scrollWidth > el.clientWidth + 8,
+              page: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+              tiles,
+              h: Math.round(el.querySelector('.photo-tile')?.getBoundingClientRect().height || 0),
+            };
+          });
+          if (!row.scroll) fail(`View row does not scroll sideways at ${width}: ${JSON.stringify(row)}`);
+          if (row.page) fail(`Page scrolls sideways with view row at ${width}`);
+          if (Math.abs(row.h - 178) > 2) fail(`View tile height ${row.h} at ${width}`);
+          else pass(`View row scrolls sideways, page does not (${width}px ${lang} ${theme})`);
+        } else {
+          const desk = await p.evaluate(() => {
+            const el = document.getElementById('view-row');
+            const cs = getComputedStyle(el);
+            const h = Math.round(el.querySelector('.photo-tile')?.getBoundingClientRect().height || 0);
+            return { grid: cs.display === 'grid', h };
+          });
+          if (!desk.grid || Math.abs(desk.h - 270) > 2) {
+            fail(`Desktop view row ${JSON.stringify(desk)}`);
+          } else pass(`Desktop view row 2fr 1fr 1fr × 270px (${lang} ${theme})`);
+        }
+
+        if (width === 412 && lang === 'bg' && theme === 'light') {
+          for (const [id, needle] of tileIds) {
+            await p.click(`[data-open-lightbox="${id}"]`);
+            await p.waitForSelector('#lightbox-backdrop:not([hidden])');
+            const src = await p.locator('#lightbox-img').getAttribute('src');
+            if (!src?.includes(needle)) fail(`Tile ${id} opened ${src}, expected ${needle}`);
+            await p.keyboard.press('Escape');
+            await p.waitForFunction(() => document.getElementById('lightbox-backdrop')?.hidden === true);
+          }
+          pass('Each amenity/view tile opens the gallery at the photo id');
+        }
+
+        await assertCleanPage(p, mon.consoleErrors, mon.failedAssets, `rebuild ${width} ${lang} ${theme}`);
+        await p.close();
+      }
+    }
+  }
+
+  const form = await browserInst.newPage();
+  await form.route('**/api/promo', mockPromoActive);
+  await form.setViewportSize({ width: 412, height: 800 });
+  await form.goto(publicPage('en'), { waitUntil: 'networkidle' });
+  await form.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+  const guest0 = await form.evaluate(() => document.getElementById('booking-guests-summary-text')?.innerText || '');
+  if (!/2 adults/i.test(guest0) || !/0 children/i.test(guest0)) {
+    fail(`Guest row EN: ${guest0}`);
+  } else pass(`Guest row compact copy: ${guest0.replace(/\s+/g, ' ')}`);
+  await form.click('#booking-guests-toggle');
+  const expanded = await form.evaluate(() => ({
+    aria: document.getElementById('booking-guests-toggle')?.getAttribute('aria-expanded'),
+    steppers: getComputedStyle(document.getElementById('booking-guest-steppers')).display !== 'none',
+    active: document.activeElement?.closest('#booking-guest-steppers') != null,
+  }));
+  if (expanded.aria !== 'true' || !expanded.steppers) fail(`Guest row expand: ${JSON.stringify(expanded)}`);
+  else pass('Guest row opens steppers with aria-expanded');
+
+  await setStayDates(form, '2027-01-10', '2027-01-12');
+  await form.waitForTimeout(150);
+  const afterDates = await form.evaluate(() => ({
+    steppers: getComputedStyle(document.getElementById('booking-guest-steppers')).display !== 'none',
+    code: getComputedStyle(document.getElementById('promo-toggle-btn')).display !== 'none',
+    totals: getComputedStyle(document.getElementById('booking-totals')).display !== 'none',
+    promoLine: [...document.querySelectorAll('#booking-totals .tot__row--disc')].some((el) =>
+      /Holiday promo/.test(el.textContent || ''),
+    ),
+    guestBtn: getComputedStyle(document.getElementById('booking-guests-toggle')).display === 'none',
+  }));
+  if (!afterDates.steppers || !afterDates.code || !afterDates.totals || !afterDates.promoLine) {
+    fail(`After dates phone form: ${JSON.stringify(afterDates)}`);
+  } else pass('After dates: steppers, code link, short Holiday promo total');
+
+  const jan2 = await readGrandTotal(form);
+  if (!jan2.includes('500')) fail(`2 nights January total expected €500, got ${jan2}`);
+  else pass('2 nights January: 2 × 300 − 100 = €500');
+
+  await setStayDates(form, '2027-02-10', '2027-02-12');
+  await form.waitForTimeout(150);
+  const feb2 = await readGrandTotal(form);
+  if (!feb2.includes('600')) fail(`2 nights February total expected €600, got ${feb2}`);
+  else pass('2 nights February: 2 × 350 − 100 = €600');
+
+  await setStayDates(form, '2027-01-10', '2027-01-17');
+  await form.waitForTimeout(150);
+  const week = await readGrandTotal(form);
+  if (!week.includes('487') && !week.includes('1 487') && !week.includes('1\u00a0487')) {
+    fail(`7 nights January expected €1 487,50 got ${week}`);
+  } else pass('7 nights January: 7 × 250 then −15% = €1 487,50');
+
+  await openPromoRow(form);
+  await form.fill('#promo-code', 'VISTA10');
+  await form.click('#promo-apply-btn');
+  await form.waitForTimeout(120);
+  await setStayDates(form, '', '');
+  await form.waitForTimeout(80);
+  const cleared = await form.evaluate(() => ({
+    guest: document.getElementById('booking-guests-summary-text')?.innerText || '',
+    code: document.getElementById('promo-code')?.value || '',
+    pill: (document.getElementById('booking-promo-pills')?.innerText || '').includes('Promo code'),
+    toggle: getComputedStyle(document.getElementById('promo-toggle-btn')).display !== 'none',
+    totals: getComputedStyle(document.getElementById('booking-totals')).display === 'none',
+  }));
+  if (!/2 adults/i.test(cleared.guest) || cleared.code.toUpperCase() !== 'VISTA10' || !cleared.pill || !cleared.toggle) {
+    fail(`Clearing dates hid applied code/guests: ${JSON.stringify(cleared)}`);
+  } else pass('Clearing dates returns short form but keeps guests and applied code');
+  await form.close();
+
+  const ended = await browserInst.newPage();
+  await ended.clock.install({ time: new Date('2027-02-10T12:00:00+02:00') });
+  await ended.route('**/api/promo', mockPromoInactive);
+  await ended.setViewportSize({ width: 412, height: 800 });
+  await ended.goto(base, { waitUntil: 'networkidle' });
+  const endedUi = await ended.evaluate(() => {
+    const body = document.body.innerText;
+    return {
+      tag: document.getElementById('booking-promo-tag')?.hidden !== false,
+      withLine: document.getElementById('booking-promo-with')?.hidden !== false,
+      badge: document.getElementById('hero-promo-badge')?.hidden !== false,
+      hasPromoCopy: /Промоция −|Promotion −|С промоцията|With the promotion/.test(body),
+    };
+  });
+  if (!endedUi.tag || !endedUi.withLine || !endedUi.badge || endedUi.hasPromoCopy) {
+    fail(`Promo ended still shows promo copy: ${JSON.stringify(endedUi)}`);
+  } else pass('Promo ended (Feb, inactive): no promo tag, with-promo line, or hero promo texts');
+  await ended.close();
+
+  const cal = await browserInst.newPage();
+  await cal.setViewportSize({ width: 412, height: 795 });
+  await cal.goto(base, { waitUntil: 'networkidle' });
+  await cal.locator('[data-date-trigger="hero-checkin"]').click();
+  await cal.waitForSelector('#date-range-picker:not([hidden])');
+  const calRules = await cal.evaluate(() => document.getElementById('date-picker-night-count')?.textContent || '');
+  if (!calRules.includes('Минимум') || !calRules.includes('4') || !calRules.includes('пристигане')) {
+    fail(`Phone calendar rules: ${calRules}`);
+  } else pass('Phone calendar shows min stay and lead-time rules at the top');
+  await cal.close();
+
+  const janEv = await browserInst.newPage();
+  await janEv.setViewportSize({ width: 412, height: 795 });
+  await janEv.goto(`${base}/sabitia-bansko-razlog`, { waitUntil: 'networkidle' });
+  await Promise.all([
+    janEv.waitForURL((url) => new URL(url).pathname === '/' || new URL(url).hash === '#booking', { timeout: 15000 }),
+    janEv.locator('a[data-event-month="2027-01"]').first().click(),
+  ]);
+  await janEv.waitForSelector('#date-range-picker:not([hidden])');
+  const janList = await janEv.evaluate(() => {
+    const picker = document.getElementById('date-range-picker');
+    const pr = picker.getBoundingClientRect();
+    const lines = [...document.querySelectorAll('#date-picker-events-list .date-picker__events-line')];
+    const clipped = lines.filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.bottom > pr.bottom + 1 || r.top < pr.top - 1 || r.height < 4;
+    }).length;
+    return { n: lines.length, clipped };
+  });
+  if (janList.n !== 2 || janList.clipped !== 0) fail(`January events not fully visible at 412×795: ${JSON.stringify(janList)}`);
+  else pass('412×795 January events list fully visible');
+  await janEv.close();
+
+  const bar = await browserInst.newPage();
+  await bar.setViewportSize({ width: 412, height: 800 });
+  await bar.goto(base, { waitUntil: 'networkidle' });
+  await bar.evaluate(() => window.scrollTo(0, 0));
+  const atTop = await bar.evaluate(() => {
+    const el = document.getElementById('mobile-bar');
+    return el && !el.classList.contains('off') && getComputedStyle(el).display !== 'none';
+  });
+  if (!atTop) fail('Mobile bar should show when the form CTA is off screen');
+  else pass('Mobile bar visible when yellow button is off screen');
+  await bar.evaluate(() => document.getElementById('inline-booking-cta')?.scrollIntoView({ block: 'center' }));
+  await bar.waitForFunction(() => document.getElementById('mobile-bar')?.classList.contains('off') === true, {
+    timeout: 8000,
+  });
+  pass('Mobile bar hides while the form yellow button is on screen');
+  await bar.evaluate(() => window.scrollTo(0, 0));
+  await bar.waitForFunction(() => document.getElementById('mobile-bar')?.classList.contains('off') !== true, {
+    timeout: 8000,
+  });
+  pass('Mobile bar returns when the yellow button leaves the screen');
+  await bar.close();
 }
 
 async function assertTelLinkAfterReveal(page) {
@@ -2309,19 +2636,26 @@ async function assertNoOverflow(page, w, theme) {
 }
 
 async function assertFeaturedImagesLoaded(page) {
+  await page.evaluate(() => {
+    document.getElementById('amenities')?.scrollIntoView();
+    document.getElementById('view-heading')?.scrollIntoView();
+    document.getElementById('contact')?.scrollIntoView();
+  });
   await page.waitForFunction(() => {
     const imgs = [
-      ...document.querySelectorAll('.hero__img-wrap img, .mosaic__tile img, .host-card img'),
+      ...document.querySelectorAll(
+        '.hero__img-wrap img, .amenity-photos .photo-tile img, .view-row .photo-tile img, .host-card img',
+      ),
     ];
     const activeLogo = [...document.querySelectorAll('header .brand img')].find((img) => {
       const s = getComputedStyle(img);
       return s.display !== 'none' && img.getBoundingClientRect().width > 0;
     });
     if (activeLogo) imgs.push(activeLogo);
-    if (imgs.length < 7) return false;
+    if (imgs.length < 10) return false;
     return imgs.every((img) => img.complete && img.naturalWidth > 0);
   });
-  pass('Featured images loaded (hero, 4 mosaic tiles, host, logo)');
+  pass('Featured images loaded (hero, amenity tiles, view tiles, host, logo)');
 }
 
 async function assertRateSubPricesIntact(page, label) {
@@ -4031,12 +4365,16 @@ await leadNotePage.evaluate(() => {
   document.documentElement.setAttribute('data-theme', 'light');
 });
 await leadNotePage.waitForTimeout(350);
-const leadNoteText = await leadNotePage.evaluate(
-  () => document.getElementById('booking-lead-note')?.textContent || ''
-);
-if (!leadNoteText.includes(`${minBookingLead} days`)) {
-  fail(`Booking lead note EN expected ${minBookingLead} days: ${leadNoteText}`);
-} else pass('Booking lead note visible in EN');
+const leadNoteText = await leadNotePage.evaluate(() => {
+  const el = document.getElementById('booking-lead-note');
+  const r = el?.getBoundingClientRect();
+  return { text: el?.textContent || '', h: r?.height || 0, w: r?.width || 0 };
+});
+if (!leadNoteText.text.includes(`${minBookingLead} days`)) {
+  fail(`Booking lead note EN expected ${minBookingLead} days: ${leadNoteText.text}`);
+} else if (leadNoteText.h > 2 && leadNoteText.w > 2) {
+  fail(`Phone booking lead note should be visually hidden: ${JSON.stringify(leadNoteText)}`);
+} else pass('Booking lead note kept for screen readers on phone (EN, visually hidden)');
 await leadNotePage.locator('.dates-wrap').screenshot({
   path: join(artifactsDir, 'booking-lead-date-hint-en-390-light.png'),
 });
@@ -4051,12 +4389,16 @@ await leadNoteBgPage.evaluate(() => {
   document.documentElement.setAttribute('data-theme', 'light');
 });
 await leadNoteBgPage.waitForTimeout(350);
-const leadNoteBgText = await leadNoteBgPage.evaluate(
-  () => document.getElementById('booking-lead-note')?.textContent || ''
-);
-if (!leadNoteBgText.includes(`${minBookingLead}`) || !leadNoteBgText.includes('дни')) {
-  fail(`Booking lead note BG: ${leadNoteBgText}`);
-} else pass('Booking lead note visible in BG');
+const leadNoteBgText = await leadNoteBgPage.evaluate(() => {
+  const el = document.getElementById('booking-lead-note');
+  const r = el?.getBoundingClientRect();
+  return { text: el?.textContent || '', h: r?.height || 0, w: r?.width || 0 };
+});
+if (!leadNoteBgText.text.includes(`${minBookingLead}`) || !leadNoteBgText.text.includes('дни')) {
+  fail(`Booking lead note BG: ${leadNoteBgText.text}`);
+} else if (leadNoteBgText.h > 2 && leadNoteBgText.w > 2) {
+  fail(`Phone booking lead note should be visually hidden: ${JSON.stringify(leadNoteBgText)}`);
+} else pass('Booking lead note kept for screen readers on phone (BG, visually hidden)');
 await leadNoteBgPage.locator('.dates-wrap').screenshot({
   path: join(artifactsDir, 'booking-lead-date-hint-bg-light.png'),
 });
@@ -4075,6 +4417,20 @@ if (
 ) {
   fail(`Date triggers aria-describedby booking lead note: ${JSON.stringify(dateAriaLead)}`);
 } else pass('Date triggers aria-describedby booking lead note');
+
+const leadDesk = await browser.newPage();
+await leadDesk.setViewportSize({ width: 1280, height: 800 });
+await leadDesk.route('**/api/promo', mockPromoInactive);
+await leadDesk.goto(base, { waitUntil: 'networkidle' });
+const deskNote = await leadDesk.evaluate(() => {
+  const el = document.getElementById('booking-lead-note');
+  const r = el?.getBoundingClientRect();
+  return { text: el?.textContent || '', h: r?.height || 0 };
+});
+if (!deskNote.text.includes('дни') || deskNote.h < 8) {
+  fail(`Desktop booking lead note should stay visible: ${JSON.stringify(deskNote)}`);
+} else pass('Desktop booking lead note still visible at 1280');
+await leadDesk.close();
 
 const COORD_Q = '41.8880796,23.4252059';
 const OFFICIAL_GPAGE = 'https://g.page/r/Ca0il3m11YkZEBM';
@@ -4544,15 +4900,13 @@ if (!heroLbSrc?.includes('living-room-fireplace-enhanced')) {
 } else pass('Hero 1/15 opens fireplace enhanced photo');
 await page.keyboard.press('Escape');
 
-const winterTile = page.locator('.mosaic__tile', {
-  has: page.locator('[data-i18n="mosaicWinter"]'),
-});
+const winterTile = page.locator('[data-open-lightbox="pirin-winter-morning"]');
 await winterTile.click();
 await page.waitForSelector('#lightbox-backdrop:not([hidden])');
 const winterSrc = await page.locator('#lightbox-img').getAttribute('src');
 if (!winterSrc?.includes('pirin-winter-morning-enhanced')) {
-  fail(`Winter mosaic lightbox wrong image: ${winterSrc}`);
-} else pass('“Зимен Пирин” opens pirin-winter-morning-enhanced');
+  fail(`Winter view lightbox wrong image: ${winterSrc}`);
+} else pass('“Зимна сутрин” opens pirin-winter-morning-enhanced');
 await page.keyboard.press('Escape');
 
 await clickLang(page, 'en');
@@ -4800,6 +5154,7 @@ await assertLightErrorContrast(page);
 await assertCtaWithoutDates(page);
 await assertEnquiryFocusTrap(page);
 await assertMosaicWebpLazy(page);
+await assertHomePageRebuild(browser);
 
 const nf = await fetch(`${base}/nonexistent-verify-path-qa`);
 const nfType = nf.headers.get('content-type') || '';
@@ -4815,7 +5170,9 @@ if (!nfBody.includes('не е намерена') || !nfBody.includes('does not e
 
 for (const w of [768, 900, 1024, 1099]) {
   const bp = await browser.newPage();
-  await assertMobileBarAtWidth(bp, w, 'show');
+  // Phone/tablet stacked-or-split layout: the form yellow button is on screen at scroll 0,
+  // so the sticky bar hides (IntersectionObserver). It still shows at 390 when the CTA is off-screen.
+  await assertMobileBarAtWidth(bp, w, 'hide');
   await bp.close();
 }
 const hideBarPage = await browser.newPage();
@@ -5027,10 +5384,14 @@ for (const w of [1440, 390]) {
 const featuredPaths = [
   'img/living-room-fireplace-enhanced.jpg',
   'img/living-room-fireplace.webp',
-  'img/thumbs/balcony.webp',
-  'img/thumbs/bedroom-2.webp',
-  'img/thumbs/kitchen.webp',
-  'img/thumbs/pirin-winter-morning.webp',
+  'img/tiles/balcony.webp',
+  'img/tiles/bedroom.webp',
+  'img/tiles/fireplace.webp',
+  'img/tiles/kitchen.webp',
+  'img/tiles/bathroom.webp',
+  'img/tiles/pirin-after-snow.webp',
+  'img/tiles/pirin-winter-morning.webp',
+  'img/tiles/pirin-autumn.webp',
 ];
 for (const p of featuredPaths) {
   try {
@@ -5039,7 +5400,7 @@ for (const p of featuredPaths) {
     fail(`Missing image file: ${p}`);
   }
 }
-pass('All featured mosaic/hero image files exist on disk');
+pass('All featured amenity/view/hero image files exist on disk');
 
 async function assertConversionFoldCtas(browserInst) {
   const foldPage = await browserInst.newPage();

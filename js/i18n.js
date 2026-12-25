@@ -198,7 +198,6 @@ export const TRANSLATIONS = {
       'От 1 февруари 2027: €350/нощ (7 нощувки €2\u00A0082,50, 30 нощувки €7\u00A0350)',
     heroFromNight: '/ нощ · директно от собственика',
     heroPromoBadge: '−€50/нощ · резервирайте до 31.01',
-    heroPromoBadgeShort: '−€50/нощ до 31.01',
     heroH1Promise: 'Планински дом с гледка към Пирин',
     heroCtaSelectDates: 'Изберете дати',
     heroImageAlt: 'Дневна с каменна камина, сив ъглов диван и високи прозорци към планината',
@@ -218,16 +217,19 @@ export const TRANSLATIONS = {
     promoApply: 'Приложи',
     promoInvalid: 'Невалиден промо код',
     promoApplied: 'Промо код (−{pct}%)',
-    mosaicTitle: 'Усетете дома',
-    mosaicBalcony: 'Балконът към Пирин',
-    mosaicBedroom: 'Топла спалня',
-    mosaicKitchen: 'Кухня',
-    mosaicWinter: 'Зимен Пирин',
-    mosaicBalconyAlt: 'Балкон с два фотьойла, масичка и гледка към борове и планина',
-    mosaicBedroomAlt: 'Спалня с двойно легло, шарена кувертюра, стол и прозорци към дървета',
-    mosaicKitchenAlt: 'Кухня с тъмни шкафове, дървена маса и гледка към дневната с камина',
-    mosaicWinterAlt: 'Заснежени покриви, борове и планински върхове в утринна светлина',
-    ratesTitle: 'По-дълъг престой — седмица или месец?',
+    viewTitle: 'Гледката към Пирин',
+    viewAfterSnow: 'След снега',
+    viewWinterMorning: 'Зимна сутрин',
+    viewAutumn: 'Есен',
+    viewAfterSnowAlt: 'Заснежени дървета и покриви пред планинска верига под синьо небе',
+    viewWinterMorningAlt: 'Заснежени покриви, борове и планински върхове в утринна светлина',
+    viewAutumnAlt: 'Есенни дървета, зелена морава и планина под синьо небе с леки облаци',
+    photoBalconyAlt: 'Балкон с два фотьойла, масичка и гледка към борове и планина',
+    photoBedroomAlt: 'Спалня с двойно легло, гледана откъм краката на леглото, с прозорец и тъмни завеси',
+    photoFireplaceAlt: 'Дневна с каменна камина, сив ъглов диван и високи прозорци към планината',
+    photoKitchenAlt: 'Кухня с тъмни шкафове, дървена маса и гледка към дневната с камина',
+    photoBathroomAlt: 'Баня с мивка, тоалетна и стъклена душкабина с душ тип дъжд',
+    ratesTitle: 'Престой за седмица или месец',
     rateWeekLabel: 'Седмица · 7 нощи (−15%)',
     rateWeekFuture: '€255/нощ до 31.01 · от 01.02: €2\u00A0082,50',
     rateMonthLabel: 'Месец · 30 нощи (−30%)',
@@ -263,6 +265,10 @@ export const TRANSLATIONS = {
     tilePoolSub: 'до басейни и СПА',
     tileBalcony: 'Балкон',
     tileBalconySub: 'гледка към Пирин',
+    tileKitchen: 'Кухня',
+    tileKitchenSub: 'с трапезна маса',
+    tileBathroom: 'Баня',
+    tileBathroomSub: 'с душ',
     tileShuttle: 'Безплатен трансфер',
     tileShuttleSub: 'до гондолата в Банско',
     tileEv: 'Безплатен трансфер',
@@ -298,6 +304,11 @@ export const TRANSLATIONS = {
     bookingPromoNeedMinNights:
       'Празничната промоция изисква минимум {nights} нощувки · резервирайте до 31.01',
     bookingLeadNote: 'Резервации поне {days} дни преди пристигане',
+    bookingMinStayNote: 'Минимум {nights} нощувки',
+    bookingStayRules: 'Минимум {min} нощувки · −{weekPct}% от {weekNights} · −{monthPct}% от {monthNights}',
+    bookingPromoTag: '−{amount}/нощ при резервация до {until}',
+    bookingPromoWith: 'С промоцията: {promo} до {until}, {next} от {from}',
+    heroPromoBadgePhone: 'Промоция −{amount}/нощ',
     bookingPromoTitle: 'Празнична промоция',
     bookingPromoLineLabel: 'Празнична промоция (−€50 на нощ)',
     formPromoSummaryChip: 'Промо: резервирайте до 31.01',
@@ -351,7 +362,7 @@ export const TRANSLATIONS = {
     factWifiLabel: 'Интернет',
     factWifiValue: '100 Mbps Wi-Fi',
 
-    // Amenities (6-icon grid)
+    // Amenities
     amenitiesTitle: 'Удобства',
     amAc: 'Климатик',
     amWasher: 'Пералня',
@@ -587,7 +598,6 @@ export const TRANSLATIONS = {
       'From 1 February 2027: €350/night (7 nights €2,082.50, 30 nights €7,350)',
     heroFromNight: '/ night · direct from the owner',
     heroPromoBadge: '−€50/night · book by 31.01',
-    heroPromoBadgeShort: '−€50/night by 31.01',
     heroH1Promise: 'Mountain home with Pirin views',
     heroCtaSelectDates: 'Select dates',
     heroImageAlt: 'Living room with a stone fireplace, grey corner sofa and tall windows facing the mountains',
@@ -607,16 +617,19 @@ export const TRANSLATIONS = {
     promoApply: 'Apply',
     promoInvalid: 'Invalid promo code',
     promoApplied: 'Promo code (−{pct}%)',
-    mosaicTitle: 'Feel the home',
-    mosaicBalcony: 'Balcony facing Pirin',
-    mosaicBedroom: 'Cozy bedroom',
-    mosaicKitchen: 'Kitchen',
-    mosaicWinter: 'Winter Pirin',
-    mosaicBalconyAlt: 'Balcony with two armchairs, a small table and a view of pines and mountains',
-    mosaicBedroomAlt: 'Bedroom with a double bed, patterned cover, a chair and windows onto trees',
-    mosaicKitchenAlt: 'Kitchen with dark cabinets, a wooden table and a view of the living-room fireplace',
-    mosaicWinterAlt: 'Snow-covered roofs, pines and mountain peaks in morning light',
-    ratesTitle: 'Longer stays — week or month?',
+    viewTitle: 'The view of Pirin',
+    viewAfterSnow: 'After the snow',
+    viewWinterMorning: 'Winter morning',
+    viewAutumn: 'Autumn',
+    viewAfterSnowAlt: 'Snowy trees and roofs in front of a mountain range under a blue sky',
+    viewWinterMorningAlt: 'Snow-covered roofs, pines and mountain peaks in morning light',
+    viewAutumnAlt: 'Autumn trees, green lawn and mountains under a blue sky with light clouds',
+    photoBalconyAlt: 'Balcony with two armchairs, a small table and a view of pines and mountains',
+    photoBedroomAlt: 'Double bedroom seen from the foot of the bed, with a window and dark curtains',
+    photoFireplaceAlt: 'Living room with a stone fireplace, grey corner sofa and tall windows facing the mountains',
+    photoKitchenAlt: 'Kitchen with dark cabinets, a wooden table and a view of the living-room fireplace',
+    photoBathroomAlt: 'Bathroom with sink, toilet and glass shower with a large rain head',
+    ratesTitle: 'Stay for a week or a month',
     rateWeekLabel: 'Week · 7 nights (−15%)',
     rateWeekFuture: '€255/night until Jan 31 · from Feb 1: €2,082.50',
     rateMonthLabel: 'Month · 30 nights (−30%)',
@@ -651,7 +664,11 @@ export const TRANSLATIONS = {
     tilePoolDist: '100–120 m walk',
     tilePoolSub: 'to pools & SPA',
     tileBalcony: 'Balcony',
-    tileBalconySub: 'Pirin view',
+    tileBalconySub: 'view of Pirin',
+    tileKitchen: 'Kitchen',
+    tileKitchenSub: 'with dining table',
+    tileBathroom: 'Bathroom',
+    tileBathroomSub: 'with shower',
     tileShuttle: 'Free gondola shuttle',
     tileShuttleSub: 'to Bansko',
     tileEv: 'Free gondola shuttle',
@@ -687,6 +704,11 @@ export const TRANSLATIONS = {
     bookingPromoNeedMinNights:
       'Holiday promo needs at least {nights} nights · book by 31 Jan',
     bookingLeadNote: 'Bookings at least {days} days before arrival',
+    bookingMinStayNote: 'Minimum {nights} nights',
+    bookingStayRules: 'Minimum {min} nights · −{weekPct}% from {weekNights} · −{monthPct}% from {monthNights}',
+    bookingPromoTag: '−{amount}/night when booked by {until}',
+    bookingPromoWith: 'With the promotion: {promo} until {until}, {next} from {from}',
+    heroPromoBadgePhone: 'Promotion −{amount}/night',
     bookingPromoTitle: 'Holiday promo',
     bookingPromoLineLabel: 'Holiday promo (−€50 per night)',
     formPromoSummaryChip: 'Promo: book by 31 Jan',
@@ -949,6 +971,20 @@ export function formatGuestsSummary(adults, children, lang = 'bg') {
   return `${adults} ${aWord}, ${children} ${cWord}`;
 }
 
+/** Compact guest line for the phone booking form: "2 възрастни · 0 деца". */
+export function formatGuestsCompactParts(adults, children, lang = 'bg') {
+  if (lang === 'bg') {
+    return {
+      adults: `${adults} ${adults === 1 ? 'възрастен' : 'възрастни'}`,
+      children: `${children} ${children === 1 ? 'дете' : 'деца'}`,
+    };
+  }
+  return {
+    adults: `${adults} ${adults === 1 ? 'adult' : 'adults'}`,
+    children: `${children} ${children === 1 ? 'child' : 'children'}`,
+  };
+}
+
 export function formatNightsLabel(nights, lang = 'bg') {
   const t = TRANSLATIONS[lang];
   return `${nights} ${nights === 1 ? t.nightsSingular : t.nightsPlural}`;
@@ -1000,10 +1036,10 @@ function formatPromoPerNightAmount(perNight, lang = 'bg') {
 }
 
 /** @returns {{ left: string, right: string }} */
-export function formatBookingPromoLineParts(discountEur, lang = 'bg') {
+export function formatBookingPromoLineParts(discountEur, lang = 'bg', short = false) {
   const dict = TRANSLATIONS[lang] || TRANSLATIONS.bg;
   return {
-    left: dict.bookingPromoLineLabel,
+    left: short ? dict.bookingPromoTitle : dict.bookingPromoLineLabel,
     right: `−${formatEur(discountEur, lang)}`,
   };
 }
@@ -1037,4 +1073,64 @@ export function formatBookingPromoDescription(
 export function formatBookingLeadNote(days, lang = 'bg') {
   const dict = TRANSLATIONS[lang] || TRANSLATIONS.bg;
   return (dict.bookingLeadNote || '').replace(/\{days\}/g, String(days));
+}
+
+export function formatMinStayNote(nights, lang = 'bg') {
+  const dict = TRANSLATIONS[lang] || TRANSLATIONS.bg;
+  return (dict.bookingMinStayNote || '').replace(/\{nights\}/g, String(nights));
+}
+
+export function formatBookingCalendarRules(minNights, leadDays, lang = 'bg') {
+  const minStay = formatMinStayNote(minNights, lang);
+  const lead = formatBookingLeadNote(leadDays, lang);
+  if (minStay && lead) return `${minStay} · ${lead}`;
+  return minStay || lead;
+}
+
+export function formatStayRulesLine(minNights, weekNights, weekPct, monthNights, monthPct, lang = 'bg') {
+  const dict = TRANSLATIONS[lang] || TRANSLATIONS.bg;
+  return (dict.bookingStayRules || '')
+    .replace(/\{min\}/g, String(minNights))
+    .replace(/\{weekNights\}/g, String(weekNights))
+    .replace(/\{weekPct\}/g, String(weekPct))
+    .replace(/\{monthNights\}/g, String(monthNights))
+    .replace(/\{monthPct\}/g, String(monthPct));
+}
+
+export function formatHeroPromoBadgePhone(perNight, lang = 'bg') {
+  const dict = TRANSLATIONS[lang] || TRANSLATIONS.bg;
+  if (!(perNight > 0)) return '';
+  return (dict.heroPromoBadgePhone || '').replace(/\{amount\}/g, formatPromoPerNightAmount(perNight, lang));
+}
+
+export function formatCompactPromoTag(perNight, untilIso, lang = 'bg') {
+  const dict = TRANSLATIONS[lang] || TRANSLATIONS.bg;
+  if (!(perNight > 0) || !untilIso) return '';
+  return (dict.bookingPromoTag || '')
+    .replace(/\{amount\}/g, formatPromoPerNightAmount(perNight, lang))
+    .replace(/\{until\}/g, formatPromoUntilShort(untilIso, lang));
+}
+
+export function formatDayMonthLong(iso, lang = 'bg') {
+  const dt = parseIsoDate(iso);
+  if (!dt) return '';
+  const locale = lang === 'en' ? 'en-GB' : 'bg-BG';
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  }).format(dt);
+}
+
+export function compactPromoWithParts(promoRate, untilIso, nextRate, fromIso, lang = 'bg') {
+  if (!(promoRate > 0) || !untilIso || !fromIso) return null;
+  return {
+    lead: lang === 'en' ? 'With the promotion:' : 'С промоцията:',
+    promo: formatEur(promoRate, lang),
+    untilWord: lang === 'en' ? 'until' : 'до',
+    until: formatDayMonthLong(untilIso, lang),
+    next: formatEur(nextRate, lang),
+    fromWord: lang === 'en' ? 'from' : 'от',
+    from: formatDayMonthLong(fromIso, lang),
+  };
 }

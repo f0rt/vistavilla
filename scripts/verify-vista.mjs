@@ -62,17 +62,17 @@ async function assertNoOverflow(page, w, theme) {
 async function assertFeaturedImagesLoaded(page) {
   await page.waitForFunction(() => {
     const imgs = [
-      ...document.querySelectorAll('.hero__img-wrap img, .mosaic__tile img, .host-card img'),
+      ...document.querySelectorAll('.hero__img-wrap img, .amenity-photos .photo-tile img, .host-card img'),
     ];
     const activeLogo = [...document.querySelectorAll('header .brand img')].find((img) => {
       const s = getComputedStyle(img);
       return s.display !== 'none' && img.getBoundingClientRect().width > 0;
     });
     if (activeLogo) imgs.push(activeLogo);
-    if (imgs.length < 7) return false;
+    if (imgs.length < 8) return false;
     return imgs.every((img) => img.complete && img.naturalWidth > 0);
   });
-  pass('Featured images loaded (hero, 4 mosaic tiles, host, logo)');
+  pass('Featured images loaded (hero, amenity tiles, host, logo)');
 }
 
 async function assertDateInputsInsideBookingCard(page, viewportW) {
@@ -240,7 +240,7 @@ if (featuredPaths.every((p) => {
     return false;
   }
 })) {
-  pass('All featured mosaic/hero image files exist on disk');
+  pass('All featured amenity/hero image files exist on disk');
 }
 
 await browser.close();

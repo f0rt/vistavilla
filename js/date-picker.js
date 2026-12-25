@@ -479,6 +479,17 @@ export function createDateRangePicker(hooks) {
         return;
       }
     }
+    const rules = hooks.getPickerRulesText?.() || '';
+    if (rules) {
+      nightCountEl.textContent = rules;
+      nightCountEl.classList.remove('date-picker__nights--empty');
+      nightCountEl.setAttribute('aria-hidden', 'false');
+      if (nightsEl && !hooks.getCheckout()) {
+        nightsEl.hidden = true;
+        nightsEl.textContent = '';
+      }
+      return;
+    }
     nightCountEl.textContent = '\u00a0';
     nightCountEl.classList.add('date-picker__nights--empty');
     nightCountEl.setAttribute('aria-hidden', 'true');
@@ -1155,7 +1166,10 @@ export function createDateRangePicker(hooks) {
     isOpen: () => open,
     focusAfterClose,
     refreshNightCount: updateNightCount,
-    refreshA11y: updateNavLabels,
+    refreshA11y: () => {
+      updateNavLabels();
+      updateNightCount();
+    },
     refreshAvailability() {
       if (open) {
         renderGrid();
