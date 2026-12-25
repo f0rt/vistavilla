@@ -22,13 +22,13 @@ export const SITE_CONFIG = {
 
   // Operator & legal footer info (Owner to fill legal name, address, ID/VAT)
   operator: {
-    bg: 'Vista Villa · Катарино, община Разлог · Частна вила · Директни резервации',
-    en: 'Vista Villa · Katarino, Razlog municipality · Private villa · Direct bookings',
+    bg: 'Vista Villa · Катарино, община Разлог · Етаж от къща · Директни резервации',
+    en: 'Vista Villa · Katarino, Razlog municipality · Floor of a house · Direct bookings',
   },
 
   // Property specs
   property: {
-    areaSqm: 100, // Owner to confirm: 100 m² on current site vs 90 m² in ads
+    areaSqm: 90,
     bedrooms: 2,
     maxGuests: 8,
     maxAdults: 4,
@@ -54,14 +54,10 @@ export const SITE_CONFIG = {
     rateChangeDate: '2027-02-01', // YYYY-MM-DD (inclusive start of higher rate)
     currentTier: {
       nightlyEur: 300,
-      weeklyEur: 2100,
-      monthlyEur: 9000,
       validUntilIso: '2027-01-31',
     },
     nextTier: {
       nightlyEur: 350,
-      weeklyEur: 2450,
-      monthlyEur: 10500,
       validFromIso: '2027-02-01',
     },
     // Optional direct-booking promo codes (percent off stay subtotal).

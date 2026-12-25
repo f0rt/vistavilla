@@ -141,9 +141,9 @@ export const GALLERY_PHOTOS = [
 
 export const TRANSLATIONS = {
   bg: {
-    metaTitle: 'Vista Villa: планинска вила под наем в Катарино, до Банско',
+    metaTitle: 'Vista Villa: дом с камина под наем в Катарино, до Банско',
     metaDescription:
-      'Самостоятелна планинска вила под наем в Катарино, до Разлог и Банско, за до 8 гости (4 възрастни и 4 деца). Камина, гледка към Пирин и директна резервация от домакина.',
+      'Етаж от къща със самостоятелен вход под наем в Катарино, до Разлог и Банско, за до 8 гости (4 възрастни и 4 деца). Камина, гледка към Пирин и директна резервация от домакина.',
     skipToContent: 'Към съдържанието',
 
     navMainAria: 'Основна навигация',
@@ -174,11 +174,11 @@ export const TRANSLATIONS = {
     heroBrandTitle: 'Vista Villa',
     bookingEyebrow: 'ДИРЕКТНО ЗАПИТВАНЕ',
     futureRateNote:
-      'От 1 февруари 2027: €350/нощ (седмично €2\u00A0450, месечно €10\u00A0500)',
+      'От 1 февруари 2027: €350/нощ (7 нощувки €2\u00A0082,50, 30 нощувки €7\u00A0350)',
     heroFromNight: '/ нощ · директно от собственика',
     heroPromoBadge: '−€50/нощ · резервирайте до 31.01',
     heroPromoBadgeShort: '−€50/нощ до 31.01',
-    heroH1Promise: 'Планинска вила с гледка към Пирин',
+    heroH1Promise: 'Планински дом с гледка към Пирин',
     heroCtaSelectDates: 'Изберете дати',
     heroImageAlt: 'Дневна с камина и гледка към Пирин във Vista Villa, Катарино',
     promoRemoveLabel: 'Премахни промо кода',
@@ -244,11 +244,11 @@ export const TRANSLATIONS = {
     tileEv: 'Безплатен трансфер',
     tileEvSub: 'до гондолата в Банско',
     tileAc: '3 климатика',
-    tileAcSub: 'в цялата вила',
+    tileAcSub: 'на целия етаж',
     tileWifiSub: '100 Mbps',
 
     // Hero
-    heroValue: `Катарино · цялата вила · до ${SITE_CONFIG.property.maxGuests} гости`,
+    heroValue: `Катарино · етаж от къща · до ${SITE_CONFIG.property.maxGuests} гости`,
     chipBedrooms: '2 спални',
     chipArea: `${SITE_CONFIG.property.areaSqm} кв.м`,
     chipWifi: 'Wi-Fi 100 Mbps',
@@ -309,7 +309,7 @@ export const TRANSLATIONS = {
     // Villa & Facts
     villaTitle: 'Вилата',
     villaLead:
-      'Самостоятелна планинска вила за до 8 души с камина, панорама към Пирин и бърз интернет — разположена на тихо място в местност Катарино, между Разлог и Банско.',
+      'Етаж от къща със самостоятелен вход за до 8 души с камина, панорама към Пирин и бърз интернет — разположена на тихо място в местност Катарино, между Разлог и Банско.',
     villaP1:
       'Vista Villa съчетава уюта на естественото дърво и камък с модерен комфорт — подходяща за семейства, две двойки с деца или по-дълъг престой за дистанционна работа сред планината.',
     villaP2:
@@ -388,14 +388,14 @@ export const TRANSLATIONS = {
     // Prices & Rules
     pricesTitle: 'Цени и условия',
     pricesIntro:
-      'Ясни цени за цялата вила (до 8 гости), без скрити комисиони от платформи. Изберете дати, за да видите общата сума.',
+      'Ясни цени за целия етаж (до 8 гости), без скрити комисиони от платформи. Изберете дати, за да видите общата сума.',
     tierCurrentBadge: 'До 31 януари 2027 г.',
     tierNextBadge: 'От 1 февруари 2027 г.',
     tierNightlyLabel: 'Нощувка',
     tierWeeklyLabel: 'Седмичен престой (7 нощи)',
     tierMonthlyLabel: 'Месечен престой (30 нощи)',
     tierChangeNotice:
-      'От 1 февруари 2027 г. нощувката става €350 (седмично €2\u00A0450, месечно €10\u00A0500). При престой, който обхваща и двата периода, калкулаторът изчислява всяка нощ по точната ѝ тарифа.',
+      'От 1 февруари 2027 г. нощувката става €350 (7 нощувки €2\u00A0082,50, 30 нощувки €7\u00A0350). При престой, който обхваща и двата периода, калкулаторът изчислява всяка нощ по точната ѝ тарифа.',
     calcTitle: 'Калкулатор за престоя',
     calcSubtitle:
       'Календарът показва дни, в които не можете да се настаните — изберете свободни дати; домакинът потвърждава лично.',
@@ -433,7 +433,7 @@ export const TRANSLATIONS = {
     // Location
     locationTitle: 'Локация',
     locationSubtitle:
-      'Vista Villa (Вила Виста) е самостоятелна планинска вила в Катарино, до Разлог и Банско. Комплекс Катарино, общ. Разлог — на 9,5 км от гондолата в Банско (отделен имот в комплекса).',
+      'Vista Villa (Вила Виста) е етаж от къща със самостоятелен вход в Катарино, до Разлог и Банско. Комплекс Катарино, общ. Разлог — на около 12 км от гондолата в Банско.',
     locationComplexNote:
       'В комплекса (платено, при хотела): термални басейни и зареждане за електромобили. Наличността не е гарантирана.',
     openGoogleMaps: 'Отвори в Google Maps',
@@ -445,7 +445,7 @@ export const TRANSLATIONS = {
       { place: 'СПА зона', dist: '100 м' },
       { place: 'Басейн', dist: '120 м' },
       { place: 'Разлог', dist: '4,5 км' },
-      { place: 'Трансфер до гондолата', dist: '9,5 км' },
+      { place: 'Трансфер до гондолата', dist: 'около 12 км' },
     ],
 
     distances: [
@@ -457,7 +457,7 @@ export const TRANSLATIONS = {
       { place: 'Кулинарен магазин', dist: '130 м' },
       { place: 'гр. Разлог', dist: '4,5 км' },
       { place: 'Фитнес', dist: '6 км' },
-      { place: 'гр. Банско и гондола', dist: '9,5 км' },
+      { place: 'гр. Банско и гондола', dist: 'около 12 км' },
     ],
 
     // Reviews (rendered only when SITE_CONFIG.reviews has verified entries)
@@ -537,9 +537,9 @@ export const TRANSLATIONS = {
   },
 
   en: {
-    metaTitle: 'Vista Villa: mountain villa to rent in Katarino, near Bansko',
+    metaTitle: 'Vista Villa: 2-bedroom mountain home in Katarino, near Bansko',
     metaDescription:
-      'Private mountain villa to rent in Katarino, near Razlog and Bansko, for up to 8 guests (4 adults and 4 children). Fireplace, Pirin views and direct booking with the host.',
+      'Floor of a house with its own entrance to rent in Katarino, near Razlog and Bansko, for up to 8 guests (4 adults and 4 children). Fireplace, Pirin views and direct booking with the host.',
     skipToContent: 'Skip to content',
 
     navMainAria: 'Main navigation',
@@ -569,11 +569,12 @@ export const TRANSLATIONS = {
     heroLocation: 'Katarino · Pirin',
     heroBrandTitle: 'Vista Villa',
     bookingEyebrow: 'DIRECT ENQUIRY',
-    futureRateNote: 'From 1 February 2027: €350/night (€2,450 weekly, €10,500 monthly)',
+    futureRateNote:
+      'From 1 February 2027: €350/night (7 nights €2,082.50, 30 nights €7,350)',
     heroFromNight: '/ night · direct from the owner',
     heroPromoBadge: '−€50/night · book by 31.01',
     heroPromoBadgeShort: '−€50/night by 31.01',
-    heroH1Promise: 'Mountain villa with Pirin views',
+    heroH1Promise: 'Mountain home with Pirin views',
     heroCtaSelectDates: 'Select dates',
     heroImageAlt: 'Living room with fireplace and Pirin view at Vista Villa, Katarino',
     promoRemoveLabel: 'Remove promo code',
@@ -639,11 +640,11 @@ export const TRANSLATIONS = {
     tileEv: 'Free gondola shuttle',
     tileEvSub: 'to Bansko',
     tileAc: '3 AC units',
-    tileAcSub: 'throughout the villa',
+    tileAcSub: 'across the whole floor',
     tileWifiSub: '100 Mbps',
 
     // Hero
-    heroValue: `Katarino · whole villa · up to ${SITE_CONFIG.property.maxGuests} guests`,
+    heroValue: `Katarino · floor of a house · up to ${SITE_CONFIG.property.maxGuests} guests`,
     chipBedrooms: '2 bedrooms',
     chipArea: `${SITE_CONFIG.property.areaSqm} m²`,
     chipWifi: 'Wi-Fi 100 Mbps',
@@ -704,7 +705,7 @@ export const TRANSLATIONS = {
     // Villa & Facts
     villaTitle: 'The Villa',
     villaLead:
-      'Private mountain villa for up to 8 guests with a fireplace, Pirin views and fast Wi-Fi — quietly situated in Katarino, between Razlog and Bansko.',
+      'A floor of a house with its own entrance, for up to 8 guests with a fireplace, Pirin views and fast Wi-Fi — quietly situated in Katarino, between Razlog and Bansko.',
     villaP1:
       'Vista Villa combines natural timber and stone architecture with modern comfort — ideal for families, two couples with children, or month-long remote-work stays in the mountains.',
     villaP2:
@@ -783,14 +784,14 @@ export const TRANSLATIONS = {
     // Prices & Rules
     pricesTitle: 'Rates & house rules',
     pricesIntro:
-      'Transparent direct rates for the entire villa (up to 8 guests) with zero booking-platform fees. Pick your dates to see the estimated total.',
+      'Transparent direct rates for the whole floor (up to 8 guests) with zero booking-platform fees. Pick your dates to see the estimated total.',
     tierCurrentBadge: 'Until 31 January 2027',
     tierNextBadge: 'From 1 February 2027',
     tierNightlyLabel: 'Per night',
     tierWeeklyLabel: 'Weekly stay (7 nights)',
     tierMonthlyLabel: 'Monthly stay (30 nights)',
     tierChangeNotice:
-      'From 1 February 2027 the rate updates to €350/night (€2,450 weekly, €10,500 monthly). Stays crossing 1 February are calculated accurately night by night.',
+      'From 1 February 2027 the rate updates to €350/night (7 nights €2,082.50, 30 nights €7,350). Stays crossing 1 February are calculated accurately night by night.',
     calcTitle: 'Stay total calculator',
     calcSubtitle:
       'The calendar marks dates you cannot book — choose open dates; the host still confirms personally.',
@@ -828,7 +829,7 @@ export const TRANSLATIONS = {
     // Location
     locationTitle: 'Location',
     locationSubtitle:
-      'Vista Villa is a private standalone mountain villa in Katarino, near Razlog and Bansko. Katarino complex, Razlog — 9.5 km from the Bansko ski gondola (standalone home in the resort).',
+      'Vista Villa is a floor of a house with its own entrance in Katarino, near Razlog and Bansko. Katarino complex, Razlog — about 12 km from the Bansko ski gondola.',
     locationComplexNote:
       'In the complex (paid, at the hotel): thermal pools and EV charging. Availability is not guaranteed.',
     openGoogleMaps: 'Open in Google Maps',
@@ -840,7 +841,7 @@ export const TRANSLATIONS = {
       { place: 'SPA area', dist: '100 m' },
       { place: 'Pool', dist: '120 m' },
       { place: 'Razlog', dist: '4.5 km' },
-      { place: 'Free gondola shuttle', dist: '9.5 km' },
+      { place: 'Free gondola shuttle', dist: 'about 12 km' },
     ],
 
     distances: [
@@ -852,7 +853,7 @@ export const TRANSLATIONS = {
       { place: 'Gourmet shop', dist: '130 m' },
       { place: 'Razlog town', dist: '4.5 km' },
       { place: 'Fitness centre', dist: '6 km' },
-      { place: 'Bansko & ski gondola', dist: '9.5 km' },
+      { place: 'Bansko & ski gondola', dist: 'about 12 km' },
     ],
 
     // Reviews
