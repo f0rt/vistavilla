@@ -99,6 +99,22 @@ export function createDateRangePicker(hooks) {
     return unavailableSet().has(iso);
   }
 
+  function checkinHasLegalMinStay(iso) {
+    if (!iso || !availabilityLoaded() || isPastOrLeadBlocked(iso) || isOutsideLoadedData(iso)) {
+      return false;
+    }
+    if (unavailableSet().has(iso)) return false;
+    const ctx = computeCheckoutContext(iso);
+    return Boolean(ctx.lastLegalCheckout);
+  }
+
+  function isNoLegalMinStayCheckin(iso) {
+    if (phase !== 'checkin' || !availabilityLoaded()) return false;
+    if (isPastOrLeadBlocked(iso) || isOutsideLoadedData(iso)) return false;
+    if (unavailableSet().has(iso)) return false;
+    return !checkinHasLegalMinStay(iso);
+  }
+
   function maxCheckoutIso(checkinIso) {
     if (!checkinIso || !availabilityLoaded()) return checkinIso;
     let cap = addDaysIso(checkinIso, 365);
@@ -246,7 +262,9 @@ export function createDateRangePicker(hooks) {
     }
     const ci = checkoutMinIso();
     if (phase === 'checkout' && ci && iso < earliestCheckoutIso(ci)) return true;
-    if (phase === 'checkin' && isUnavailableCheckinDay(iso)) return true;
+    if (phase === 'checkin' && (isUnavailableCheckinDay(iso) || isNoLegalMinStayCheckin(iso))) {
+      return true;
+    }
     if (phase === 'checkout' && ci) {
       if (isLegalCheckoutDay(iso, ci)) return false;
       if (isFadedOutOfReachCheckout(iso, ci)) return true;
@@ -257,6 +275,7 @@ export function createDateRangePicker(hooks) {
 
   function isUnavailableStyled(iso) {
     if (!availabilityLoaded() || isPastOrLeadBlocked(iso)) return false;
+    if (isNoLegalMinStayCheckin(iso)) return true;
     return isCalendarBlockedDay(iso);
   }
 
@@ -319,7 +338,7 @@ export function createDateRangePicker(hooks) {
       hoverIso >= earliestCheckoutIso(pendingCheckin) &&
       !rangeWouldCrossDisabled(pendingCheckin, hoverIso)
     ) {
-      if (iso >= earliestCheckoutIso(pendingCheckin) && iso < hoverIso) {
+      if (iso > pendingCheckin && iso < hoverIso) {
         classes.push('cal-day--preview-in-range');
       }
       if (iso === hoverIso) {

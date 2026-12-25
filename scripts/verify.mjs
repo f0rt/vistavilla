@@ -3917,8 +3917,13 @@ async function waitForAvailabilityIso(page, iso, timeout = 15000) {
 }
 
 async function openPickerNavToIso(page, targetIso) {
-  await page.click('[data-date-trigger="hero-checkin"]');
-  await page.waitForSelector('#date-range-picker:not([hidden])');
+  const pickerOpen = await page.evaluate(
+    () => !document.getElementById('date-range-picker')?.hasAttribute('hidden'),
+  );
+  if (!pickerOpen) {
+    await page.click('[data-date-trigger="hero-checkin"]');
+    await page.waitForSelector('#date-range-picker:not([hidden])');
+  }
   for (let guard = 0; guard < 40; guard += 1) {
     if ((await page.locator(`#date-range-picker button[data-iso="${targetIso}"]`).count()) > 0) break;
     const dir = await page.evaluate((target) => {
@@ -4029,7 +4034,7 @@ async function assertAvailabilityChecks10to14(browserInst) {
         };
       };
       const blocked = ['2027-07-18', '2027-07-22', '2027-07-26'].map(audit);
-      const openDay = audit('2027-07-17');
+      const openDay = audit('2027-07-27');
       const okBlocked = blocked.every(
         (d) =>
           !d.missing &&
@@ -4068,52 +4073,94 @@ async function assertAvailabilityChecks10to14(browserInst) {
 
     await ap.click('[data-date-trigger="hero-checkin"]');
     await ap.waitForTimeout(60);
-    await openPickerNavToIso(ap, '2027-07-20');
-    await ap.locator('#date-range-picker button[data-iso="2027-07-17"]').click({ force: true });
-    await ap.waitForTimeout(120);
-    const checkout1718 = await ap.evaluate(() => {
-      const day = (iso) => {
-        const btn = document.querySelector(`#date-range-picker button[data-iso="${iso}"]`);
-        return btn
-          ? {
-              iso,
-              btnDisabled: btn.disabled,
-              unavailable: btn.classList.contains('cal-day--unavailable'),
-            }
-          : null;
+    await openPickerNavToIso(ap, '2027-07-17');
+    const checkinJul17 = await ap.evaluate((langCode) => {
+      const btn = document.querySelector('#date-range-picker button[data-iso="2027-07-17"]');
+      if (!btn) return { missing: true };
+      const cs = getComputedStyle(btn);
+      const aria = btn.getAttribute('aria-label') || '';
+      const want =
+        langCode === 'bg'
+          ? ['недостъпна', 'резервирана', 'unavailable']
+          : ['not selectable', 'unavailable', 'booked'];
+      return {
+        unavailable: btn.classList.contains('cal-day--unavailable'),
+        btnDisabled: btn.disabled,
+        strike: cs.textDecorationLine?.includes('line-through'),
+        ariaOk: want.some((w) => aria.toLowerCase().includes(w)),
       };
-      const sample = ['2027-07-18', '2027-07-19', '2027-07-26', '2027-07-28'].map(day);
-      const enabled = sample.filter((d) => d && !d.btnDisabled).map((d) => d.iso);
-      return { enabled, sample };
-    });
-    const d18 = checkout1718.sample?.find((d) => d?.iso === '2027-07-18');
-    const check13Ok = d18?.btnDisabled && checkout1718.enabled.length === 0;
+    }, lang);
+    const check13Ok =
+      !checkinJul17.missing &&
+      checkinJul17.unavailable &&
+      checkinJul17.btnDisabled &&
+      checkinJul17.strike &&
+      checkinJul17.ariaOk;
     if (!check13Ok) {
-      fail(`Check 13 checkout Jul 17 min 2 nights (${width}px ${lang} ${theme}): ${JSON.stringify(checkout1718)}`);
-    } else pass(`Check 13 Jul 17: no legal checkout (2-night min + blocked nights) (${width}px ${lang} ${theme})`);
+      fail(`Check 13 Jul 17 blocked check-in (${width}px ${lang} ${theme}): ${JSON.stringify(checkinJul17)}`);
+    } else pass(`Check 13 Jul 17 struck/disabled on check-in (${width}px ${lang} ${theme})`);
+
+    await ap.locator('#date-range-picker button[data-iso="2027-07-27"]').click({ force: true });
+    await ap.waitForTimeout(80);
+    const ciHover = '2027-07-27';
+    const coHover = '2027-07-29';
+    const midHover = addDaysIso(ciHover, 1);
+    await ap.locator(`#date-range-picker button[data-iso="${coHover}"]`).hover({ force: true });
+    await ap.waitForTimeout(80);
+    const hoverPreview = await ap.evaluate(
+      ({ mid }) => {
+        const btn = document.querySelector(`#date-range-picker button[data-iso="${mid}"]`);
+        return Boolean(btn?.classList.contains('cal-day--preview-in-range'));
+      },
+      { mid: midHover },
+    );
+    if (!hoverPreview) {
+      fail(`Check 13b hover preview tints night after arrival (${width}px ${lang} ${theme})`);
+    } else pass(`Check 13b hover preview includes first night after arrival (${width}px ${lang} ${theme})`);
+    await ap.keyboard.press('Escape');
 
     await ap.click('[data-date-trigger="hero-checkin"]');
     await ap.waitForTimeout(60);
     await openPickerNavToIso(ap, '2027-08-09');
-    await ap.locator('#date-range-picker button[data-iso="2027-08-09"]').click({ force: true });
-    await ap.waitForTimeout(120);
-    const checkoutAug = await ap.evaluate(() => {
-      const states = ['2027-08-10', '2027-08-11', '2027-08-12'].map((iso) => {
-        const btn = document.querySelector(`#date-range-picker button[data-iso="${iso}"]`);
-        return {
-          iso,
-          btnDisabled: Boolean(btn?.disabled),
-          unavailable: Boolean(btn?.classList.contains('cal-day--unavailable')),
-        };
-      });
-      const enabled = states.filter((s) => !s.btnDisabled).map((s) => s.iso);
-      return { enabled, states };
+    const checkinAug9 = await ap.evaluate(() => {
+      const btn = document.querySelector('#date-range-picker button[data-iso="2027-08-09"]');
+      if (!btn) return { missing: true };
+      const cs = getComputedStyle(btn);
+      return {
+        unavailable: btn.classList.contains('cal-day--unavailable'),
+        btnDisabled: btn.disabled,
+        strike: cs.textDecorationLine?.includes('line-through'),
+      };
     });
-    const aug10 = checkoutAug.states?.find((s) => s.iso === '2027-08-10');
-    const check14Ok = aug10?.btnDisabled && checkoutAug.enabled.length === 0;
+    const check14Ok =
+      !checkinAug9.missing &&
+      checkinAug9.unavailable &&
+      checkinAug9.btnDisabled &&
+      checkinAug9.strike;
     if (!check14Ok) {
-      fail(`Check 14 checkout Aug 9 min 2 nights (${width}px ${lang} ${theme}): ${JSON.stringify(checkoutAug)}`);
-    } else pass(`Check 14 Aug 9: no legal checkout (2-night min + closed 10 Aug) (${width}px ${lang} ${theme})`);
+      fail(`Check 14 Aug 9 blocked check-in (${width}px ${lang} ${theme}): ${JSON.stringify(checkinAug9)}`);
+    } else pass(`Check 14 Aug 9 struck/disabled on check-in (${width}px ${lang} ${theme})`);
+
+    await ap.locator('#date-range-picker button[data-iso="2027-08-11"]').click({ force: true });
+    await ap.waitForTimeout(80);
+    await ap.waitForFunction(
+      () => {
+        const btn = document.querySelector('#date-range-picker button[data-iso="2027-08-13"]');
+        return btn && !btn.disabled;
+      },
+      { timeout: 8000 },
+    );
+    const checkoutAug = await ap.evaluate(() => {
+      const day = (iso) => {
+        const btn = document.querySelector(`#date-range-picker button[data-iso="${iso}"]`);
+        return { iso, btnDisabled: Boolean(btn?.disabled) };
+      };
+      return { co12: day('2027-08-12'), co13: day('2027-08-13') };
+    });
+    const check14bOk = checkoutAug.co12?.btnDisabled && !checkoutAug.co13?.btnDisabled;
+    if (!check14bOk) {
+      fail(`Check 14b Aug 11→13 min 2 nights (${width}px ${lang} ${theme}): ${JSON.stringify(checkoutAug)}`);
+    } else pass(`Check 14b checkout after 11 Aug allows 13 Aug (${width}px ${lang} ${theme})`);
 
     const navSize = await ap.evaluate(() => {
       const prev = document.getElementById('date-picker-prev');
@@ -4128,6 +4175,7 @@ async function assertAvailabilityChecks10to14(browserInst) {
       fail(`Check 15 picker nav not 44px (${width}px ${lang} ${theme}): ${JSON.stringify(navSize)}`);
     } else pass(`Check 15 picker nav 44×44px (${width}px ${lang} ${theme})`);
 
+    await ap.keyboard.press('Escape');
     await ap.close();
   }
 
@@ -4191,8 +4239,8 @@ async function assertAvailabilityChecks10to14(browserInst) {
   const checkoutFade = await browserInst.newPage();
   await setupAvailabilityFixturePage(checkoutFade, { lang: 'en', theme: 'light', width: 390 });
   await checkoutFade.click('[data-date-trigger="hero-checkin"]');
-  await openPickerNavToIso(checkoutFade, '2027-07-17');
-  await checkoutFade.locator('#date-range-picker button[data-iso="2027-07-17"]').click({ force: true });
+  await openPickerNavToIso(checkoutFade, '2027-07-15');
+  await checkoutFade.locator('#date-range-picker button[data-iso="2027-07-15"]').click({ force: true });
   await checkoutFade.waitForTimeout(120);
   const fadeAudit = await checkoutFade.evaluate(() => {
     const day = (iso) => {
@@ -4212,7 +4260,7 @@ async function assertAvailabilityChecks10to14(browserInst) {
   const fadeOk =
     fadeAudit.gapCheckout?.unavailable &&
     fadeAudit.gapCheckout?.strike &&
-    fadeAudit.gapCheckout?.btnDisabled &&
+    !fadeAudit.gapCheckout?.btnDisabled &&
     fadeAudit.blocked?.unavailable &&
     fadeAudit.blocked?.strike &&
     fadeAudit.blocked?.btnDisabled &&
@@ -4225,8 +4273,8 @@ async function assertAvailabilityChecks10to14(browserInst) {
   const closedFade = await browserInst.newPage();
   await setupAvailabilityFixturePage(closedFade, { lang: 'en', theme: 'light', width: 390 });
   await closedFade.click('[data-date-trigger="hero-checkin"]');
-  await openPickerNavToIso(closedFade, '2027-08-09');
-  await closedFade.locator('#date-range-picker button[data-iso="2027-08-09"]').click({ force: true });
+  await openPickerNavToIso(closedFade, '2027-08-08');
+  await closedFade.locator('#date-range-picker button[data-iso="2027-08-08"]').click({ force: true });
   await closedFade.waitForTimeout(200);
   const closedFadeAudit = await closedFade.evaluate(() => {
     const btn = document.querySelector('#date-range-picker button[data-iso="2027-08-11"]');
@@ -4281,7 +4329,29 @@ async function assertAvailabilityChecks10to14(browserInst) {
   else pass('Check 23 multi-day closure flat unavailable API');
   await multiClose.click('[data-date-trigger="hero-checkin"]');
   await openPickerNavToIso(multiClose, '2027-09-04');
-  await multiClose.locator('#date-range-picker button[data-iso="2027-09-04"]').click({ force: true });
+  await multiClose.waitForTimeout(120);
+  const sep4Checkin = await multiClose.evaluate(() => {
+    const btn = document.querySelector('#date-range-picker button[data-iso="2027-09-04"]');
+    if (!btn) return { missing: true };
+    const cs = getComputedStyle(btn);
+    return {
+      unavailable: btn.classList.contains('cal-day--unavailable'),
+      btnDisabled: btn.disabled,
+      strike: cs.textDecorationLine?.includes('line-through'),
+    };
+  });
+  const check23CheckinOk =
+    !sep4Checkin.missing &&
+    sep4Checkin.unavailable &&
+    sep4Checkin.btnDisabled &&
+    sep4Checkin.strike;
+  if (!check23CheckinOk) {
+    fail(`Check 23 Sep 4 blocked check-in: ${JSON.stringify(sep4Checkin)}`);
+  } else pass('Check 23 Sep 4 struck/disabled on check-in');
+
+  await multiClose.click('[data-date-trigger="hero-checkin"]');
+  await openPickerNavToIso(multiClose, '2027-09-01');
+  await multiClose.locator('#date-range-picker button[data-iso="2027-09-01"]').click({ force: true });
   await multiClose.waitForTimeout(200);
   const multiCloseAudit = await multiClose.evaluate(() => {
     const day = (iso) => {
@@ -4310,7 +4380,7 @@ async function assertAvailabilityChecks10to14(browserInst) {
     !multiCloseAudit.capDay?.missing &&
     multiCloseAudit.capDay?.unavailable &&
     multiCloseAudit.capDay?.strike &&
-    multiCloseAudit.capDay?.btnDisabled &&
+    !multiCloseAudit.capDay?.btnDisabled &&
     multiCloseAudit.closedDay?.unavailable &&
     multiCloseAudit.closedDay?.strike &&
     multiCloseAudit.closedDay?.btnDisabled &&
