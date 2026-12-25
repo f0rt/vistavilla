@@ -330,4 +330,6 @@ func TestNewsletterFileIsSeparate(t *testing.T) {
 	b, err := os.ReadFile(nlPath)
 	require.NoError(t, err)
 	require.Contains(t, string(b), "guest@example.com")
+	require.NotContains(t, string(b), `"ip"`)
+	require.NotContains(t, string(b), "192.0.2.1", "the test client's address must not be saved")
 }

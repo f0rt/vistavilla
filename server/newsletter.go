@@ -40,7 +40,6 @@ func handleNewsletter(cfg serverConfig) echo.HandlerFunc {
 			"type":        "newsletter",
 			"email":       email,
 			"lang":        lang,
-			"ip":          c.RealIP(),
 		}
 		line, _ := json.Marshal(rec)
 		if err := appendRawLog(cfg.NewsletterLogPath, line); err != nil {
