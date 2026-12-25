@@ -13,6 +13,7 @@ import {
 import { HOUSE_RULES_LIST } from '../js/i18n.js';
 import { EVENTS, EVENTS_PAGE } from '../js/events-data.js';
 import { GUIDE_PAGES } from '../js/guide-pages.js';
+import { PAGES, footerNavLinks } from './render-pages.mjs';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const artifactsDir = '/opt/cursor/artifacts';
@@ -989,21 +990,73 @@ async function assertGuidePagesJsOff() {
     }
   }
 
-  const homeBg = await (await fetch(`${base}/`)).text();
-  const homeEn = await (await fetch(`${base}/en/`)).text();
-  for (const [label, html, lang] of [
-    ['BG home', homeBg, 'bg'],
-    ['EN home', homeEn, 'en'],
+  const publicHtml = await Promise.all(
+    PAGES.map(async (page) => ({
+      page,
+      html: await (await fetch(`${base}${page.canonicalPath}`)).text(),
+    })),
+  );
+  for (const { page, html } of publicHtml) {
+    const label = page.out;
+    const footerBlock = html.match(/<footer class="site-footer"[\s\S]*?<\/footer>/)?.[0] || '';
+    if (!footerBlock) fail(`${label} missing footer`);
+    if (footerBlock.includes('lang-switch')) fail(`${label} footer must not include lang switch`);
+    const langCount = (html.match(/class="lang-switch"/g) || []).length;
+    if (langCount !== 1) fail(`${label} expected 1 lang switch (header), got ${langCount}`);
+    for (const l of footerNavLinks(page.lang)) {
+      const anchor = `href="${l.href}" data-footer-guide="${l.id}">${l.text}</a>`;
+      if (!footerBlock.includes(anchor)) fail(`${label} footer link ${l.id} mismatch`);
+    }
+    pass(`${label} footer nav links and header-only lang switch`);
+  }
+
+  for (const [label, html] of [
+    ['BG home', publicHtml.find((p) => p.page.out === 'index.html')?.html || ''],
+    ['EN home', publicHtml.find((p) => p.page.out === 'en/index.html')?.html || ''],
   ]) {
     const locEvents = html.match(/id="location"[\s\S]*?class="events-page-link"[^>]*>[\s\S]*?<\/a>/);
     if (!locEvents) fail(`${label} missing location events link`);
     else if (locEvents[0].includes('data-footer-guide')) fail(`${label} location events link should stay events-only`);
-    for (const g of GUIDE_PAGES) {
-      if (!html.includes(`data-footer-guide="${g.id}"`)) fail(`${label} footer missing ${g.id}`);
-      if (!html.includes(g[lang].h1)) fail(`${label} footer missing H1 ${g[lang].h1}`);
+    else pass(`${label} location events link is not a footer guide link`);
+  }
+}
+
+async function assertFooterViewportLayout(browserInst) {
+  const widths = [360, 390, 768, 1280];
+  for (const page of PAGES) {
+    for (const width of widths) {
+      const p = await browserInst.newPage();
+      await p.setViewportSize({ width, height: 900 });
+      await p.goto(`${base}${page.canonicalPath}`, { waitUntil: 'networkidle' });
+      const overflow = await p.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+      );
+      if (overflow) fail(`sideways scroll on ${page.out} at ${width}px`);
+      else pass(`no sideways scroll on ${page.out} at ${width}px`);
+      await p.close();
     }
-    if (!html.includes('data-footer-guide="events"')) fail(`${label} footer missing events link`);
-    else pass(`${label} footer has events + three guide links`);
+  }
+  for (const { path, width } of [
+    { path: '/', width: 360 },
+    { path: '/', width: 390 },
+    { path: '/en/', width: 360 },
+    { path: '/en/', width: 390 },
+  ]) {
+    const p = await browserInst.newPage();
+    await p.setViewportSize({ width, height: 800 });
+    await p.goto(`${base}${path}`, { waitUntil: 'networkidle' });
+    await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const ok = await p.evaluate(() => {
+      const privacy = document.querySelector('.site-footer__privacy');
+      const bar = document.getElementById('mobile-bar');
+      if (!privacy || !bar || bar.offsetParent === null) return { ok: true, skip: true };
+      return {
+        ok: privacy.getBoundingClientRect().bottom <= bar.getBoundingClientRect().top + 1,
+      };
+    });
+    if (!ok.ok && !ok.skip) fail(`home ${path} privacy not above mobile bar at ${width}px`);
+    else pass(`home ${path} privacy clears mobile bar at ${width}px`);
+    await p.close();
   }
 }
 
@@ -1211,6 +1264,7 @@ async function assertNoPageErrors(browserInst) {
 }
 
 await assertNoPageErrors(browser);
+await assertFooterViewportLayout(browser);
 await assertTitleDescH1StableAfterJs(browser);
 await assertVisibleHouseRules(browser, false);
 await assertVisibleHouseRules(browser, true);
@@ -4749,7 +4803,7 @@ const narrowChecks = await narrow.evaluate(() => {
   const name = document.querySelector('.brand__name');
   const loc = document.querySelector('.brand__loc');
   const heroOpen = document.querySelector('.hero__open');
-  const footerLink = document.querySelector('.site-footer__meta .link-btn');
+  const footerLink = document.querySelector('.site-footer__privacy');
   const legacy = ['reviews', 'rooms-grid', 'distances-list', 'calc-summary'].map((id) =>
     document.getElementById(id)
   );

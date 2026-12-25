@@ -242,32 +242,33 @@
   </main>
 
   <footer class="site-footer">
-    <div class="container site-footer__inner">
-      <a class="brand" href="/">
-        <img class="lg-dark" src="/img/logo-gold.png" width="38" height="38" alt="">
-        <img class="lg-light" src="/img/logo-espresso.png" width="38" height="38" alt="">
-        <span class="brand__text">
-          <span class="brand__name">Vista Villa</span>
-          <span class="brand__loc" data-i18n="locationTagline">КАТАРИНО · ПИРИН</span>
-        </span>
-      </a>
-      <div class="site-footer__meta">
-        <span id="footer-operator">Vista Villa · Катарино, община Разлог · Етаж от къща · Директни резервации</span>
-        <a class="events-page-link" href="/sabitia-bansko-razlog" data-footer-guide="events"><span>Събития край Банско и Разлог</span><span class="events-page-link__arrow" aria-hidden="true">→</span></a>
-        <a class="events-page-link" href="/ski-bansko-katarino" data-footer-guide="ski"><span>Ски в Банско с настаняване в Катарино</span><span class="events-page-link__arrow" aria-hidden="true">→</span></a>
-        <a class="events-page-link" href="/kak-da-stignete-ot-sofia" data-footer-guide="getting-here"><span>Как да стигнете от София до Vista Villa в Катарино</span><span class="events-page-link__arrow" aria-hidden="true">→</span></a>
-        <a class="events-page-link" href="/sedmichen-i-mesechen-prestoy" data-footer-guide="stays"><span>Седмичен или месечен престой във Vista Villa</span><span class="events-page-link__arrow" aria-hidden="true">→</span></a>
-        <div class="site-footer__actions">
-          <button type="button" class="phone-cta phone-cta--footer tabular" data-phone-cta>
-            <span class="phone-cta__icon" aria-hidden="true"><i data-i="phone" class="s"></i></span><span class="phone-cta__text" data-i18n="phoneShowBtn">Обади се на Миряна</span>
-          </button>
-          <button type="button" class="link-btn" data-open-privacy data-i18n="footerPrivacy">Поверителност</button>
-        </div>
+    <div class="container site-footer__grid">
+      <div class="site-footer__about">
+        <a class="brand" href="/">
+          <img class="lg-dark" src="/img/logo-gold.png" width="38" height="38" alt="">
+          <img class="lg-light" src="/img/logo-espresso.png" width="38" height="38" alt="">
+          <span class="brand__text">
+            <span class="brand__name">Vista Villa</span>
+            <span class="brand__loc" data-i18n="locationTagline">КАТАРИНО · ПИРИН</span>
+          </span>
+        </a>
+        <p id="footer-operator">Катарино, община Разлог<br>Етаж от къща · Директни резервации</p>
+        <button type="button" class="phone-cta phone-cta--footer site-footer__call tabular" data-phone-cta>
+          <span class="phone-cta__icon" aria-hidden="true"><i data-i="phone" class="s"></i></span><span class="phone-cta__text" data-i18n="phoneShowBtn">Обади се на Миряна</span>
+        </button>
       </div>
-      <div class="lang-switch" role="group" aria-label="Избор на език" data-i18n-aria-label="langSwitchAria">
-          <a class="lang-switch__btn is-current" href="/sabitia-bansko-razlog" hreflang="bg" data-lang-btn="bg" aria-current="page">BG</a>
-          <a class="lang-switch__btn" href="/en/events-bansko-razlog" hreflang="en" data-lang-btn="en" aria-label="Switch to English">EN</a>
-        </div>
+      <nav class="site-footer__nav" aria-labelledby="footer-nav-heading">
+        <h2 class="site-footer__nav-title" id="footer-nav-heading" data-i18n="footerGuidesHeading">Полезно</h2>
+        <ul class="site-footer__links">
+          <li><a href="/sabitia-bansko-razlog" data-footer-guide="events">Събития край Банско и Разлог</a></li>
+          <li><a href="/ski-bansko-katarino" data-footer-guide="ski">Ски в Банско от Катарино</a></li>
+          <li><a href="/kak-da-stignete-ot-sofia" data-footer-guide="getting-here">Как да стигнете от София</a></li>
+          <li><a href="/sedmichen-i-mesechen-prestoy" data-footer-guide="stays">Престой за седмица или месец</a></li>
+        </ul>
+      </nav>
+      <div class="site-footer__base">
+        <button type="button" class="link-btn site-footer__privacy" data-open-privacy data-i18n="footerPrivacy">Поверителност</button>
+      </div>
     </div>
   </footer>
 
