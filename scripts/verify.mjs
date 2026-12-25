@@ -792,6 +792,35 @@ async function assertVista10BothLangs(browserInst) {
   }
 }
 
+async function assertStaleStayDropped(browserInst) {
+  const p = await browserInst.newPage();
+  await p.addInitScript(() => {
+    sessionStorage.setItem(
+      'vistavilla_stay',
+      JSON.stringify({
+        checkin: '2020-01-01',
+        checkout: '2020-01-03',
+        adults: 99,
+        children: 99,
+        promoCode: 'VISTA10',
+      }),
+    );
+  });
+  await p.goto(`${base}/`, { waitUntil: 'networkidle' });
+  const got = await p.evaluate(() => ({
+    checkin: [...document.querySelectorAll('[data-sync-date="checkin"]')].map((el) => el.value),
+    checkout: [...document.querySelectorAll('[data-sync-date="checkout"]')].map((el) => el.value),
+    adults: document.querySelector('[data-guest-count="adults"]')?.textContent || '',
+    children: document.querySelector('[data-guest-count="children"]')?.textContent || '',
+    promo: document.getElementById('promo-code')?.value || '',
+  }));
+  const datesGone = got.checkin.every((v) => !v) && got.checkout.every((v) => !v);
+  if (!datesGone || got.adults !== '4' || got.children !== '4' || got.promo !== 'VISTA10') {
+    fail(`stale stay not dropped/clamped: ${JSON.stringify(got)}`);
+  } else pass('stale stay dates dropped; guests clamped; promo kept');
+  await p.close();
+}
+
 async function assertClockFebNo300(browserInst) {
   const page = await browserInst.newPage();
   await page.clock.install({ time: new Date('2027-02-01T12:00:00+02:00') });
@@ -914,6 +943,7 @@ const browser = await chromium.launch({
 });
 await assertTitleDescH1StableAfterJs(browser);
 await assertStoredLangIgnored(browser);
+await assertStaleStayDropped(browser);
 await assertClockFebNo300(browser);
 await assertVista10BothLangs(browser);
 {

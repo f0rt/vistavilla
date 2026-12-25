@@ -78,17 +78,37 @@ function persistStay() {
   }
 }
 
+function clampStayGuests(adults, children) {
+  const { maxAdults, maxChildren, maxGuests, defaultAdults, defaultChildren } = SITE_CONFIG.property;
+  let a = Number(adults);
+  let c = Number(children);
+  if (!Number.isFinite(a)) a = defaultAdults;
+  if (!Number.isFinite(c)) c = defaultChildren;
+  a = Math.max(1, Math.min(maxAdults, Math.round(a)));
+  c = Math.max(0, Math.min(maxChildren, Math.round(c)));
+  if (a + c > maxGuests) c = Math.max(0, maxGuests - a);
+  return { adults: a, children: c };
+}
+
 function restoreStay() {
   try {
     const raw = sessionStorage.getItem(STAY_STORAGE_KEY);
     if (!raw) return;
     const saved = JSON.parse(raw);
-    if (saved && typeof saved === 'object') {
-      if (typeof saved.checkin === 'string') state.checkin = saved.checkin;
-      if (typeof saved.checkout === 'string') state.checkout = saved.checkout;
-      if (Number.isFinite(saved.adults)) state.adults = saved.adults;
-      if (Number.isFinite(saved.children)) state.children = saved.children;
-      if (typeof saved.promoCode === 'string') state.promoCode = saved.promoCode;
+    if (!saved || typeof saved !== 'object') return;
+    const guests = clampStayGuests(saved.adults, saved.children);
+    state.adults = guests.adults;
+    state.children = guests.children;
+    if (typeof saved.promoCode === 'string') state.promoCode = saved.promoCode;
+    const today = sofiaTodayIso();
+    const ci = typeof saved.checkin === 'string' ? saved.checkin : '';
+    const co = typeof saved.checkout === 'string' ? saved.checkout : '';
+    if (ci && co && ci >= today && co > ci) {
+      state.checkin = ci;
+      state.checkout = co;
+    } else {
+      state.checkin = '';
+      state.checkout = '';
     }
   } catch (_) {
     // Ignore

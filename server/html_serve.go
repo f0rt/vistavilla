@@ -110,7 +110,11 @@ func servePageHTML(root, rel string, c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	body := rewriteHTMLPrices(string(raw), rates, nowSofia())
+	lang := "bg"
+	if strings.HasPrefix(filepath.ToSlash(rel), "en/") {
+		lang = "en"
+	}
+	body := rewriteHTMLPrices(string(raw), rates, nowSofia(), lang)
 	c.Response().Header().Set("Cache-Control", "no-cache")
 	if c.Request().Method == http.MethodHead {
 		c.Response().Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -172,11 +176,7 @@ func firstFloat(src, pattern string) float64 {
 	return n
 }
 
-func rewriteHTMLPrices(html string, rates siteRates, now time.Time) string {
-	lang := "bg"
-	if strings.Contains(html, `lang="en"`) {
-		lang = "en"
-	}
+func rewriteHTMLPrices(html string, rates siteRates, now time.Time, lang string) string {
 	after := !now.Before(rates.changeDate)
 	nightly := rates.current
 	week := rates.weekJan

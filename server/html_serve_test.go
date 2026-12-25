@@ -190,6 +190,50 @@ func TestAdminHostHidesEnglishPage(t *testing.T) {
 	}
 }
 
+func attrInner(html, attr string) string {
+	re := regexp.MustCompile(regexp.QuoteMeta(attr) + `[^>]*>([^<]*)`)
+	m := re.FindStringSubmatch(html)
+	if len(m) < 2 {
+		return ""
+	}
+	return m[1]
+}
+
+func TestServedRateCardsUsePageLanguage(t *testing.T) {
+	e := newStaticRouter(t)
+	loc, err := time.LoadLocation("Europe/Sofia")
+	require.NoError(t, err)
+
+	prev := nowFn
+	t.Cleanup(func() { nowFn = prev })
+
+	type want struct {
+		week  string
+		month string
+	}
+	cases := []struct {
+		name string
+		when time.Time
+		path string
+		want want
+	}{
+		{"bg-jan", time.Date(2027, 1, 31, 12, 0, 0, 0, loc), "/", want{"€1\u00a0785", "€6\u00a0300"}},
+		{"en-jan", time.Date(2027, 1, 31, 12, 0, 0, 0, loc), "/en/", want{"€1,785", "€6,300"}},
+		{"bg-feb", time.Date(2027, 2, 1, 0, 0, 0, 0, loc), "/", want{"€2\u00a0082,50", "€7\u00a0350"}},
+		{"en-feb", time.Date(2027, 2, 1, 0, 0, 0, 0, loc), "/en/", want{"€2,082.50", "€7,350"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			nowFn = func() time.Time { return tc.when }
+			rec := doReq(e, http.MethodGet, tc.path)
+			require.Equal(t, http.StatusOK, rec.Code, tc.path)
+			body := rec.Body.String()
+			require.Equal(t, tc.want.week, attrInner(body, "data-week-eur"), "week %s", tc.path)
+			require.Equal(t, tc.want.month, attrInner(body, "data-month-eur"), "month %s", tc.path)
+		})
+	}
+}
+
 func TestHTMLPricesFollowSofiaDate(t *testing.T) {
 	e := newStaticRouter(t)
 	loc, err := time.LoadLocation("Europe/Sofia")
