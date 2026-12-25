@@ -1,6 +1,7 @@
 import { SITE_CONFIG } from './config.js';
 import { addDaysIso, parseIsoDate, promoLeadDays, sofiaTodayIso } from './pricing.js';
 import { formatStayNightsLabel, TRANSLATIONS } from './i18n.js';
+import { EVENTS_PAGE, eventsInMonth } from './events-data.js';
 
 const WEEKDAYS_BG = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Нд'];
 const WEEKDAYS_EN = ['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'];
@@ -28,6 +29,10 @@ export function createDateRangePicker(hooks) {
   const anchor = document.getElementById('date-picker-anchor');
   const loadErrorEl = document.getElementById('date-picker-load-error');
   const legendEl = document.getElementById('date-picker-legend');
+  const eventsBox = document.getElementById('date-picker-events');
+  const eventsList = document.getElementById('date-picker-events-list');
+  const eventsHeading = document.getElementById('date-picker-events-heading');
+  const southEl = document.getElementById('date-picker-south');
   if (!root || !grid || !monthLabel) {
     return { open: () => {}, close: () => {}, isOpen: () => false };
   }
@@ -555,6 +560,44 @@ export function createDateRangePicker(hooks) {
     grid.appendChild(cells);
     updateNightCount();
     updateLoadError();
+    renderMonthEvents();
+  }
+
+  function renderMonthEvents() {
+    if (!eventsBox || !eventsList) return;
+    const arrivalPicked = Boolean(hooks.getCheckin() || pendingCheckin);
+    if (arrivalPicked) {
+      eventsBox.hidden = true;
+      eventsList.replaceChildren();
+      return;
+    }
+    const items = eventsInMonth(viewYear, viewMonth);
+    if (!items.length) {
+      eventsBox.hidden = true;
+      eventsList.replaceChildren();
+      return;
+    }
+    if (eventsHeading) {
+      eventsHeading.textContent = EVENTS_PAGE[lang()].calendarHeading;
+    }
+    eventsList.replaceChildren();
+    for (const ev of items) {
+      const line = ev[lang()].calendarLine;
+      const p = document.createElement('p');
+      p.className = 'date-picker__events-line';
+      const colon = line.indexOf(':');
+      if (colon > 0) {
+        const dateSpan = document.createElement('span');
+        dateSpan.className = 'date-range';
+        dateSpan.textContent = line.slice(0, colon);
+        p.appendChild(dateSpan);
+        p.appendChild(document.createTextNode(line.slice(colon)));
+      } else {
+        p.textContent = line;
+      }
+      eventsList.appendChild(p);
+    }
+    eventsBox.hidden = false;
   }
 
   function refreshDayClasses() {
@@ -735,7 +778,6 @@ export function createDateRangePicker(hooks) {
     if (!anchor || !root.classList.contains('date-picker--portal')) return;
     const bodyEl = document.getElementById('date-picker-body');
     const headEl = root.querySelector('.date-picker__head');
-    const legendH = legendEl?.offsetHeight ?? 0;
     const margin = 8;
     const minTop = Math.max(margin, headerBottomPx() + 4);
     const rect = anchor.getBoundingClientRect();
@@ -758,13 +800,34 @@ export function createDateRangePicker(hooks) {
       top = Math.max(minTop, rect.top - 4 - pickerH);
     }
     root.style.top = `${top}px`;
-    const maxRootH = window.innerHeight - margin - top;
-    root.style.maxHeight = `${maxRootH}px`;
+    const maxRootH = Math.ceil(window.innerHeight - margin - top);
     const headH = headEl?.offsetHeight ?? 0;
     const loadErrH = loadErrorEl && !loadErrorEl.hidden ? loadErrorEl.offsetHeight + 8 : 0;
-    const pad = 24;
+    const pad = 16;
     if (bodyEl) {
-      bodyEl.style.maxHeight = `${Math.max(120, maxRootH - headH - legendH - loadErrH - pad)}px`;
+      bodyEl.style.maxHeight = '';
+      bodyEl.style.overflow = 'visible';
+    }
+    if (southEl) {
+      southEl.style.maxHeight = '';
+      southEl.style.minHeight = '';
+      southEl.style.flexShrink = '0';
+      southEl.style.overflowY = 'hidden';
+    }
+    root.style.maxHeight = 'none';
+    const pickerNatural = root.scrollHeight;
+    const bodyH = bodyEl?.offsetHeight ?? 0;
+    const southBudget = Math.max(0, Math.ceil(maxRootH - headH - bodyH - loadErrH - pad));
+    const southNatural = southEl?.scrollHeight ?? 0;
+    const slack = pad;
+    if (southEl && pickerNatural > maxRootH + slack) {
+      root.style.maxHeight = `${maxRootH}px`;
+      southEl.style.flexShrink = '1';
+      southEl.style.maxHeight = `${southBudget}px`;
+      southEl.style.overflowY = 'auto';
+    } else {
+      root.style.maxHeight = `${Math.max(maxRootH, pickerNatural)}px`;
+      if (southEl) southEl.style.minHeight = `${southNatural}px`;
     }
   }
 
@@ -825,7 +888,7 @@ export function createDateRangePicker(hooks) {
     hooks.onRefetchRequest?.({ viewYear, viewMonth, force });
   }
 
-  function openPicker(mode = 'checkin') {
+  function openPicker(mode = 'checkin', opts = {}) {
     lastFocus = document.activeElement;
     open = true;
     root.hidden = false;
@@ -837,7 +900,13 @@ export function createDateRangePicker(hooks) {
     phase = pendingCheckin ? 'checkout' : 'checkin';
     hoverIso = '';
     focusIso = pendingCheckin || ci || todayIso();
-    setViewFromIso(focusIso);
+    const month = typeof opts.month === 'string' ? opts.month : '';
+    if (/^\d{4}-\d{2}$/.test(month)) {
+      viewYear = Number(month.slice(0, 4));
+      viewMonth = Number(month.slice(5, 7)) - 1;
+    } else {
+      setViewFromIso(focusIso);
+    }
     requestAvailabilityIfNeeded(false);
     startOpenRefetchTimer();
     renderGrid();

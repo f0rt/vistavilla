@@ -12,13 +12,54 @@ import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 import { SITE_CONFIG } from '../js/config.js';
 import { TRANSLATIONS } from '../js/i18n.js';
+import {
+  EVENTS,
+  EVENTS_PAGE,
+  eventOpenMonth,
+  eventTownDistance,
+  fillDistanceTokens,
+} from '../js/events-data.js';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const SOURCE = 'index.html';
 
 export const PAGES = [
-  { id: 'home', lang: 'bg', out: 'index.html', canonicalPath: '/', source: 'index.html' },
-  { id: 'home', lang: 'en', out: 'en/index.html', canonicalPath: '/en/', source: 'index.html' },
+  {
+    id: 'home',
+    lang: 'bg',
+    out: 'index.html',
+    canonicalPath: '/',
+    source: 'index.html',
+    homePath: '/',
+    langPaths: { bg: '/', en: '/en/' },
+  },
+  {
+    id: 'home',
+    lang: 'en',
+    out: 'en/index.html',
+    canonicalPath: '/en/',
+    source: 'index.html',
+    homePath: '/en/',
+    langPaths: { bg: '/', en: '/en/' },
+  },
+  {
+    id: 'events',
+    lang: 'bg',
+    out: 'sabitia-bansko-razlog.html',
+    canonicalPath: '/sabitia-bansko-razlog',
+    source: 'events.html',
+    homePath: '/',
+    langPaths: { bg: '/sabitia-bansko-razlog', en: '/en/events-bansko-razlog' },
+  },
+  {
+    id: 'events',
+    lang: 'en',
+    out: 'en/events-bansko-razlog.html',
+    canonicalPath: '/en/events-bansko-razlog',
+    source: 'events.html',
+    homePath: '/en/',
+    langPaths: { bg: '/sabitia-bansko-razlog', en: '/en/events-bansko-razlog' },
+  },
 ];
 
 const SITE_ORIGIN = 'https://vistavilla.estate';
@@ -114,14 +155,16 @@ export function buildVacationRentalJsonLd(lang) {
   };
 }
 
-function langSwitchInner(pageLang) {
+function langSwitchInner(page) {
+  const pageLang = page.lang;
+  const paths = page.langPaths || { bg: '/', en: '/en/' };
   const bgCurrent = pageLang === 'bg';
   const bgLabel = 'Превключи на български';
   const enLabel = 'Switch to English';
-  const bg = `<a class="lang-switch__btn${bgCurrent ? ' is-current' : ''}" href="/" hreflang="bg" data-lang-btn="bg"${
+  const bg = `<a class="lang-switch__btn${bgCurrent ? ' is-current' : ''}" href="${attr(paths.bg)}" hreflang="bg" data-lang-btn="bg"${
     bgCurrent ? ' aria-current="page"' : ` aria-label="${attr(bgLabel)}"`
   }>BG</a>`;
-  const en = `<a class="lang-switch__btn${!bgCurrent ? ' is-current' : ''}" href="/en/" hreflang="en" data-lang-btn="en"${
+  const en = `<a class="lang-switch__btn${!bgCurrent ? ' is-current' : ''}" href="${attr(paths.en)}" hreflang="en" data-lang-btn="en"${
     !bgCurrent ? ' aria-current="page"' : ` aria-label="${attr(enLabel)}"`
   }>EN</a>`;
   return `${bg}\n          ${en}`;
@@ -151,11 +194,28 @@ function setHtmlLang(html, lang) {
   return html.replace(/<html\b[^>]*>/, `<html lang="${lang}">`);
 }
 
+function hreflangBlock(page) {
+  const paths = page.langPaths || { bg: '/', en: '/en/' };
+  const xDefault = paths.en;
+  return [
+    `<link rel="alternate" hreflang="bg" href="${SITE_ORIGIN}${paths.bg}">`,
+    `<link rel="alternate" hreflang="en" href="${SITE_ORIGIN}${paths.en}">`,
+    `<link rel="alternate" hreflang="x-default" href="${SITE_ORIGIN}${xDefault}">`,
+  ].join('\n  ');
+}
+
+function pageMeta(page) {
+  if (page.id === 'events') {
+    const copy = EVENTS_PAGE[page.lang];
+    return { title: copy.titleTag, desc: copy.metaDescription };
+  }
+  const dict = TRANSLATIONS[page.lang];
+  return { title: dict.metaTitle, desc: dict.metaDescription };
+}
+
 function replaceHeadMeta(html, lang, canonicalPath, page) {
-  const dict = TRANSLATIONS[lang];
+  const { title, desc } = pageMeta(page);
   const canonical = absoluteUrl(canonicalPath);
-  const title = dict.metaTitle;
-  const desc = dict.metaDescription;
   const ogImage = absoluteUrl('/img/og-cover.jpg');
 
   html = html.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(title)}</title>`);
@@ -180,11 +240,7 @@ function replaceHeadMeta(html, lang, canonicalPath, page) {
     `<meta property="og:description" content="${attr(desc)}">`,
   );
 
-  const hreflang = [
-    `<link rel="alternate" hreflang="bg" href="${SITE_ORIGIN}/">`,
-    `<link rel="alternate" hreflang="en" href="${SITE_ORIGIN}/en/">`,
-    `<link rel="alternate" hreflang="x-default" href="${SITE_ORIGIN}/en/">`,
-  ].join('\n  ');
+  const hreflang = hreflangBlock(page);
 
   if (/rel="alternate" hreflang=/.test(html)) {
     html = html.replace(
@@ -229,7 +285,9 @@ function replaceHeadMeta(html, lang, canonicalPath, page) {
     );
   }
 
-  if (page?.id === 'home' && /<script type="application\/ld\+json">/.test(html)) {
+  if (page?.id !== 'home') {
+    html = html.replace(/\n?\s*<script type="application\/ld\+json">[\s\S]*?<\/script>/g, '');
+  } else if (page?.id === 'home' && /<script type="application\/ld\+json">/.test(html)) {
     const json = JSON.stringify(buildVacationRentalJsonLd(lang), null, 2)
       .split('\n')
       .map((line, i) => (i === 0 ? line : `  ${line}`))
@@ -302,12 +360,89 @@ function replaceInnerById(html, id, inner) {
   throw new Error(`Unclosed #${id} in source HTML`);
 }
 
-function replaceLangSwitches(html, lang) {
-  const inner = langSwitchInner(lang);
+function replaceLangSwitches(html, page) {
+  const inner = langSwitchInner(page);
   return html.replace(
     /(<div class="lang-switch"[^>]*>)([\s\S]*?)(<\/div>)/g,
     `$1\n          ${inner}\n        $3`,
   );
+}
+
+const EXT_LINK_ICON =
+  '<svg class="events-card__ext" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6"/><path d="M10 14 21 3"/></svg>';
+
+function eventsListInner(lang) {
+  const copy = EVENTS_PAGE[lang];
+  const home = lang === 'en' ? '/en/' : '/';
+  const bookingHref = `${home}#booking`;
+  if (!EVENTS.length) {
+    return `<li class="events-list__empty">${escapeHtml(copy.empty)}</li>`;
+  }
+  return EVENTS.map((ev, index) => {
+    const loc = ev[lang];
+    const distLine = eventTownDistance(ev, lang);
+    const month = eventOpenMonth(ev);
+    const posClass = ev.picturePosition === 'top' ? ' events-card__media--top' : '';
+    let media = '';
+    if (ev.picture) {
+      const full = `/img/${ev.picture}.webp`;
+      const mid = `/img/${ev.picture}-800.webp`;
+      const eager = index === 0;
+      media = `<div class="events-card__media${posClass}">
+          <img
+            src="${attr(full)}"
+            srcset="${attr(mid)} 800w, ${attr(full)} 1152w"
+            sizes="(min-width: 760px) 280px, calc(100vw - 34px)"
+            width="1152"
+            height="768"
+            alt="${attr(ev.alt[lang])}"
+            ${eager ? 'fetchpriority="high"' : 'loading="lazy"'}
+            decoding="async"
+          >
+        </div>`;
+    }
+    return `<li class="events-card" id="${attr(ev.id)}">
+        ${media}
+        <div class="events-card__body">
+          <p class="events-card__dates"><span class="date-range">${escapeHtml(loc.dates)}</span></p>
+          <h2 class="events-card__name">${escapeHtml(loc.name)}</h2>
+          <p class="events-card__place">${escapeHtml(distLine)}</p>
+          <p class="events-card__text">${escapeHtml(loc.text)}</p>
+          <div class="events-card__actions">
+            <a class="btn-secondary events-card__stay" href="${attr(bookingHref)}" data-event-month="${attr(month)}">${escapeHtml(copy.checkDates)}</a>
+            <a class="events-card__official" href="${attr(loc.url)}" target="_blank" rel="noopener">${escapeHtml(loc.linkLabel)}${EXT_LINK_ICON}<span class="sr-only"> (${escapeHtml(copy.newTab)})</span></a>
+          </div>
+        </div>
+      </li>`;
+  }).join('\n      ');
+}
+
+function fillEventsPage(html, page) {
+  const lang = page.lang;
+  const copy = EVENTS_PAGE[lang];
+  const home = page.homePath || (lang === 'en' ? '/en/' : '/');
+  html = replaceInnerById(html, 'events-heading', escapeHtml(copy.title));
+  html = replaceInnerById(html, 'events-intro', escapeHtml(fillDistanceTokens(copy.intro, lang)));
+  html = replaceInnerById(html, 'events-stay-note', escapeHtml(copy.stayNote));
+  html = replaceInnerById(html, 'events-list', eventsListInner(lang));
+  html = replaceInnerById(html, 'events-closing', escapeHtml(copy.closing));
+  html = replaceInnerById(html, 'events-closing-cta', escapeHtml(copy.closingCta));
+  html = replaceInnerById(html, 'events-last-checked', escapeHtml(copy.lastChecked));
+  html = replaceInnerById(html, 'events-images-note', escapeHtml(copy.imagesNote));
+  html = html.replace(
+    /(<a class="cta-primary events-page__cta"[^>]*href=")[^"]+"/,
+    `$1${home}#booking"`,
+  );
+  html = html.replace(/(<a class="brand" href=")[^"]+"/g, `$1${home}"`);
+  html = html.replace(/href="\/#(gallery|amenities|prices|location)"/g, `href="${home}#$1"`);
+  const slug = copy.slug;
+  html = html.replace(/(class="events-page-link"[^>]*href=")[^"]+"/g, `$1${slug}"`);
+  return html;
+}
+
+function rewriteHomeEventLinks(html, lang) {
+  const slug = EVENTS_PAGE[lang].slug;
+  return html.replace(/(class="events-page-link"[^>]*href=")[^"]+"/g, `$1${slug}"`);
 }
 
 function addBookingId(html) {
@@ -334,12 +469,16 @@ export function renderPageHtml(sourceHtml, page) {
   html = setHtmlLang(html, page.lang);
   html = replaceHeadMeta(html, page.lang, page.canonicalPath, page);
   html = fillDataI18n(html, dict);
-  html = replaceLangSwitches(html, page.lang);
+  html = replaceLangSwitches(html, page);
   if (page.id === 'home') {
     html = addBookingId(html);
     html = replaceInnerById(html, 'house-rules', houseRulesInner(dict));
     html = replaceInnerById(html, 'house-rules-list', houseRulesListInner(dict));
     html = replaceInnerById(html, 'distances-chips', distanceChipsInner(dict));
+    html = rewriteHomeEventLinks(html, page.lang);
+  }
+  if (page.id === 'events') {
+    html = fillEventsPage(html, page);
   }
   if (html.includes('id="footer-operator"')) {
     html = replaceInnerById(

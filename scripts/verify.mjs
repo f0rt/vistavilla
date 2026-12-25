@@ -11,6 +11,7 @@ import {
   RATE_CARD_WEEKLY_FEB_EUR,
 } from '../js/pricing.js';
 import { HOUSE_RULES_LIST } from '../js/i18n.js';
+import { EVENTS, EVENTS_PAGE } from '../js/events-data.js';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const artifactsDir = '/opt/cursor/artifacts';
@@ -755,7 +756,7 @@ async function assertCanonicalHreflangReciprocal() {
 }
 
 async function assertNoRelativeAssetsServed() {
-  for (const path of ['/', '/en/']) {
+  for (const path of ['/', '/en/', '/sabitia-bansko-razlog', '/en/events-bansko-razlog']) {
     const html = await (await fetch(`${base}${path}`)).text();
     const hits = hasRelativeAsset(html);
     if (hits.length) fail(`relative assets on ${path}: ${hits.slice(0, 5).join(', ')}`);
@@ -813,6 +814,90 @@ async function assertHeadPublicRoutes() {
   if (getEn.status !== 301 || !String(getEn.headers.get('location') || '').endsWith('/en/')) {
     fail(`GET /en 301 Location: ${getEn.headers.get('location')}`);
   } else pass('GET /en 301 to /en/');
+}
+
+const EVENT_PATHS = {
+  bg: '/sabitia-bansko-razlog',
+  en: '/en/events-bansko-razlog',
+};
+
+function visibleTextSnippets(lang) {
+  const copy = EVENTS_PAGE[lang];
+  const bits = [
+    copy.title,
+    copy.stayNote,
+    copy.checkDates,
+    copy.closing,
+    copy.closingCta,
+    copy.lastChecked,
+    copy.imagesNote,
+    copy.homeLink,
+  ];
+  for (const ev of EVENTS) {
+    bits.push(ev[lang].name, ev[lang].dates, ev[lang].text, ev[lang].linkLabel, ev[lang].town);
+  }
+  return bits;
+}
+
+async function assertEventsPagesJsOff() {
+  const dockerfile = readFileSync(join(root, 'Dockerfile'), 'utf8');
+  if (!dockerfile.includes('sabitia-bansko-razlog.html') || !dockerfile.includes('COPY en /static/en') || !dockerfile.includes('COPY img /static/img')) {
+    fail('Dockerfile COPY lines missing events page or img');
+  } else pass('Dockerfile COPY includes events HTML and img');
+
+  const sitemap = await (await fetch(`${base}/sitemap.xml`)).text();
+  for (const path of Object.values(EVENT_PATHS)) {
+    const loc = `https://vistavilla.estate${path}`;
+    if (!sitemap.includes(`<loc>${loc}</loc>`)) fail(`sitemap missing ${loc}`);
+    else if (!new RegExp(`<loc>${loc.replaceAll('/', '\\/')}<\\/loc>\\s*<lastmod>\\d{4}-\\d{2}-\\d{2}<\\/lastmod>`).test(sitemap)) {
+      fail(`sitemap ${path} missing lastmod`);
+    } else pass(`sitemap has ${path} with lastmod`);
+  }
+
+  for (const lang of ['bg', 'en']) {
+    const path = EVENT_PATHS[lang];
+    const res = await fetch(`${base}${path}`);
+    if (res.status !== 200) fail(`GET ${path} expected 200, got ${res.status}`);
+    else pass(`GET ${path} is 200`);
+    const html = await res.text();
+    if (!html.includes(`lang="${lang}"`)) fail(`${path} missing html lang=${lang}`);
+    const copy = EVENTS_PAGE[lang];
+    if (!html.includes(copy.titleTag) || !html.includes(copy.metaDescription)) fail(`${path} missing title/meta`);
+    else pass(`${path} title and meta in HTML`);
+    if (!html.includes(`rel="canonical" href="https://vistavilla.estate${path}"`)) fail(`${path} canonical`);
+    if (!html.includes(`hreflang="bg" href="https://vistavilla.estate${EVENT_PATHS.bg}"`)) fail(`${path} hreflang bg`);
+    if (!html.includes(`hreflang="en" href="https://vistavilla.estate${EVENT_PATHS.en}"`)) fail(`${path} hreflang en`);
+    if (!html.includes(`hreflang="x-default" href="https://vistavilla.estate${EVENT_PATHS.en}"`)) fail(`${path} hreflang x-default`);
+    else pass(`${path} canonical and reciprocal hreflang`);
+    if (html.includes('application/ld+json')) fail(`${path} must not have JSON-LD`);
+    else pass(`${path} has no structured data`);
+    const h1 = [...html.matchAll(/<h1\b/gi)];
+    if (h1.length !== 1) fail(`${path} expected 1 H1, got ${h1.length}`);
+    else pass(`${path} has one H1`);
+    for (const ev of EVENTS) {
+      if (!html.includes(`id="${ev.id}"`)) fail(`${path} missing #${ev.id}`);
+    }
+    pass(`${path} has six event anchors`);
+    if (!html.includes('target="_blank"') || !html.includes('rel="noopener"')) fail(`${path} official links need new tab + noopener`);
+    else pass(`${path} official links open in a new tab`);
+    const booking = lang === 'en' ? '/en/#booking' : '/#booking';
+    if (!html.includes(`href="${booking}"`)) fail(`${path} missing ${booking}`);
+    for (const snippet of visibleTextSnippets(lang)) {
+      if (!html.includes(snippet)) fail(`${path} missing text: ${snippet.slice(0, 48)}`);
+    }
+    pass(`${path} JS-off copy is in the HTML`);
+
+    const slash = await fetch(`${base}${path}/`, { redirect: 'manual' });
+    const locHeader = String(slash.headers.get('location') || '');
+    if (slash.status !== 301 || !locHeader.endsWith(path)) fail(`${path}/ redirect: ${slash.status} ${locHeader}`);
+    else pass(`${path}/ redirects to the clean URL`);
+
+    const filePath = lang === 'en' ? '/en/events-bansko-razlog.html' : '/sabitia-bansko-razlog.html';
+    const fileRes = await fetch(`${base}${filePath}`, { redirect: 'manual' });
+    const fileLoc = String(fileRes.headers.get('location') || '');
+    if (fileRes.status !== 301 || !fileLoc.endsWith(path)) fail(`${filePath} redirect: ${fileRes.status} ${fileLoc}`);
+    else pass(`${filePath} redirects to the clean URL`);
+  }
 }
 
 async function assertVista10BothLangs(browserInst) {
@@ -920,6 +1005,7 @@ await assertCanonicalHreflangReciprocal();
 await assertNoRelativeAssetsServed();
 await assertEnNo404Assets();
 await assertHeadPublicRoutes();
+await assertEventsPagesJsOff();
 assertConfigAreaSqm();
 assertHeroWebpRemoved();
 assertGalleryImagesUnique();
@@ -997,9 +1083,222 @@ const earlyTapDayIso = (() => {
 const browser = await chromium.launch({
   args: ['--host-resolver-rules=MAP admin.test 127.0.0.1'],
 });
+
+async function assertNoPageErrors(browserInst) {
+  for (const path of ['/', '/en/', EVENT_PATHS.bg, EVENT_PATHS.en]) {
+    const page = await browserInst.newPage();
+    const errors = [];
+    page.on('pageerror', (err) => errors.push(String(err)));
+    await page.goto(`${base}${path}`, { waitUntil: 'networkidle' });
+    if (errors.length) fail(`pageerror on ${path}: ${errors.join(' | ')}`);
+    else pass(`no pageerror on ${path}`);
+    await page.close();
+  }
+}
+
+await assertNoPageErrors(browser);
 await assertTitleDescH1StableAfterJs(browser);
 await assertVisibleHouseRules(browser, false);
 await assertVisibleHouseRules(browser, true);
+
+async function gotoPickerMonth(page, year, monthIndex) {
+  await page.locator('[data-date-trigger="hero-checkin"]').click();
+  await page.waitForSelector('#date-range-picker:not([hidden])');
+  for (let i = 0; i < 24; i += 1) {
+    const at = await page.evaluate(() => {
+      const label = document.getElementById('date-picker-month-label')?.textContent || '';
+      const first = document.querySelector('#date-picker-grid button[data-iso]')?.dataset.iso || '';
+      return { label, first };
+    });
+    if (at.first && at.first.startsWith(`${year}-${String(monthIndex + 1).padStart(2, '0')}`)) return;
+    const firstMonth = at.first ? Number(at.first.slice(5, 7)) - 1 : -1;
+    const firstYear = at.first ? Number(at.first.slice(0, 4)) : year;
+    const dir = firstYear > year || (firstYear === year && firstMonth > monthIndex) ? 'prev' : 'next';
+    await page.click(dir === 'prev' ? '#date-picker-prev' : '#date-picker-next');
+    await page.waitForTimeout(30);
+  }
+  throw new Error(`could not reach ${year}-${monthIndex + 1}`);
+}
+
+async function assertEventsCalendarAndLayout(browserInst) {
+  const wantCounts = { 0: 2, 5: 1, 6: 2, 7: 1, 2: 0 };
+  const page = await browserInst.newPage();
+  await page.goto(`${base}/`, { waitUntil: 'networkidle' });
+  await page.setViewportSize({ width: 412, height: 795 });
+  const counts = {};
+  for (const [month, n] of Object.entries(wantCounts)) {
+    await gotoPickerMonth(page, 2027, Number(month));
+    const info = await page.evaluate(() => {
+      const box = document.getElementById('date-picker-events');
+      const lines = [...document.querySelectorAll('#date-picker-events-list .date-picker__events-line')];
+      const focusable = [...document.querySelectorAll('#date-picker-events a, #date-picker-events button, #date-picker-events [tabindex]')];
+      return {
+        hidden: box?.hidden ?? true,
+        n: lines.length,
+        texts: lines.map((el) => el.textContent.trim()),
+        focusable: focusable.length,
+        heading: document.getElementById('date-picker-events-heading')?.textContent?.trim() || '',
+      };
+    });
+    counts[month] = info;
+    if (Number(month) === 2) {
+      if (!info.hidden || info.n !== 0) fail(`March calendar should have no event list: ${JSON.stringify(info)}`);
+      else pass('March calendar has no event list or empty space');
+    } else if (info.hidden || info.n !== n || info.focusable !== 0 || info.heading !== EVENTS_PAGE.bg.calendarHeading) {
+      fail(`calendar month ${Number(month) + 1} events: ${JSON.stringify(info)}`);
+    } else pass(`calendar ${Number(month) + 1}/2027 lists ${n} event(s)`);
+  }
+
+  const jan = counts[0];
+  if (!jan?.texts?.[0]?.includes('Старчевата') || !jan?.texts?.[1]?.includes('сноуборд')) {
+    fail(`January event lines: ${JSON.stringify(jan)}`);
+  }
+
+  await gotoPickerMonth(page, 2027, 0);
+  const firstDay = await page.evaluate(() => document.querySelector('#date-picker-grid button[data-iso]:not([disabled])')?.dataset.iso);
+  if (!firstDay) fail('no selectable day in January 2027');
+  else {
+    await page.click(`#date-picker-grid button[data-iso="${firstDay}"]`);
+    const afterPick = await page.evaluate(() => {
+      const box = document.getElementById('date-picker-events');
+      return { hidden: box?.hidden ?? true, n: document.querySelectorAll('#date-picker-events-list .date-picker__events-line').length };
+    });
+    if (!afterPick.hidden || afterPick.n !== 0) fail(`event list still visible after arrival: ${JSON.stringify(afterPick)}`);
+    else pass('event list hides after an arrival is picked');
+  }
+
+  await page.keyboard.press('Escape');
+  const closed = await page.evaluate(() => {
+    const card = document.querySelector('.booking-card');
+    const text = card?.innerText || '';
+    const picker = document.getElementById('date-range-picker');
+    return {
+      pickerHidden: picker?.hidden ?? true,
+      mentions: ['Старчевата', 'Nomad Fest', 'Pirin Ultra', 'събитие', 'Events in the area', 'Събития в района'].filter((s) => text.includes(s)),
+    };
+  });
+  if (!closed.pickerHidden || closed.mentions.length) fail(`closed booking card still mentions events: ${JSON.stringify(closed)}`);
+  else pass('closed booking card has no event copy');
+  await page.close();
+
+  const phone = await browserInst.newPage();
+  await phone.setViewportSize({ width: 360, height: 640 });
+  await phone.goto(`${base}/`, { waitUntil: 'networkidle' });
+  await gotoPickerMonth(phone, 2027, 0);
+  const vis = await phone.evaluate(() => {
+    const picker = document.getElementById('date-range-picker');
+    const south = document.getElementById('date-picker-south');
+    const days = [...document.querySelectorAll('#date-picker-grid button[data-iso]')];
+    const pr = picker.getBoundingClientRect();
+    const clippedDays = days.filter((d) => {
+      const r = d.getBoundingClientRect();
+      return r.bottom > pr.bottom + 1 || r.top < pr.top - 1 || r.height < 8;
+    }).length;
+    return {
+      clippedDays,
+      dayCount: days.length,
+      southScrolls: south ? south.scrollHeight > south.clientHeight + 1 : false,
+      bodyScroll: document.getElementById('date-picker-body')?.scrollHeight > document.getElementById('date-picker-body')?.clientHeight + 1,
+    };
+  });
+  if (vis.clippedDays > 0 || vis.dayCount < 28) fail(`360x640 days not fully visible: ${JSON.stringify(vis)}`);
+  else pass('360×640 calendar days stay visible with the event list');
+  await phone.close();
+
+  for (const { path, width, height, theme } of [
+    { path: EVENT_PATHS.bg, width: 360, height: 800, theme: 'light' },
+    { path: EVENT_PATHS.bg, width: 412, height: 800, theme: 'dark' },
+    { path: EVENT_PATHS.en, width: 1280, height: 900, theme: 'light' },
+    { path: '/', width: 360, height: 800, theme: 'light' },
+    { path: '/en/', width: 1280, height: 900, theme: 'dark' },
+  ]) {
+    const p = await browserInst.newPage();
+    await p.setViewportSize({ width, height });
+    await p.goto(`${base}${path}`, { waitUntil: 'networkidle' });
+    if (theme === 'light') await p.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+    const overflow = await p.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1);
+    if (overflow) fail(`sideways scroll at ${width} on ${path} ${theme}`);
+    else pass(`no sideways scroll at ${width} on ${path} (${theme})`);
+    await p.close();
+  }
+
+  const stay = await browserInst.newPage();
+  await stay.goto(`${base}${EVENT_PATHS.bg}`, { waitUntil: 'networkidle' });
+  await Promise.all([
+    stay.waitForURL((url) => new URL(url).pathname === '/' || new URL(url).hash === '#booking', { timeout: 15000 }),
+    stay.locator('#jazz-festival a[data-event-month]').click(),
+  ]);
+  await stay.waitForSelector('#date-range-picker:not([hidden])', { timeout: 10000 });
+  const opened = await stay.evaluate(() => {
+    const first = document.querySelector('#date-picker-grid button[data-iso]')?.dataset.iso || '';
+    const selected = [...document.querySelectorAll('#date-picker-grid button.cal-day--range-start')].map((b) => b.dataset.iso);
+    return { first, selected, hash: location.hash };
+  });
+  if (!opened.first.startsWith('2027-08') || opened.selected.length) {
+    fail(`jazz stay button should open August with no dates: ${JSON.stringify(opened)}`);
+  } else pass('event stay button opens the booking calendar on openMonth with no dates');
+  await stay.close();
+
+  const mod = await browserInst.newPage();
+  await mod.goto(`${base}${EVENT_PATHS.bg}`, { waitUntil: 'networkidle' });
+  const stored = await mod.evaluate(() => {
+    document.addEventListener('click', (e) => e.preventDefault(), true);
+    const a = document.querySelector('#jazz-festival a[data-event-month]');
+    if (!a) throw new Error('missing jazz stay link');
+    const extras = [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { button: 1 }];
+    for (const extra of extras) {
+      a.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, button: extra.button ?? 0, ...extra })
+      );
+    }
+    return sessionStorage.getItem('vistavilla_cal_month');
+  });
+  if (stored) fail(`modified click stored vistavilla_cal_month: ${stored}`);
+  else pass('Ctrl/Cmd/Shift/middle click does not store vistavilla_cal_month');
+  await mod.close();
+
+  for (const { width, height } of [
+    { width: 1280, height: 800 },
+    { width: 412, height: 795 },
+  ]) {
+    const p = await browserInst.newPage();
+    await p.setViewportSize({ width, height });
+    await p.goto(`${base}/`, { waitUntil: 'networkidle' });
+    await p.evaluate(() => {
+      const header = document.querySelector('.site-header');
+      const trigger = document.querySelector('[data-date-trigger="hero-checkin"]');
+      if (!trigger) return;
+      const hb = header?.getBoundingClientRect().bottom ?? 0;
+      window.scrollTo({ top: window.scrollY + trigger.getBoundingClientRect().top - hb - 8 });
+    });
+    await gotoPickerMonth(p, 2027, 7);
+    await p.waitForFunction(
+      () => document.getElementById('date-range-picker')?.dataset.scrollSettled === '1',
+      null,
+      { timeout: 5000 }
+    );
+    await p.evaluate(() => window.dispatchEvent(new Event('resize')));
+    await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const south = await p.evaluate(() => {
+      const el = document.getElementById('date-picker-south');
+      const picker = document.getElementById('date-range-picker');
+      const r = picker?.getBoundingClientRect();
+      return {
+        sh: el?.scrollHeight ?? 0,
+        ch: el?.clientHeight ?? 0,
+        pickerH: picker?.offsetHeight ?? 0,
+        maxH: picker?.style.maxHeight || '',
+        top: r ? Math.round(r.top) : 0,
+        vh: window.innerHeight,
+      };
+    });
+    if (south.sh > south.ch) fail(`August 2027 south scrolls at ${width}x${height}: ${JSON.stringify(south)}`);
+    else pass(`August 2027 south fits at ${width}x${height}`);
+    await p.close();
+  }
+}
+
+await assertEventsCalendarAndLayout(browser);
 await assertStoredLangIgnored(browser);
 await assertStaleStayDropped(browser);
 await assertClockFebNo300(browser);

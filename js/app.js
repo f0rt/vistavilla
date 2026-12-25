@@ -172,11 +172,14 @@ function applyLanguage(lang) {
   });
 
   const dict = t();
-  document.title = dict.metaTitle;
-  const metaDesc = document.querySelector('meta[name="description"]');
-  if (metaDesc) metaDesc.setAttribute('content', dict.metaDescription);
-  document.querySelector('meta[property="og:title"]')?.setAttribute('content', dict.metaTitle);
-  document.querySelector('meta[property="og:description"]')?.setAttribute('content', dict.metaDescription);
+  const isEventsPage = document.body?.dataset?.page === 'events';
+  if (!isEventsPage) {
+    document.title = dict.metaTitle;
+    const metaDesc = document.querySelector('meta[name="description"]');
+    if (metaDesc) metaDesc.setAttribute('content', dict.metaDescription);
+    document.querySelector('meta[property="og:title"]')?.setAttribute('content', dict.metaTitle);
+    document.querySelector('meta[property="og:description"]')?.setAttribute('content', dict.metaDescription);
+  }
 
   const compactHeaderLang = typeof window !== 'undefined' && window.matchMedia('(max-width: 400px)').matches;
   document.querySelectorAll('[data-lang-btn]').forEach((btn) => {
@@ -184,7 +187,17 @@ function applyLanguage(lang) {
     const inHeader = Boolean(btn.closest('.site-header'));
     const target = btn.getAttribute('data-lang-btn');
     btn.classList.toggle('is-current', isActive);
-    btn.setAttribute('href', langPagePath(target) + window.location.hash);
+    const rawHref = btn.getAttribute('href') || '';
+    let path = rawHref;
+    try {
+      path = new URL(rawHref, window.location.origin).pathname;
+    } catch (_) {
+      // keep raw
+    }
+    const homeSwitch = path === '/' || path === '/en' || path === '/en/';
+    if (homeSwitch) {
+      btn.setAttribute('href', langPagePath(target) + window.location.hash);
+    }
     btn.removeAttribute('aria-pressed');
     if (isActive) {
       btn.setAttribute('aria-current', 'page');
@@ -291,7 +304,8 @@ function applyLanguage(lang) {
     const idx = Number(heroOpen.getAttribute('data-open-lightbox')) || 0;
     heroCount.textContent = `${idx + 1} / ${GALLERY_PHOTOS.length}`;
   }
-  if (!document.getElementById('lightbox-backdrop').hidden) {
+  const lightbox = document.getElementById('lightbox-backdrop');
+  if (lightbox && !lightbox.hidden) {
     renderLightbox();
   }
   if (state.enquiryOpen) {
@@ -1132,12 +1146,24 @@ function clearEnquiryFormErrors() {
   setEnquiryDatesError('');
 }
 
-function scrollToHeroDatePicker() {
+const CAL_MONTH_KEY = 'vistavilla_cal_month';
+
+function consumeCalMonth() {
+  try {
+    const month = sessionStorage.getItem(CAL_MONTH_KEY);
+    if (month) sessionStorage.removeItem(CAL_MONTH_KEY);
+    return month && /^\d{4}-\d{2}$/.test(month) ? month : '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function scrollToHeroDatePicker(opts = {}) {
   showHeroDateError('');
   const trigger = document.querySelector('[data-date-trigger="hero-checkin"]');
   trigger?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   if (dateRangePicker) {
-    dateRangePicker.open('checkin');
+    dateRangePicker.open('checkin', opts);
   }
   trigger?.focus({ preventScroll: true });
 }
@@ -1392,6 +1418,7 @@ function openLightbox(index) {
   state.lightboxIdx = ((index % GALLERY_PHOTOS.length) + GALLERY_PHOTOS.length) % GALLERY_PHOTOS.length;
   const backdrop = document.getElementById('lightbox-backdrop');
   const dialog = document.getElementById('lightbox-dialog');
+  if (!backdrop || !dialog) return;
   backdrop.hidden = false;
   document.body.classList.add('no-scroll');
   updateMobileBarVisibility();
@@ -1401,7 +1428,7 @@ function openLightbox(index) {
 
 function closeLightbox() {
   const backdrop = document.getElementById('lightbox-backdrop');
-  if (backdrop.hidden) return;
+  if (!backdrop || backdrop.hidden) return;
   backdrop.hidden = true;
   document.body.classList.remove('no-scroll');
   updateMobileBarVisibility();
@@ -1420,10 +1447,12 @@ function renderLightbox() {
   const desc = state.lang === 'bg' ? photo.captionBg : photo.captionEn;
   const room = state.lang === 'bg' ? photo.roomBg : photo.roomEn;
 
-  img.src = photo.full;
-  img.alt = desc;
-  counter.textContent = `${state.lightboxIdx + 1} / ${GALLERY_PHOTOS.length}`;
-  caption.textContent = `${room} — ${desc}`;
+  if (img) {
+    img.src = photo.full;
+    img.alt = desc;
+  }
+  if (counter) counter.textContent = `${state.lightboxIdx + 1} / ${GALLERY_PHOTOS.length}`;
+  if (caption) caption.textContent = `${room} — ${desc}`;
 }
 
 function stepLightbox(delta) {
@@ -1582,9 +1611,10 @@ function initMobileMenu() {
 function updateMobileBarVisibility() {
   const bar = document.getElementById('mobile-bar');
   if (!bar) return;
-  const lightboxOpen = !document.getElementById('lightbox-backdrop').hidden;
-  const privacyOpen = !document.getElementById('privacy-backdrop').hidden;
-  const enquiryOpen = state.enquiryOpen || !document.getElementById('enquiry-backdrop')?.hidden;
+  const lightboxOpen = Boolean(document.getElementById('lightbox-backdrop') && !document.getElementById('lightbox-backdrop').hidden);
+  const privacyEl = document.getElementById('privacy-backdrop');
+  const privacyOpen = Boolean(privacyEl && !privacyEl.hidden);
+  const enquiryOpen = state.enquiryOpen || Boolean(document.getElementById('enquiry-backdrop') && !document.getElementById('enquiry-backdrop').hidden);
   const shouldHide = state.sheetOpen || enquiryOpen || lightboxOpen || privacyOpen || keyboardLikelyOpen;
   bar.classList.toggle('is-hidden', shouldHide);
   if (!shouldHide) syncInlineCtaMobileBar();
@@ -1661,6 +1691,7 @@ function openPrivacyModal() {
   state.lastFocused = document.activeElement;
   const backdrop = document.getElementById('privacy-backdrop');
   const dialog = document.getElementById('privacy-dialog');
+  if (!backdrop || !dialog) return;
   backdrop.hidden = false;
   document.body.classList.add('no-scroll');
   updateMobileBarVisibility();
@@ -1669,7 +1700,7 @@ function openPrivacyModal() {
 
 function closePrivacyModal() {
   const backdrop = document.getElementById('privacy-backdrop');
-  if (backdrop.hidden) return;
+  if (!backdrop || backdrop.hidden) return;
   backdrop.hidden = true;
   document.body.classList.remove('no-scroll');
   updateMobileBarVisibility();
@@ -2015,6 +2046,20 @@ function initEvents() {
       persistStay();
     });
   });
+  document.addEventListener('click', (e) => {
+    const stay = e.target.closest('a[data-event-month]');
+    if (!stay) return;
+    const month = stay.getAttribute('data-event-month');
+    if (!month) return;
+    const plainLeft =
+      e.button === 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey;
+    if (!plainLeft) return;
+    try {
+      sessionStorage.setItem(CAL_MONTH_KEY, month);
+    } catch (_) {
+      // ignore
+    }
+  });
   window.addEventListener('pagehide', persistStay);
 
   // Synced date fields
@@ -2262,16 +2307,16 @@ function initEvents() {
   // Global keyboard shortcuts (Escape, Lightbox arrows)
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-      if (!lbBackdrop.hidden) closeLightbox();
-      else if (!document.getElementById('enquiry-backdrop').hidden) closeEnquiryModal();
-      else if (!privacyBackdrop.hidden) closePrivacyModal();
+      if (lbBackdrop && !lbBackdrop.hidden) closeLightbox();
+      else if (document.getElementById('enquiry-backdrop') && !document.getElementById('enquiry-backdrop').hidden) closeEnquiryModal();
+      else if (privacyBackdrop && !privacyBackdrop.hidden) closePrivacyModal();
       else if (state.sheetOpen) closeBookingSheet();
       else if (guestsPopover && !guestsPopover.hidden) {
         guestsPopover.hidden = true;
         guestsTrigger?.setAttribute('aria-expanded', 'false');
         guestsTrigger?.focus();
       }
-    } else if (!lbBackdrop.hidden) {
+    } else if (lbBackdrop && !lbBackdrop.hidden) {
       if (e.key === 'ArrowLeft') stepLightbox(-1);
       else if (e.key === 'ArrowRight') stepLightbox(1);
     }
@@ -2393,9 +2438,17 @@ function bootstrap() {
   initInlineCtaObserver();
   initEnquiryFormFocusScroll();
   initMobileMenu();
-  void loadBookingApi();
+  const hasBooking = Boolean(document.getElementById('booking'));
+  if (hasBooking) {
+    void loadBookingApi();
+  }
 
+  const calMonth = consumeCalMonth();
   restoreStay();
+  if (calMonth) {
+    state.checkin = '';
+    state.checkout = '';
+  }
   if (state.promoCode) {
     const promoInput = document.getElementById('promo-code');
     if (promoInput) promoInput.value = state.promoCode;
@@ -2408,6 +2461,13 @@ function bootstrap() {
     const co = state.checkout;
     syncDates('checkin', ci, { skipCheckoutSuggest: true });
     if (co) syncDates('checkout', co, { skipCheckoutSuggest: true });
+  } else if (calMonth) {
+    syncDates('checkin', '', { clearCheckout: true, skipCheckoutSuggest: true });
+  }
+  if (hasBooking && calMonth) {
+    window.requestAnimationFrame(() => {
+      scrollToHeroDatePicker({ month: calMonth });
+    });
   }
 }
 

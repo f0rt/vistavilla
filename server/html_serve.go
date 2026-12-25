@@ -63,9 +63,55 @@ func removeTrailingSlashKeepingEnglish() echo.MiddlewareFunc {
 	return middleware.RemoveTrailingSlashWithConfig(middleware.TrailingSlashConfig{
 		Skipper: func(c echo.Context) bool {
 			p := originalURLPath(c.Request())
-			return p == "/en" || p == "/en/"
+			if p == "/en" || p == "/en/" {
+				return true
+			}
+			method := c.Request().Method
+			if method != http.MethodGet && method != http.MethodHead {
+				return false
+			}
+			if !strings.HasSuffix(p, "/") || p == "/" {
+				return false
+			}
+			trimmed := strings.TrimSuffix(p, "/")
+			page, ok := lookupPublicPageByPath(trimmed)
+			return ok && page.Path == trimmed
 		},
 	})
+}
+
+type publicHTMLPage struct {
+	Path string
+	File string
+	Lang string
+}
+
+func publicHTMLPages() []publicHTMLPage {
+	return []publicHTMLPage{
+		{Path: "/", File: "index.html", Lang: "bg"},
+		{Path: "/en/", File: "en/index.html", Lang: "en"},
+		{Path: "/sabitia-bansko-razlog", File: "sabitia-bansko-razlog.html", Lang: "bg"},
+		{Path: "/en/events-bansko-razlog", File: "en/events-bansko-razlog.html", Lang: "en"},
+	}
+}
+
+func lookupPublicPageByPath(path string) (publicHTMLPage, bool) {
+	for _, p := range publicHTMLPages() {
+		if p.Path == path {
+			return p, true
+		}
+	}
+	return publicHTMLPage{}, false
+}
+
+func lookupPublicPageByFile(urlPath string) (publicHTMLPage, bool) {
+	clean := strings.TrimPrefix(urlPath, "/")
+	for _, p := range publicHTMLPages() {
+		if p.File == clean {
+			return p, true
+		}
+	}
+	return publicHTMLPage{}, false
 }
 
 func registerPublicStatic(e *echo.Echo, staticRoot string) {
@@ -81,26 +127,30 @@ func registerPublicStatic(e *echo.Echo, staticRoot string) {
 
 func servePublic(root string, c echo.Context) error {
 	orig := originalURLPath(c.Request())
-	switch orig {
-	case "/index.html":
-		return redirectKeepQuery(c, "/")
-	case "/en/index.html":
+	if orig == "/en" {
 		return redirectKeepQuery(c, "/en/")
-	case "/en":
-		return redirectKeepQuery(c, "/en/")
+	}
+	if page, ok := lookupPublicPageByFile(orig); ok && orig != page.Path {
+		return redirectKeepQuery(c, page.Path)
+	}
+	if strings.HasSuffix(orig, "/") && orig != "/" {
+		trimmed := strings.TrimSuffix(orig, "/")
+		if page, ok := lookupPublicPageByPath(trimmed); ok && page.Path == trimmed {
+			return redirectKeepQuery(c, page.Path)
+		}
 	}
 
 	path := c.Request().URL.Path
-	if orig == "/en/" || path == "/en" && strings.HasPrefix(orig, "/en/") {
-		return servePageHTML(root, "en/index.html", c)
+	if page, ok := lookupPublicPageByPath(orig); ok {
+		return servePageHTML(root, page.File, page.Lang, c)
 	}
-	if orig == "/" || path == "/" {
-		return servePageHTML(root, "index.html", c)
+	if page, ok := lookupPublicPageByPath(path); ok {
+		return servePageHTML(root, page.File, page.Lang, c)
 	}
 	return staticFile(root, c)
 }
 
-func servePageHTML(root, rel string, c echo.Context) error {
+func servePageHTML(root, rel, lang string, c echo.Context) error {
 	full := filepath.Join(root, filepath.FromSlash(rel))
 	raw, err := os.ReadFile(full)
 	if err != nil {
@@ -110,9 +160,11 @@ func servePageHTML(root, rel string, c echo.Context) error {
 	if err != nil {
 		return err
 	}
-	lang := "bg"
-	if strings.HasPrefix(filepath.ToSlash(rel), "en/") {
-		lang = "en"
+	if lang == "" {
+		lang = "bg"
+		if strings.HasPrefix(filepath.ToSlash(rel), "en/") {
+			lang = "en"
+		}
 	}
 	body := rewriteHTMLPrices(string(raw), rates, nowSofia(), lang)
 	c.Response().Header().Set("Cache-Control", "no-cache")

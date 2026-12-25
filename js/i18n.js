@@ -444,6 +444,7 @@ export const TRANSLATIONS = {
       'Vista Villa (Вила Виста) е етаж от къща със самостоятелен вход в Катарино, до Разлог и Банско. Комплекс Катарино, общ. Разлог — на около 12 км от гондолата в Банско.',
     locationComplexNote:
       'В комплекса (платено, при хотела): термални басейни и зареждане за електромобили. Наличността не е гарантирана.',
+    eventsHomeLink: 'Събития край Банско и Разлог',
     openGoogleMaps: 'Отвори в Google Maps',
     openGoogleDirections: 'Упътване',
     opensInNewTab: 'отваря се в нов раздел',
@@ -830,6 +831,7 @@ export const TRANSLATIONS = {
       'Vista Villa is a floor of a house with its own entrance in Katarino, near Razlog and Bansko. Katarino complex, Razlog — about 12 km from the Bansko ski gondola.',
     locationComplexNote:
       'In the complex (paid, at the hotel): thermal pools and EV charging. Availability is not guaranteed.',
+    eventsHomeLink: 'Events near Bansko and Razlog',
     openGoogleMaps: 'Open in Google Maps',
     openGoogleDirections: 'Directions',
     opensInNewTab: 'opens in new tab',
