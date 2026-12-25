@@ -12,6 +12,7 @@ import {
 } from '../js/pricing.js';
 import { HOUSE_RULES_LIST } from '../js/i18n.js';
 import { EVENTS, EVENTS_PAGE } from '../js/events-data.js';
+import { GUIDE_PAGES } from '../js/guide-pages.js';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const artifactsDir = '/opt/cursor/artifacts';
@@ -756,7 +757,18 @@ async function assertCanonicalHreflangReciprocal() {
 }
 
 async function assertNoRelativeAssetsServed() {
-  for (const path of ['/', '/en/', '/sabitia-bansko-razlog', '/en/events-bansko-razlog']) {
+  for (const path of [
+    '/',
+    '/en/',
+    '/sabitia-bansko-razlog',
+    '/en/events-bansko-razlog',
+    '/ski-bansko-katarino',
+    '/en/skiing-bansko-katarino',
+    '/kak-da-stignete-ot-sofia',
+    '/en/getting-here-from-sofia',
+    '/sedmichen-i-mesechen-prestoy',
+    '/en/weekly-and-monthly-stays',
+  ]) {
     const html = await (await fetch(`${base}${path}`)).text();
     const hits = hasRelativeAsset(html);
     if (hits.length) fail(`relative assets on ${path}: ${hits.slice(0, 5).join(', ')}`);
@@ -841,9 +853,16 @@ function visibleTextSnippets(lang) {
 
 async function assertEventsPagesJsOff() {
   const dockerfile = readFileSync(join(root, 'Dockerfile'), 'utf8');
-  if (!dockerfile.includes('sabitia-bansko-razlog.html') || !dockerfile.includes('COPY en /static/en') || !dockerfile.includes('COPY img /static/img')) {
-    fail('Dockerfile COPY lines missing events page or img');
-  } else pass('Dockerfile COPY includes events HTML and img');
+  if (
+    !dockerfile.includes('sabitia-bansko-razlog.html') ||
+    !dockerfile.includes('ski-bansko-katarino.html') ||
+    !dockerfile.includes('kak-da-stignete-ot-sofia.html') ||
+    !dockerfile.includes('sedmichen-i-mesechen-prestoy.html') ||
+    !dockerfile.includes('COPY en /static/en') ||
+    !dockerfile.includes('COPY img /static/img')
+  ) {
+    fail('Dockerfile COPY lines missing events/guide pages or img');
+  } else pass('Dockerfile COPY includes events and guide HTML and img');
 
   const sitemap = await (await fetch(`${base}/sitemap.xml`)).text();
   for (const path of Object.values(EVENT_PATHS)) {
@@ -897,6 +916,94 @@ async function assertEventsPagesJsOff() {
     const fileLoc = String(fileRes.headers.get('location') || '');
     if (fileRes.status !== 301 || !fileLoc.endsWith(path)) fail(`${filePath} redirect: ${fileRes.status} ${fileLoc}`);
     else pass(`${filePath} redirects to the clean URL`);
+  }
+}
+
+async function assertGuidePagesJsOff() {
+  const sitemap = await (await fetch(`${base}/sitemap.xml`)).text();
+  for (const g of GUIDE_PAGES) {
+    for (const lang of ['bg', 'en']) {
+      const copy = g[lang];
+      const path = copy.slug;
+      const loc = `https://vistavilla.estate${path}`;
+      if (!sitemap.includes(`<loc>${loc}</loc>`)) fail(`sitemap missing ${loc}`);
+      else if (!new RegExp(`<loc>${loc.replaceAll('/', '\\/')}<\\/loc>\\s*<lastmod>\\d{4}-\\d{2}-\\d{2}<\\/lastmod>`).test(sitemap)) {
+        fail(`sitemap ${path} missing lastmod`);
+      } else pass(`sitemap has ${path} with lastmod`);
+
+      const res = await fetch(`${base}${path}`);
+      if (res.status !== 200) fail(`GET ${path} expected 200, got ${res.status}`);
+      else pass(`GET ${path} is 200`);
+      const html = await res.text();
+      if (!html.includes(`lang="${lang}"`)) fail(`${path} missing html lang=${lang}`);
+      const titleNeedle = copy.titleTag.replace(/&/g, '&amp;');
+      if (!html.includes(titleNeedle) || !html.includes(copy.metaDescription)) fail(`${path} missing title/meta`);
+      else pass(`${path} title and meta in HTML`);
+      if (!html.includes(`rel="canonical" href="https://vistavilla.estate${path}"`)) fail(`${path} canonical`);
+      if (!html.includes(`hreflang="bg" href="https://vistavilla.estate${g.bg.slug}"`)) fail(`${path} hreflang bg`);
+      if (!html.includes(`hreflang="en" href="https://vistavilla.estate${g.en.slug}"`)) fail(`${path} hreflang en`);
+      if (!html.includes(`hreflang="x-default" href="https://vistavilla.estate${g.en.slug}"`)) fail(`${path} hreflang x-default`);
+      else pass(`${path} canonical and reciprocal hreflang`);
+      if (html.includes('application/ld+json') || /faqpage/i.test(html)) fail(`${path} must not have JSON-LD or FAQ schema`);
+      else pass(`${path} has no villa/FAQ structured data`);
+      const h1 = [...html.matchAll(/<h1\b/gi)];
+      if (h1.length !== 1) fail(`${path} expected 1 H1, got ${h1.length}`);
+      if (!html.includes(`>${copy.h1}<`)) fail(`${path} missing H1 text`);
+      else pass(`${path} has one H1`);
+      const booking = copy.bookingHref;
+      if (!html.includes(`href="${booking}"`)) fail(`${path} missing ${booking}`);
+      if (html.includes('data-event-month')) fail(`${path} booking CTA must not open the calendar`);
+      const cta = html.match(/id="guide-closing-cta"[^>]*>/);
+      if (cta && /data-event-month/.test(cta[0])) fail(`${path} CTA opens calendar`);
+      const readable = html
+        .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+        .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+        .replace(/<[^>]+>/g, '');
+      for (const snippet of [
+        copy.h1,
+        ...copy.intro,
+        copy.faqHeading,
+        ...copy.faq.flatMap((item) => [item.q, item.a]),
+        copy.closingLead,
+        copy.closingCta,
+        ...copy.sections.flatMap((sec) => [
+          sec.heading,
+          ...sec.blocks.flatMap((b) => (b.type === 'p' ? [b.text] : b.items)),
+        ]),
+      ]) {
+        if (!readable.includes(snippet)) fail(`${path} missing text: ${snippet.slice(0, 64)}`);
+      }
+      pass(`${path} JS-off copy is in the HTML`);
+      if (html.includes('https://banskoski.com') || html.includes('https://bgtoll.bg') || html.includes('https://centralnaavtogara.bg') || html.includes('https://razpisanie.bdz.bg')) {
+        if (!html.includes('target="_blank"') || !html.includes('rel="noopener"')) fail(`${path} site links need new tab + noopener`);
+      }
+      const slash = await fetch(`${base}${path}/`, { redirect: 'manual' });
+      const locHeader = String(slash.headers.get('location') || '');
+      if (slash.status !== 301 || !locHeader.endsWith(path)) fail(`${path}/ redirect: ${slash.status} ${locHeader}`);
+      else pass(`${path}/ redirects to the clean URL`);
+      const filePath = `/${copy.out}`;
+      const fileRes = await fetch(`${base}${filePath}`, { redirect: 'manual' });
+      const fileLoc = String(fileRes.headers.get('location') || '');
+      if (fileRes.status !== 301 || !fileLoc.endsWith(path)) fail(`${filePath} redirect: ${fileRes.status} ${fileLoc}`);
+      else pass(`${filePath} redirects to the clean URL`);
+    }
+  }
+
+  const homeBg = await (await fetch(`${base}/`)).text();
+  const homeEn = await (await fetch(`${base}/en/`)).text();
+  for (const [label, html, lang] of [
+    ['BG home', homeBg, 'bg'],
+    ['EN home', homeEn, 'en'],
+  ]) {
+    const locEvents = html.match(/id="location"[\s\S]*?class="events-page-link"[^>]*>[\s\S]*?<\/a>/);
+    if (!locEvents) fail(`${label} missing location events link`);
+    else if (locEvents[0].includes('data-footer-guide')) fail(`${label} location events link should stay events-only`);
+    for (const g of GUIDE_PAGES) {
+      if (!html.includes(`data-footer-guide="${g.id}"`)) fail(`${label} footer missing ${g.id}`);
+      if (!html.includes(g[lang].h1)) fail(`${label} footer missing H1 ${g[lang].h1}`);
+    }
+    if (!html.includes('data-footer-guide="events"')) fail(`${label} footer missing events link`);
+    else pass(`${label} footer has events + three guide links`);
   }
 }
 
@@ -1006,6 +1113,7 @@ await assertNoRelativeAssetsServed();
 await assertEnNo404Assets();
 await assertHeadPublicRoutes();
 await assertEventsPagesJsOff();
+await assertGuidePagesJsOff();
 assertConfigAreaSqm();
 assertHeroWebpRemoved();
 assertGalleryImagesUnique();
@@ -1085,7 +1193,13 @@ const browser = await chromium.launch({
 });
 
 async function assertNoPageErrors(browserInst) {
-  for (const path of ['/', '/en/', EVENT_PATHS.bg, EVENT_PATHS.en]) {
+  for (const path of [
+    '/',
+    '/en/',
+    EVENT_PATHS.bg,
+    EVENT_PATHS.en,
+    ...GUIDE_PAGES.flatMap((g) => [g.bg.slug, g.en.slug]),
+  ]) {
     const page = await browserInst.newPage();
     const errors = [];
     page.on('pageerror', (err) => errors.push(String(err)));
@@ -1211,6 +1325,9 @@ async function assertEventsCalendarAndLayout(browserInst) {
     { path: EVENT_PATHS.en, width: 1280, height: 900, theme: 'light' },
     { path: '/', width: 360, height: 800, theme: 'light' },
     { path: '/en/', width: 1280, height: 900, theme: 'dark' },
+    { path: '/ski-bansko-katarino', width: 360, height: 800, theme: 'light' },
+    { path: '/en/weekly-and-monthly-stays', width: 412, height: 800, theme: 'dark' },
+    { path: '/kak-da-stignete-ot-sofia', width: 1280, height: 900, theme: 'light' },
   ]) {
     const p = await browserInst.newPage();
     await p.setViewportSize({ width, height });
@@ -1298,7 +1415,204 @@ async function assertEventsCalendarAndLayout(browserInst) {
   }
 }
 
+async function mockHolidayPromoRoute(route) {
+  await route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      active: true,
+      perNight: 50,
+      until: '2027-01-31',
+      minNights: 2,
+      minLeadDays: 4,
+      stacksWithCode: true,
+    }),
+  });
+}
+
+async function assertCalendarFixesABC(browserInst) {
+  const carnival = await browserInst.newPage();
+  await carnival.setViewportSize({ width: 412, height: 795 });
+  await carnival.route('**/api/promo', mockHolidayPromoRoute);
+  await carnival.goto(`${base}${EVENT_PATHS.bg}`, { waitUntil: 'networkidle' });
+  await carnival.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+  await Promise.all([
+    carnival.waitForURL((url) => new URL(url).pathname === '/' || new URL(url).hash === '#booking', { timeout: 15000 }),
+    carnival.locator('#starchevata a[data-event-month]').click(),
+  ]);
+  await carnival.waitForSelector('#date-range-picker:not([hidden])', { timeout: 10000 });
+  await carnival.waitForFunction(
+    () =>
+      window.__vistavillaBooking?.getAvailability?.().loaded === true &&
+      document.getElementById('date-range-picker')?.dataset.scrollSettled === '1',
+    null,
+    { timeout: 15000 },
+  );
+  await carnival.waitForFunction(
+    () => {
+      const box = document.getElementById('date-picker-events');
+      return box && !box.hidden && box.querySelectorAll('.date-picker__events-line').length >= 2;
+    },
+    null,
+    { timeout: 8000 },
+  );
+  const pinAudit = await carnival.evaluate(() => {
+    const headerBottom = document.querySelector('.site-header')?.getBoundingClientRect().bottom ?? 0;
+    const fields = document.getElementById('date-picker-anchor')?.getBoundingClientRect();
+    const picker = document.getElementById('date-range-picker')?.getBoundingClientRect();
+    const south = document.getElementById('date-picker-south');
+    const legend = document.getElementById('date-picker-legend')?.getBoundingClientRect();
+    const events = document.getElementById('date-picker-events')?.getBoundingClientRect();
+    const lines = [...document.querySelectorAll('#date-picker-events-list .date-picker__events-line')].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { top: r.top, bottom: r.bottom, text: el.textContent };
+    });
+    const promo = document.getElementById('booking-promo-callout');
+    return {
+      promoShown: Boolean(promo && !promo.hidden),
+      fieldTop: fields?.top ?? -1,
+      headerBottom,
+      fieldDelta: (fields?.top ?? 0) - headerBottom,
+      pickerBottom: picker?.bottom ?? 0,
+      vh: window.innerHeight,
+      southScrolls: south ? south.scrollHeight > south.clientHeight + 1 : true,
+      legendInView: legend ? legend.top >= 0 && legend.bottom <= window.innerHeight + 1 : false,
+      eventsInView: events ? events.top >= 0 && events.bottom <= window.innerHeight + 1 : false,
+      lines,
+      month: document.querySelector('#date-picker-grid button[data-iso]')?.dataset.iso || '',
+    };
+  });
+  const pinOk =
+    pinAudit.promoShown &&
+    pinAudit.month.startsWith('2027-01') &&
+    pinAudit.fieldDelta >= 0 &&
+    pinAudit.fieldDelta <= 24 &&
+    !pinAudit.southScrolls &&
+    pinAudit.legendInView &&
+    pinAudit.eventsInView &&
+    pinAudit.lines.length >= 2 &&
+    pinAudit.lines.every((l) => l.top >= 0 && l.bottom <= pinAudit.vh + 1);
+  if (!pinOk) fail(`Fix 5a carnival January pin at 412x795: ${JSON.stringify(pinAudit)}`);
+  else pass('Fix 5a: event-open calendar pins date fields under header; January list and legend fit');
+  await carnival.close();
+
+  const a11y = await browserInst.newPage();
+  await a11y.setViewportSize({ width: 390, height: 800 });
+  await a11y.goto(`${base}/en/`, { waitUntil: 'networkidle' });
+  await a11y.waitForFunction(
+    () => window.__vistavillaBooking?.getAvailability?.().loaded === true,
+    { timeout: 8000 },
+  );
+  await a11y.click('[data-date-trigger="hero-checkin"]');
+  await a11y.waitForSelector('#date-range-picker:not([hidden])');
+  await a11y.waitForFunction(
+    () => document.querySelector('#date-range-picker button[data-iso]:not([disabled])'),
+    { timeout: 8000 },
+  );
+  const pickIso = await a11y.evaluate(() => document.querySelector('#date-range-picker button[data-iso]:not([disabled])')?.dataset.iso);
+  await a11y.locator(`#date-range-picker button[data-iso="${pickIso}"]`).click({ force: true });
+  await a11y.waitForTimeout(80);
+  const labels = await a11y.evaluate((iso) => {
+    const next = (() => {
+      const d = new Date(`${iso}T00:00:00Z`);
+      d.setUTCDate(d.getUTCDate() + 1);
+      return d.toISOString().slice(0, 10);
+    })();
+    const arrival = document.querySelector(`#date-range-picker button[data-iso="${iso}"]`)?.getAttribute('aria-label') || '';
+    const minStay = document.querySelector(`#date-range-picker button[data-iso="${next}"]`)?.getAttribute('aria-label') || '';
+    const unavailable = [...document.querySelectorAll('#date-range-picker button.cal-day--unavailable')].slice(0, 8).map((b) => b.getAttribute('aria-label') || '');
+    return { arrival, minStay, unavailable, next };
+  }, pickIso);
+  const arrivalOk = /selected arrival|избрано пристигане/i.test(labels.arrival);
+  const minOk = /2-night minimum|минимум 2 нощувки/i.test(labels.minStay);
+  const pastOnArrival = /past or too soon|минала или твърде скоро/i.test(labels.arrival + ' ' + labels.minStay);
+  const reasonOnUnavailable = labels.unavailable.some((a) => /past or too soon|минала или твърде скоро/i.test(a));
+  if (!arrivalOk || !minOk || pastOnArrival || reasonOnUnavailable) {
+    fail(`Fix 5b arrival/min-stay aria: ${JSON.stringify(labels)}`);
+  } else pass('Fix 5b: arrival and next-day aria labels; unavailable days have no extra reason');
+  await a11y.keyboard.press('Escape');
+  await a11y.close();
+
+  const focusPage = await browserInst.newPage();
+  await focusPage.goto(`${base}/`, { waitUntil: 'networkidle' });
+  await focusPage.waitForFunction(
+    () => window.__vistavillaBooking?.getAvailability?.().loaded === true,
+    { timeout: 8000 },
+  );
+  await focusPage.click('[data-date-trigger="hero-checkin"]');
+  await focusPage.waitForSelector('#date-range-picker:not([hidden])');
+  await focusPage.waitForFunction(
+    () => document.activeElement?.matches?.('#date-range-picker button[data-iso]:not([disabled])'),
+    { timeout: 8000 },
+  );
+  const focused = await focusPage.evaluate(() => ({
+    iso: document.activeElement?.dataset?.iso || '',
+    disabled: Boolean(document.activeElement?.disabled),
+  }));
+  if (!focused.iso || focused.disabled) fail(`Fix 5c initial focus: ${JSON.stringify(focused)}`);
+  else pass('Fix 5c: keyboard focus moves to the first pickable day');
+  await focusPage.keyboard.press('Escape');
+  const back = await focusPage.evaluate(() => document.activeElement?.getAttribute('data-date-trigger') || '');
+  if (back !== 'hero-checkin') fail(`Fix 5c Escape focus: ${back}`);
+  else pass('Fix 5c: Escape returns focus to the date field');
+  await focusPage.close();
+
+  const touchCtx = await browserInst.newContext({
+    viewport: { width: 412, height: 795 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const touch = await touchCtx.newPage();
+  await touch.goto(`${base}/`, { waitUntil: 'networkidle' });
+  await touch.waitForFunction(
+    () => window.__vistavillaBooking?.getAvailability?.().loaded === true,
+    { timeout: 8000 },
+  );
+  await touch.evaluate(() => {
+    const root = document.documentElement;
+    const prev = root.style.scrollBehavior;
+    root.style.scrollBehavior = 'auto';
+    const header = document.querySelector('.site-header');
+    const trigger = document.querySelector('[data-date-trigger="hero-checkin"]');
+    const hb = header?.getBoundingClientRect().bottom ?? 0;
+    window.scrollTo({ top: window.scrollY + trigger.getBoundingClientRect().top - hb - 12, behavior: 'auto' });
+    root.style.scrollBehavior = prev;
+  });
+  await touch.waitForTimeout(50);
+  const beforeY = await touch.evaluate(() => window.scrollY);
+  try {
+    await touch.evaluate(() => {
+      const btn = document.querySelector('[data-date-trigger="hero-checkin"]');
+      const at = { bubbles: true, cancelable: true, pointerType: 'touch' };
+      btn.dispatchEvent(new PointerEvent('pointerdown', at));
+      btn.dispatchEvent(new PointerEvent('pointerup', at));
+      btn.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+    await touch.waitForSelector('#date-range-picker:not([hidden])', { timeout: 8000 });
+    await touch.waitForTimeout(200);
+    const afterY = await touch.evaluate(() => window.scrollY);
+    if (Math.abs(afterY - beforeY) > 8) fail(`Fix 5c touch open scrolled the page: ${beforeY} → ${afterY}`);
+    else pass('Fix 5c: touch open does not scroll the page away');
+    await touch.goto(`${base}/sabitia-bansko-razlog`, { waitUntil: 'networkidle' });
+    await touch.locator('#starchevata a[data-event-month]').tap();
+    await touch.waitForSelector('#date-range-picker:not([hidden])', { timeout: 10000 });
+    await touch.waitForFunction(
+      () => window.__vistavillaBooking?.getAvailability?.().loaded === true,
+      null,
+      { timeout: 15000 },
+    );
+    await touch.waitForTimeout(400);
+    const focusedDay = await touch.evaluate(() => document.activeElement?.dataset?.iso || '');
+    if (focusedDay) fail(`Fix 5c: event open on touch highlights ${focusedDay} as if it were chosen`);
+    else pass('Fix 5c: event open on touch does not highlight a day');
+  } catch (err) {
+    fail(`Fix 5c touch open: ${err.message || err}`);
+  }
+  await touchCtx.close();
+}
+
 await assertEventsCalendarAndLayout(browser);
+await assertCalendarFixesABC(browser);
 await assertStoredLangIgnored(browser);
 await assertStaleStayDropped(browser);
 await assertClockFebNo300(browser);
@@ -5546,6 +5860,10 @@ async function assertEnquiry422TopPlacement(browserInst) {
   if (res.status() !== 422) {
     fail(`Check 19 enquiry 422 expected, got ${res.status()}`);
   } else {
+    await page.waitForFunction(
+      () => document.getElementById('err-enquiry-dates')?.classList.contains('is-visible'),
+      { timeout: 4000 },
+    );
     const placement = await page.evaluate(() => {
       const err = document.getElementById('err-enquiry-dates');
       const summary = document.getElementById('enquiry-booking-summary');

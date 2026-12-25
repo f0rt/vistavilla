@@ -98,7 +98,7 @@ func TestHeadPublicOK(t *testing.T) {
 
 func TestHTMLNoRelativeAssets(t *testing.T) {
 	e := newStaticRouter(t)
-	for _, path := range []string{"/", "/en/"} {
+	for _, path := range []string{"/", "/en/", "/ski-bansko-katarino", "/en/weekly-and-monthly-stays"} {
 		rec := doReq(e, http.MethodGet, path)
 		require.Equal(t, http.StatusOK, rec.Code, path)
 		body := rec.Body.String()
@@ -170,8 +170,15 @@ func TestSitemapHreflangLastmod(t *testing.T) {
 	require.Contains(t, body, "<loc>https://vistavilla.estate/en/</loc>")
 	require.Contains(t, body, "<loc>https://vistavilla.estate/sabitia-bansko-razlog</loc>")
 	require.Contains(t, body, "<loc>https://vistavilla.estate/en/events-bansko-razlog</loc>")
+	require.Contains(t, body, "<loc>https://vistavilla.estate/ski-bansko-katarino</loc>")
+	require.Contains(t, body, "<loc>https://vistavilla.estate/en/skiing-bansko-katarino</loc>")
+	require.Contains(t, body, "<loc>https://vistavilla.estate/kak-da-stignete-ot-sofia</loc>")
+	require.Contains(t, body, "<loc>https://vistavilla.estate/en/getting-here-from-sofia</loc>")
+	require.Contains(t, body, "<loc>https://vistavilla.estate/sedmichen-i-mesechen-prestoy</loc>")
+	require.Contains(t, body, "<loc>https://vistavilla.estate/en/weekly-and-monthly-stays</loc>")
 	require.Regexp(t, regexp.MustCompile(`<loc>https://vistavilla.estate/sabitia-bansko-razlog</loc>\s*<lastmod>\d{4}-\d{2}-\d{2}</lastmod>`), body)
 	require.Regexp(t, regexp.MustCompile(`<loc>https://vistavilla.estate/en/events-bansko-razlog</loc>\s*<lastmod>\d{4}-\d{2}-\d{2}</lastmod>`), body)
+	require.Regexp(t, regexp.MustCompile(`<loc>https://vistavilla.estate/ski-bansko-katarino</loc>\s*<lastmod>\d{4}-\d{2}-\d{2}</lastmod>`), body)
 	require.Contains(t, body, `hreflang="bg"`)
 	require.Contains(t, body, `hreflang="en"`)
 	require.Contains(t, body, `hreflang="x-default"`)
@@ -309,6 +316,9 @@ func TestDockerfileCopiesEnglishPage(t *testing.T) {
 	docker := string(df)
 	require.Contains(t, docker, "COPY en /static/en")
 	require.Contains(t, docker, "sabitia-bansko-razlog.html")
+	require.Contains(t, docker, "ski-bansko-katarino.html")
+	require.Contains(t, docker, "kak-da-stignete-ot-sofia.html")
+	require.Contains(t, docker, "sedmichen-i-mesechen-prestoy.html")
 	require.Contains(t, docker, "COPY img /static/img")
 }
 
@@ -354,6 +364,108 @@ func TestEventsPagesServed(t *testing.T) {
 	require.Contains(t, enBody, "Starchevata International Kukeri Carnival")
 }
 
+func TestGuidePagesServed(t *testing.T) {
+	e := newStaticRouter(t)
+	cases := []struct {
+		path     string
+		lang     string
+		h1       string
+		title    string
+		canonical string
+		alt      string
+		booking  string
+		snippet  string
+		linkHost string
+	}{
+		{
+			path: "/ski-bansko-katarino", lang: "bg",
+			h1: "Ски в Банско с настаняване в Катарино",
+			title: "Ски в Банско с настаняване в Катарино | Vista Villa",
+			canonical: "https://vistavilla.estate/ski-bansko-katarino",
+			alt: "https://vistavilla.estate/en/skiing-bansko-katarino",
+			booking: `href="/#booking"`, snippet: "безплатен трансфер до началната станция",
+			linkHost: "https://banskoski.com",
+		},
+		{
+			path: "/en/skiing-bansko-katarino", lang: "en",
+			h1: "Skiing in Bansko while staying in Katarino",
+			title: "Skiing in Bansko While Staying in Katarino | Vista Villa",
+			canonical: "https://vistavilla.estate/en/skiing-bansko-katarino",
+			alt: "https://vistavilla.estate/ski-bansko-katarino",
+			booking: `href="/en/#booking"`, snippet: "free transfer to the Bansko gondola",
+			linkHost: "https://banskoski.com",
+		},
+		{
+			path: "/kak-da-stignete-ot-sofia", lang: "bg",
+			h1: "Как да стигнете от София до Vista Villa в Катарино",
+			title: "Как да стигнете от София до Vista Villa (Катарино)",
+			canonical: "https://vistavilla.estate/kak-da-stignete-ot-sofia",
+			alt: "https://vistavilla.estate/en/getting-here-from-sofia",
+			booking: `href="/#booking"`, snippet: "електронна винетка",
+			linkHost: "https://bgtoll.bg",
+		},
+		{
+			path: "/en/getting-here-from-sofia", lang: "en",
+			h1: "Getting to Vista Villa from Sofia",
+			title: "Getting to Vista Villa from Sofia | Katarino, Razlog &amp; Bansko",
+			canonical: "https://vistavilla.estate/en/getting-here-from-sofia",
+			alt: "https://vistavilla.estate/kak-da-stignete-ot-sofia",
+			booking: `href="/en/#booking"`, snippet: "Predel Pass",
+			linkHost: "https://razpisanie.bdz.bg",
+		},
+		{
+			path: "/sedmichen-i-mesechen-prestoy", lang: "bg",
+			h1: "Седмичен или месечен престой във Vista Villa",
+			title: "Седмичен и месечен престой във Vista Villa | Катарино",
+			canonical: "https://vistavilla.estate/sedmichen-i-mesechen-prestoy",
+			alt: "https://vistavilla.estate/en/weekly-and-monthly-stays",
+			booking: `href="/#booking"`, snippet: "Плащане и анулиране",
+			linkHost: "",
+		},
+		{
+			path: "/en/weekly-and-monthly-stays", lang: "en",
+			h1: "Week or month stays at Vista Villa",
+			title: "Weekly &amp; Monthly Stays at Vista Villa | Katarino near Bansko",
+			canonical: "https://vistavilla.estate/en/weekly-and-monthly-stays",
+			alt: "https://vistavilla.estate/sedmichen-i-mesechen-prestoy",
+			booking: `href="/en/#booking"`, snippet: "Payment and cancellation",
+			linkHost: "",
+		},
+	}
+	for _, tc := range cases {
+		rec := doReq(e, http.MethodGet, tc.path)
+		require.Equal(t, http.StatusOK, rec.Code, tc.path)
+		body := rec.Body.String()
+		require.Contains(t, body, `lang="`+tc.lang+`"`, tc.path)
+		require.Contains(t, body, tc.title, tc.path)
+		require.Contains(t, body, tc.h1, tc.path)
+		require.Contains(t, body, `rel="canonical" href="`+tc.canonical+`"`, tc.path)
+		bgURL := tc.canonical
+		enURL := tc.alt
+		if tc.lang == "en" {
+			bgURL = tc.alt
+			enURL = tc.canonical
+		}
+		require.Contains(t, body, `hreflang="bg" href="`+bgURL+`"`, tc.path)
+		require.Contains(t, body, `hreflang="en" href="`+enURL+`"`, tc.path)
+		require.Contains(t, body, `hreflang="x-default" href="`+enURL+`"`, tc.path)
+		require.NotContains(t, body, `application/ld+json`, tc.path)
+		require.NotContains(t, strings.ToLower(body), `faqpage`, tc.path)
+		require.Equal(t, 1, strings.Count(strings.ToLower(body), "<h1"), tc.path)
+		require.Contains(t, body, tc.booking, tc.path)
+		require.NotContains(t, body, `data-event-month`, tc.path)
+		require.Contains(t, body, tc.snippet, tc.path)
+		if tc.linkHost != "" {
+			require.Contains(t, body, `href="`+tc.linkHost, tc.path)
+			require.Contains(t, body, `target="_blank"`, tc.path)
+			require.Contains(t, body, `rel="noopener"`, tc.path)
+		}
+		require.Contains(t, body, `data-footer-guide="ski"`, tc.path)
+		require.Contains(t, body, `data-footer-guide="getting-here"`, tc.path)
+		require.Contains(t, body, `data-footer-guide="stays"`, tc.path)
+	}
+}
+
 func TestEventsPageRedirects(t *testing.T) {
 	e := newStaticRouter(t)
 	cases := []struct {
@@ -364,6 +476,18 @@ func TestEventsPageRedirects(t *testing.T) {
 		{"/sabitia-bansko-razlog.html", "/sabitia-bansko-razlog"},
 		{"/en/events-bansko-razlog/", "/en/events-bansko-razlog"},
 		{"/en/events-bansko-razlog.html", "/en/events-bansko-razlog"},
+		{"/ski-bansko-katarino/", "/ski-bansko-katarino"},
+		{"/ski-bansko-katarino.html", "/ski-bansko-katarino"},
+		{"/en/skiing-bansko-katarino/", "/en/skiing-bansko-katarino"},
+		{"/en/skiing-bansko-katarino.html", "/en/skiing-bansko-katarino"},
+		{"/kak-da-stignete-ot-sofia/", "/kak-da-stignete-ot-sofia"},
+		{"/kak-da-stignete-ot-sofia.html", "/kak-da-stignete-ot-sofia"},
+		{"/en/getting-here-from-sofia/", "/en/getting-here-from-sofia"},
+		{"/en/getting-here-from-sofia.html", "/en/getting-here-from-sofia"},
+		{"/sedmichen-i-mesechen-prestoy/", "/sedmichen-i-mesechen-prestoy"},
+		{"/sedmichen-i-mesechen-prestoy.html", "/sedmichen-i-mesechen-prestoy"},
+		{"/en/weekly-and-monthly-stays/", "/en/weekly-and-monthly-stays"},
+		{"/en/weekly-and-monthly-stays.html", "/en/weekly-and-monthly-stays"},
 	}
 	for _, tc := range cases {
 		rec := doReq(e, http.MethodGet, tc.from)

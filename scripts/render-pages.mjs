@@ -19,6 +19,7 @@ import {
   eventTownDistance,
   fillDistanceTokens,
 } from '../js/events-data.js';
+import { GUIDE_PAGES, GUIDE_SITE_LINKS, guideCopy, guideLangPaths } from '../js/guide-pages.js';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const SOURCE = 'index.html';
@@ -60,6 +61,18 @@ export const PAGES = [
     homePath: '/en/',
     langPaths: { bg: '/sabitia-bansko-razlog', en: '/en/events-bansko-razlog' },
   },
+  ...GUIDE_PAGES.flatMap((g) =>
+    ['bg', 'en'].map((lang) => ({
+      id: 'guide',
+      guideId: g.id,
+      lang,
+      out: g[lang].out,
+      canonicalPath: g[lang].slug,
+      source: 'guide.html',
+      homePath: lang === 'en' ? '/en/' : '/',
+      langPaths: guideLangPaths(g.id),
+    })),
+  ),
 ];
 
 const SITE_ORIGIN = 'https://vistavilla.estate';
@@ -207,6 +220,10 @@ function hreflangBlock(page) {
 function pageMeta(page) {
   if (page.id === 'events') {
     const copy = EVENTS_PAGE[page.lang];
+    return { title: copy.titleTag, desc: copy.metaDescription };
+  }
+  if (page.id === 'guide') {
+    const copy = guideCopy(page.guideId, page.lang);
     return { title: copy.titleTag, desc: copy.metaDescription };
   }
   const dict = TRANSLATIONS[page.lang];
@@ -436,13 +453,110 @@ function fillEventsPage(html, page) {
   html = html.replace(/(<a class="brand" href=")[^"]+"/g, `$1${home}"`);
   html = html.replace(/href="\/#(gallery|amenities|prices|location)"/g, `href="${home}#$1"`);
   const slug = copy.slug;
-  html = html.replace(/(class="events-page-link"[^>]*href=")[^"]+"/g, `$1${slug}"`);
+  html = html.replace(
+    /(<a class="events-page-link"(?![^>]*data-footer-guide)[^>]*href=")[^"]+"/g,
+    `$1${slug}"`,
+  );
   return html;
 }
 
 function rewriteHomeEventLinks(html, lang) {
   const slug = EVENTS_PAGE[lang].slug;
-  return html.replace(/(class="events-page-link"[^>]*href=")[^"]+"/g, `$1${slug}"`);
+  return html.replace(
+    /(<a class="events-page-link"(?![^>]*data-footer-guide)[^>]*href=")[^"]+"/g,
+    `$1${slug}"`,
+  );
+}
+
+function linkifyGuideText(text) {
+  let work = String(text);
+  const tokens = [];
+  for (const site of GUIDE_SITE_LINKS) {
+    if (!work.includes(site.needle)) continue;
+    const tok = `@@LINK${tokens.length}@@`;
+    work = work.split(site.needle).join(tok);
+    tokens.push(
+      `<a href="${attr(site.href)}" target="_blank" rel="noopener">${escapeHtml(site.needle)}</a>`,
+    );
+  }
+  let html = escapeHtml(work);
+  tokens.forEach((link, i) => {
+    html = html.split(`@@LINK${i}@@`).join(link);
+  });
+  return html;
+}
+
+function guideBodyInner(copy) {
+  const intro = copy.intro.map((p) => `<p class="events-page__intro">${linkifyGuideText(p)}</p>`).join('\n        ');
+  const sections = copy.sections
+    .map((sec) => {
+      const blocks = sec.blocks
+        .map((block) => {
+          if (block.type === 'ul') {
+            const items = block.items.map((it) => `<li>${linkifyGuideText(it)}</li>`).join('');
+            return `<ul class="guide-page__list">${items}</ul>`;
+          }
+          return `<p>${linkifyGuideText(block.text)}</p>`;
+        })
+        .join('\n        ');
+      return `<section class="guide-page__section">
+        <h2>${escapeHtml(sec.heading)}</h2>
+        ${blocks}
+      </section>`;
+    })
+    .join('\n        ');
+  const faqItems = copy.faq
+    .map(
+      (item) => `<h3>${escapeHtml(item.q)}</h3>
+        <p>${linkifyGuideText(item.a)}</p>`,
+    )
+    .join('\n        ');
+  return `<h1 id="guide-heading">${escapeHtml(copy.h1)}</h1>
+        ${intro}
+        ${sections}
+        <section class="guide-page__section" id="guide-faq">
+        <h2>${escapeHtml(copy.faqHeading)}</h2>
+        ${faqItems}
+      </section>
+        <div class="events-page__close">
+          <p class="events-page__closing">${escapeHtml(copy.closingLead)}</p>
+          <a class="cta-primary events-page__cta" id="guide-closing-cta" href="${attr(copy.bookingHref)}">${escapeHtml(copy.closingCta)}</a>
+        </div>`;
+}
+
+function fillGuidePage(html, page) {
+  const copy = guideCopy(page.guideId, page.lang);
+  const home = page.homePath || (page.lang === 'en' ? '/en/' : '/');
+  html = replaceInnerById(html, 'guide-body', guideBodyInner(copy));
+  html = html.replace(/(<a class="brand" href=")[^"]+"/g, `$1${home}"`);
+  html = html.replace(/href="\/#(gallery|amenities|prices|location)"/g, `href="${home}#$1"`);
+  return html;
+}
+
+function footerPageLinksInner(lang) {
+  const events = EVENTS_PAGE[lang];
+  const links = [
+    { id: 'events', href: events.slug, text: events.homeLink },
+    ...GUIDE_PAGES.map((g) => ({ id: g.id, href: g[lang].slug, text: g[lang].h1 })),
+  ];
+  return links
+    .map(
+      (l) =>
+        `<a class="events-page-link" href="${attr(l.href)}" data-footer-guide="${attr(l.id)}"><span>${escapeHtml(l.text)}</span><span class="events-page-link__arrow" aria-hidden="true">→</span></a>`,
+    )
+    .join('\n        ');
+}
+
+function rewriteFooterPageLinks(html, lang) {
+  const inner = footerPageLinksInner(lang);
+  const replaced = html.replace(
+    /(<span id="footer-operator">[\s\S]*?<\/span>)[\s\S]*?(<div class="site-footer__actions">)/,
+    `$1\n        ${inner}\n        $2`,
+  );
+  if (!replaced.includes('data-footer-guide="ski"')) {
+    throw new Error('Could not rewrite footer page links');
+  }
+  return replaced;
 }
 
 function addBookingId(html) {
@@ -479,6 +593,12 @@ export function renderPageHtml(sourceHtml, page) {
   }
   if (page.id === 'events') {
     html = fillEventsPage(html, page);
+  }
+  if (page.id === 'guide') {
+    html = fillGuidePage(html, page);
+  }
+  if (html.includes('id="footer-operator"')) {
+    html = rewriteFooterPageLinks(html, page.lang);
   }
   if (html.includes('id="footer-operator"')) {
     html = replaceInnerById(
