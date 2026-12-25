@@ -6,6 +6,10 @@ import { buildVerifyStressReservationsSeed, runAdminV3Verify } from './verify-ad
 import { runAdminCalendarVerify } from './verify-admin-calendar.mjs';
 import { fileURLToPath } from 'url';
 import { tmpdir } from 'os';
+import {
+  RATE_CARD_MONTHLY_FEB_EUR,
+  RATE_CARD_WEEKLY_FEB_EUR,
+} from '../js/pricing.js';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const artifactsDir = '/opt/cursor/artifacts';
@@ -138,12 +142,452 @@ async function assertNoPublicCopyLeaksInServedI18n() {
   if (ok) pass('Served i18n has no VISTA10/Miryana/deposit/cleaning public strings');
 }
 
+const SEO_EXPECTED = {
+  bg: {
+    metaTitle: 'Vista Villa: дом с камина под наем в Катарино, до Банско',
+    metaDescription:
+      'Етаж от къща със самостоятелен вход под наем в Катарино, до Разлог и Банско, за до 8 гости (4 възрастни и 4 деца). Камина, гледка към Пирин и директна резервация от домакина.',
+    heroBrand: 'Vista Villa',
+    heroPromise: 'Планински дом с гледка към Пирин',
+    heroValue: 'Катарино · етаж от къща · до 8 гости',
+    villaIntro:
+      'Vista Villa (Вила Виста) е етаж от къща със самостоятелен вход в Катарино, до Разлог и Банско.',
+  },
+  en: {
+    metaTitle: 'Vista Villa: 2-bedroom mountain home in Katarino, near Bansko',
+    metaDescription:
+      'Floor of a house with its own entrance to rent in Katarino, near Razlog and Bansko, for up to 8 guests (4 adults and 4 children). Fireplace, Pirin views and direct booking with the host.',
+    heroBrand: 'Vista Villa',
+    heroPromise: 'Mountain home with Pirin views',
+    heroValue: 'Katarino · floor of a house · up to 8 guests',
+  },
+};
+
+const MISLEADING_STANDALONE_VILLA_PHRASES = [
+  'самостоятелна планинска вила',
+  'цялата вила',
+  'частна вила',
+  'отделен имот',
+  'standalone',
+  'private mountain villa',
+  'whole villa',
+  'entire villa',
+];
+
+function textHasMisleadingStandaloneVillaCopy(text) {
+  const lower = text.toLowerCase();
+  return MISLEADING_STANDALONE_VILLA_PHRASES.find((phrase) => lower.includes(phrase));
+}
+
+function readI18nHeroValue(lang) {
+  const text = readFileSync(join(root, 'js/i18n.js'), 'utf8');
+  const start = text.indexOf(`${lang}: {`);
+  if (start < 0) throw new Error(`Could not locate i18n ${lang} block`);
+  const end =
+    lang === 'bg'
+      ? text.indexOf('en: {', start)
+      : text.indexOf('export function formatGuestsSummary', start);
+  const slice = text.slice(start, end > start ? end : undefined);
+  const m = slice.match(/heroValue:\s*`([^`]+)`/);
+  if (!m) throw new Error(`${lang} heroValue not found in js/i18n.js`);
+  return m[1].replace(/\$\{SITE_CONFIG\.property\.maxGuests\}/g, '8');
+}
+
+function readBgI18nHeroValueSanitized() {
+  return readI18nHeroValue('bg');
+}
+
+function readEnI18nHeroValueSanitized() {
+  return readI18nHeroValue('en');
+}
+
+function assertNoMisleadingStandaloneVillaCopy(text, label) {
+  const hit = textHasMisleadingStandaloneVillaCopy(text);
+  if (hit) {
+    fail(`Misleading standalone-villa wording (${label}): “${hit}”`);
+    return false;
+  }
+  return true;
+}
+
+const LEGACY_BANSKO_DISTANCE_RE = /9[,.]5\s*км|9\.5\s*km/i;
+
+function assertNoLegacyBanskoDistance(text, label) {
+  if (LEGACY_BANSKO_DISTANCE_RE.test(text)) {
+    fail(`Legacy 9.5 km Bansko distance (${label})`);
+    return false;
+  }
+  return true;
+}
+
+const FEB_RATE_NOTE_MARKERS_EN = { week: '2,082.50', month: '7,350' };
+const FEB_RATE_NOTE_MARKERS_BG = { week: '082,50', month: '350' };
+
+function readI18nMultilineString(lang, key) {
+  const text = readFileSync(join(root, 'js/i18n.js'), 'utf8');
+  const start = text.indexOf(`${lang}: {`);
+  const end =
+    lang === 'bg'
+      ? text.indexOf('en: {', start)
+      : text.indexOf('export function formatGuestsSummary', start);
+  const slice = text.slice(start, end > start ? end : undefined);
+  const re = new RegExp(`${key}:\\s*\\n?\\s*'((?:\\\\'|[^'])*)'`, 'm');
+  const reOne = new RegExp(`${key}:\\s*'((?:\\\\'|[^'])*)'`);
+  const m = slice.match(re) || slice.match(reOne);
+  if (!m) throw new Error(`${lang}.${key} not found in js/i18n.js`);
+  return m[1].replace(/\\'/g, "'").replace(/\\u00A0/g, '\u00A0');
+}
+
+function textContainsFebRateCardAmounts(text, lang) {
+  const markers = lang === 'bg' ? FEB_RATE_NOTE_MARKERS_BG : FEB_RATE_NOTE_MARKERS_EN;
+  const weekOk = text.includes(markers.week) && (lang === 'en' || /2[\s\u00A0]?082/.test(text));
+  const monthOk =
+    lang === 'en'
+      ? text.includes(markers.month)
+      : /7[\s\u00A0]?350/.test(text) && text.includes('30');
+  return weekOk && monthOk;
+}
+
+function assertFebRateNotesInI18n() {
+  for (const lang of ['bg', 'en']) {
+    for (const key of ['futureRateNote', 'tierChangeNotice']) {
+      let str;
+      try {
+        str = readI18nMultilineString(lang, key);
+      } catch (e) {
+        fail(e.message);
+        continue;
+      }
+      if (!textContainsFebRateCardAmounts(str, lang)) {
+        fail(`${lang}.${key} missing Feb 7/30-night card amounts (${RATE_CARD_WEEKLY_FEB_EUR}/${RATE_CARD_MONTHLY_FEB_EUR})`);
+      } else pass(`${lang}.${key} cites Feb rate-card week/month totals`);
+    }
+  }
+}
+
+function textHasLegacyWrongTierListPrices(text) {
+  const compact = text.replace(/\u00A0/g, '').replace(/[,\s]/g, '');
+  return compact.includes('2450') || compact.includes('10500');
+}
+
+async function assertFebRateCopyOnPage(browserInst) {
+  assertFebRateNotesInI18n();
+
+  for (const lang of ['bg', 'en']) {
+    const page = await browserInst.newPage();
+    await page.goto(base, { waitUntil: 'networkidle' });
+    await page.evaluate((l) => {
+      localStorage.setItem('vistavilla_lang', l);
+    }, lang);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForTimeout(120);
+    if (lang === 'en') await page.locator('.site-header [data-lang-btn="en"]').click();
+
+    const bodyText = await page.evaluate(() => document.body.innerText);
+    if (textHasLegacyWrongTierListPrices(bodyText)) {
+      fail(`Legacy €2,450 / €10,500 tier copy on page (${lang.toUpperCase()})`);
+    } else pass(`No legacy €2,450 / €10,500 on page (${lang.toUpperCase()})`);
+
+    const futureNote = await page.evaluate(() => document.getElementById('booking-future-rate')?.textContent || '');
+    if (!textContainsFebRateCardAmounts(futureNote, lang)) {
+      fail(`booking-future-rate missing Feb amounts (${lang}): ${JSON.stringify(futureNote)}`);
+    } else pass(`Booking future-rate line cites Feb card totals (${lang})`);
+
+    for (const w of [320, 390]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.waitForTimeout(80);
+      const fit = await page.evaluate(() => {
+        const el = document.getElementById('booking-future-rate');
+        if (!el) return { ok: false, why: 'missing booking-future-rate' };
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden') return { ok: false, why: 'hidden' };
+        const clipped = el.scrollWidth > el.clientWidth + 1;
+        const overflow = document.documentElement.scrollWidth > window.innerWidth + 1;
+        return { ok: !clipped && !overflow, clipped, overflow, text: el.textContent?.trim() };
+      });
+      if (!fit.ok) fail(`Booking future-rate overflow at ${w}px ${lang}: ${JSON.stringify(fit)}`);
+      else pass(`Booking future-rate fits at ${w}px ${lang}`);
+    }
+    await page.close();
+  }
+}
+
+async function assertBanskoDistanceCopyAndChips(browserInst) {
+  const servedHtml = await (await fetch(`${base}/`)).text();
+  if (assertNoLegacyBanskoDistance(servedHtml, 'served HTML')) {
+    pass('No legacy 9.5 km in served HTML');
+  }
+
+  for (const lang of ['bg', 'en']) {
+    const page = await browserInst.newPage();
+    await page.goto(base, { waitUntil: 'networkidle' });
+    await page.evaluate((l) => {
+      localStorage.setItem('vistavilla_lang', l);
+    }, lang);
+    await page.reload({ waitUntil: 'networkidle' });
+    await page.waitForTimeout(150);
+    if (lang === 'en') await page.locator('.site-header [data-lang-btn="en"]').click();
+    await page.waitForTimeout(80);
+
+    const bodyText = await page.evaluate(() => document.body.innerText);
+    if (assertNoLegacyBanskoDistance(bodyText, `page after JS (${lang.toUpperCase()})`)) {
+      pass(`No legacy 9.5 km after JS (${lang.toUpperCase()})`);
+    }
+
+    for (const w of [320, 390]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.evaluate(() => document.getElementById('location')?.scrollIntoView({ block: 'start' }));
+      await page.waitForTimeout(80);
+      const chips = await page.evaluate(() =>
+        [...document.querySelectorAll('#distances-chips .chip')].map((chip) => {
+          const distEl = chip.querySelector('b');
+          const dist = distEl?.textContent?.trim() || '';
+          return {
+            dist,
+            distClipped: distEl ? distEl.scrollWidth > distEl.clientWidth + 1 : false,
+            chipClipped: chip.scrollWidth > chip.clientWidth + 1,
+            chipRight: chip.getBoundingClientRect().right,
+            inner: window.innerWidth,
+          };
+        }),
+      );
+      const gondolaChip = chips.find((c) => /около 12|about 12/i.test(c.dist));
+      if (!gondolaChip) fail(`Gondola distance chip missing at ${w}px ${lang}`);
+      else if (gondolaChip.distClipped || gondolaChip.chipClipped) {
+        fail(`Distance chip clipped at ${w}px ${lang}: ${JSON.stringify(gondolaChip)}`);
+      } else if (gondolaChip.chipRight > gondolaChip.inner + 1) {
+        fail(`Distance chip overflows viewport at ${w}px ${lang}: ${JSON.stringify(gondolaChip)}`);
+      } else {
+        pass(`Distance chips fit at ${w}px ${lang} (${gondolaChip.dist})`);
+      }
+    }
+    await page.close();
+  }
+}
+
+function readBgI18nLocationSubtitle() {
+  const text = readFileSync(join(root, 'js/i18n.js'), 'utf8');
+  const bgStart = text.indexOf('bg: {');
+  const enStart = text.indexOf('en: {');
+  if (bgStart < 0 || enStart < 0) throw new Error('Could not locate i18n language blocks');
+  const slice = text.slice(bgStart, enStart);
+  const m = slice.match(/locationSubtitle:\s*\n\s*'((?:\\'|[^'])*)'/);
+  if (!m) throw new Error('bg locationSubtitle not found in js/i18n.js');
+  return m[1].replace(/\\'/g, "'");
+}
+
+function extractServedLocationSubtitle(html) {
+  return html.match(/data-i18n="locationSubtitle"[^>]*>([^<]*)</)?.[1] ?? '';
+}
+
+function extractServedHtmlMeta(html, kind) {
+  if (kind === 'title') {
+    const m = html.match(/<title>([^<]*)<\/title>/i);
+    return m?.[1] ?? '';
+  }
+  if (kind === 'description') {
+    const m = html.match(/<meta\s+name="description"\s+content="([^"]*)"/i);
+    return m?.[1] ?? '';
+  }
+  if (kind === 'og:title') {
+    const m = html.match(/<meta\s+property="og:title"\s+content="([^"]*)"/i);
+    return m?.[1] ?? '';
+  }
+  if (kind === 'og:description') {
+    const m = html.match(/<meta\s+property="og:description"\s+content="([^"]*)"/i);
+    return m?.[1] ?? '';
+  }
+  return '';
+}
+
+async function assertServedSeoMetaStatic() {
+  const html = await (await fetch(`${base}/`)).text();
+  const exp = SEO_EXPECTED.bg;
+  for (const kind of ['title', 'description', 'og:title', 'og:description']) {
+    const val = kind === 'title' || kind === 'og:title' ? exp.metaTitle : exp.metaDescription;
+    const got = extractServedHtmlMeta(html, kind);
+    if (got !== val) fail(`Served ${kind} mismatch (want i18n BG): got ${JSON.stringify(got)}`);
+    else pass(`Served ${kind} matches BG meta copy`);
+  }
+  const badgeInner = html.match(/id="hero-promo-badge"[^>]*>([\s\S]*?)<\/span>/i)?.[1] ?? '';
+  if (/10%\s*промо|−10%/.test(badgeInner)) {
+    fail(`Served hero badge default still has −10% promo: ${JSON.stringify(badgeInner.trim())}`);
+  } else pass('Served hero badge has no −10% промо default');
+
+  let i18nLoc;
+  try {
+    i18nLoc = readBgI18nLocationSubtitle();
+  } catch (e) {
+    fail(e.message);
+    return;
+  }
+  const servedLoc = extractServedLocationSubtitle(html);
+  if (servedLoc !== i18nLoc) {
+    fail(`Served BG locationSubtitle mismatch i18n: ${JSON.stringify(servedLoc)} vs ${JSON.stringify(i18nLoc)}`);
+  } else pass('Served BG locationSubtitle matches i18n');
+
+  if (assertNoMisleadingStandaloneVillaCopy(html, 'served HTML')) {
+    pass('No misleading standalone-villa phrases in served HTML');
+  } else return;
+
+  if (readBgI18nHeroValueSanitized() !== SEO_EXPECTED.bg.heroValue) {
+    fail(`BG heroValue in i18n does not match SEO_EXPECTED`);
+  } else pass('BG heroValue string in i18n matches verify');
+}
+
+async function assertSeoMetaAfterJs(browserInst) {
+  const page = await browserInst.newPage();
+  await page.goto(base, { waitUntil: 'networkidle' });
+  await page.evaluate(() => {
+    localStorage.setItem('vistavilla_lang', 'bg');
+  });
+  await page.reload({ waitUntil: 'networkidle' });
+  await page.waitForTimeout(120);
+
+  const bgMeta = await page.evaluate(() => ({
+    title: document.title,
+    desc: document.querySelector('meta[name="description"]')?.getAttribute('content') || '',
+    ogTitle: document.querySelector('meta[property="og:title"]')?.getAttribute('content') || '',
+    ogDesc: document.querySelector('meta[property="og:description"]')?.getAttribute('content') || '',
+  }));
+  const expBg = SEO_EXPECTED.bg;
+  if (bgMeta.title !== expBg.metaTitle) fail(`BG document.title after JS: ${JSON.stringify(bgMeta.title)}`);
+  else pass('BG document.title matches served/i18n after JS');
+  if (bgMeta.desc !== expBg.metaDescription) fail(`BG meta description after JS: ${JSON.stringify(bgMeta.desc)}`);
+  else pass('BG meta description matches served/i18n after JS');
+  if (bgMeta.ogTitle !== expBg.metaTitle || bgMeta.ogDesc !== expBg.metaDescription) {
+    fail(`BG og tags after JS: ${JSON.stringify(bgMeta)}`);
+  } else pass('BG og:title and og:description match after JS');
+
+  for (const label of ['served BG', 'after JS BG']) {
+    const desc = label === 'served BG' ? expBg.metaDescription : bgMeta.desc;
+    if (/[€$£¥]/.test(desc)) fail(`Currency sign in ${label} meta description`);
+  }
+  pass('No currency sign in BG meta descriptions');
+
+  const h1Bg = await page.evaluate((exp) => {
+    const h1s = [...document.querySelectorAll('h1')];
+    if (h1s.length !== 1) return { ok: false, why: `expected 1 h1, got ${h1s.length}` };
+    const h1 = h1s[0];
+    if (h1.id !== 'hero-heading') return { ok: false, why: 'h1 is not #hero-heading' };
+    const brandEl = h1.querySelector('.hero__brand');
+    const locEl = h1.querySelector('.hero__cap-loc');
+    const promiseEl = h1.querySelector('.hero__promise');
+    if (!brandEl || !locEl || !promiseEl) return { ok: false, why: 'missing h1 child nodes' };
+    const brandText = brandEl.textContent?.trim() || '';
+    const promiseText = promiseEl.textContent?.trim() || '';
+  const text = h1.innerText.replace(/\s+/g, ' ').trim();
+    const runTogether = /Villa[^\s]Планински|Villa[^\s]Mountain/i.test(h1.innerText.replace(/\s/g, ''));
+    const orderOk =
+      (brandEl.compareDocumentPosition(locEl) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0 &&
+      (locEl.compareDocumentPosition(promiseEl) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    return {
+      ok:
+        brandText === exp.heroBrand &&
+        promiseText === exp.heroPromise &&
+        text.includes(exp.heroBrand) &&
+        text.includes(exp.heroPromise) &&
+        !runTogether &&
+        orderOk,
+      brandText,
+      promiseText,
+      text,
+      runTogether,
+      orderOk,
+    };
+  }, SEO_EXPECTED.bg);
+  if (!h1Bg.ok) fail(`BG H1 structure/copy: ${JSON.stringify(h1Bg)}`);
+  else pass('BG: single H1 with brand + promise and word spacing');
+
+  const introCountBg = await page.evaluate((sentence) => {
+    const rootEl = document.getElementById('main-content');
+    const text = rootEl?.innerText || document.body.innerText;
+    let count = 0;
+    let idx = 0;
+    while (true) {
+      const at = text.indexOf(sentence, idx);
+      if (at === -1) break;
+      count += 1;
+      idx = at + sentence.length;
+    }
+    return count;
+  }, expBg.villaIntro);
+  if (introCountBg !== 1) fail(`Villa intro sentence count in visible BG text: ${introCountBg}`);
+  else pass('Villa intro sentence appears exactly once in visible BG text');
+
+  const bgBodyText = await page.evaluate(() => document.body.innerText);
+  if (assertNoMisleadingStandaloneVillaCopy(bgBodyText, 'page after JS (BG)')) {
+    pass('No misleading standalone-villa phrases after JS (BG)');
+  }
+
+  if (readEnI18nHeroValueSanitized() !== SEO_EXPECTED.en.heroValue) {
+    fail('EN heroValue string in i18n does not match SEO_EXPECTED');
+  } else pass('EN heroValue string in i18n matches verify');
+
+  await page.click('.site-header [data-lang-btn="en"]');
+  await page.waitForTimeout(150);
+  const enMeta = await page.evaluate(() => ({
+    title: document.title,
+    desc: document.querySelector('meta[name="description"]')?.getAttribute('content') || '',
+    ogDesc: document.querySelector('meta[property="og:description"]')?.getAttribute('content') || '',
+  }));
+  const expEn = SEO_EXPECTED.en;
+  if (enMeta.title !== expEn.metaTitle) fail(`EN document.title: ${JSON.stringify(enMeta.title)}`);
+  else pass('EN document.title after language switch');
+  if (enMeta.desc !== expEn.metaDescription || enMeta.ogDesc !== expEn.metaDescription) {
+    fail(`EN descriptions: ${JSON.stringify(enMeta)}`);
+  } else pass('EN meta and og descriptions after language switch');
+  if (/[€$£¥]/.test(enMeta.desc)) fail('Currency sign in EN meta description');
+  else pass('No currency sign in EN meta description');
+
+  const h1En = await page.evaluate((exp) => {
+    const h1 = document.getElementById('hero-heading');
+    const brandText = h1?.querySelector('.hero__brand')?.textContent?.trim() || '';
+    const promiseText = h1?.querySelector('.hero__promise')?.textContent?.trim() || '';
+    const text = h1?.innerText.replace(/\s+/g, ' ').trim() || '';
+    const runTogether = /Villa[^\s]Mountain/i.test((h1?.innerText || '').replace(/\s/g, ''));
+    return {
+      ok: brandText === exp.heroBrand && promiseText === exp.heroPromise && !runTogether,
+      brandText,
+      promiseText,
+      text,
+    };
+  }, SEO_EXPECTED.en);
+  if (!h1En.ok) fail(`EN H1 structure/copy: ${JSON.stringify(h1En)}`);
+  else pass('EN: H1 has brand + promise with word spacing');
+
+  const enBodyText = await page.evaluate(() => document.body.innerText);
+  if (assertNoMisleadingStandaloneVillaCopy(enBodyText, 'page after JS (EN)')) {
+    pass('No misleading standalone-villa phrases after JS (EN)');
+  }
+
+  await page.close();
+}
+
+function assertConfigAreaSqm() {
+  const text = readFileSync(join(root, 'js/config.js'), 'utf8');
+  const m = text.match(/areaSqm:\s*(\d+)/);
+  const area = m ? Number(m[1]) : NaN;
+  if (area !== 90) fail(`property.areaSqm should be 90 in js/config.js, got ${area}`);
+  else pass('property.areaSqm is 90 in js/config.js');
+}
+
+async function assertServedConfigAreaSqm() {
+  const text = await (await fetch(`${base}/js/config.js`)).text();
+  const m = text.match(/areaSqm:\s*(\d+)/);
+  const area = m ? Number(m[1]) : NaN;
+  if (area !== 90) fail(`Served js/config.js areaSqm expected 90, got ${area}`);
+  else pass('Served js/config.js areaSqm is 90');
+}
+
 await waitForHealthz();
 pass('Go server ready (healthz)');
 assertNoFormspreeInRepo();
 assertNoPhoneInStaticAssets();
 await assertNoLegalDraftDisclaimer();
 await assertNoPublicCopyLeaksInServedI18n();
+await assertServedSeoMetaStatic();
+assertConfigAreaSqm();
 assertHeroWebpRemoved();
 assertGalleryImagesUnique();
 
@@ -168,6 +612,7 @@ const sofiaTodayIso = () =>
   }).format(new Date());
 
 const siteCfg = await (await fetch(`${base}/api/config`)).json();
+await assertServedConfigAreaSqm();
 const minBookingLead = Number(siteCfg.minBookingLeadDays) >= 0 ? Number(siteCfg.minBookingLeadDays) : 4;
 const sofiaToday = sofiaTodayIso();
 const shortLeadCi = addDaysIso(sofiaToday, Math.max(0, minBookingLead - 1));
@@ -3667,8 +4112,11 @@ async function assertHeroTidy(browserInst) {
           const padX = (parseFloat(locCs.paddingLeft) || 0) + (parseFloat(locCs.paddingRight) || 0);
           if (hasChip || padX > 4) return { ok: false, why: 'location chip styling', hasChip, padX };
           const headline = document.getElementById('hero-heading');
-          if (headline?.querySelector('.hero__promise')) {
-            return { ok: false, why: 'promise still inside H1' };
+          if (!headline?.querySelector('.hero__promise') || !headline?.querySelector('.hero__cap-loc')) {
+            return { ok: false, why: 'location and promise must be inside H1' };
+          }
+          if (document.querySelectorAll('h1').length !== 1) {
+            return { ok: false, why: 'page must have exactly one h1' };
           }
           const orderNodes = [brand, loc, promise];
           if (cta && cta.offsetParent !== null) orderNodes.push(cta);
@@ -3771,6 +4219,9 @@ async function assertHeroCtaClearance(browserInst) {
   }
 }
 
+await assertSeoMetaAfterJs(browser);
+await assertBanskoDistanceCopyAndChips(browser);
+await assertFebRateCopyOnPage(browser);
 await assertHeroTidy(browser);
 await assertHeroCtaClearance(browser);
 

@@ -530,6 +530,9 @@ svg.i.l {
   color: inherit;
   text-shadow: none;
   max-width: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
 }
 .hero__brand {
   display: block;
