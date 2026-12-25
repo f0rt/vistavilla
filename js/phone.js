@@ -42,6 +42,11 @@ export function initPhoneCTAs() {
       link.setAttribute('aria-label', num);
       btn.replaceWith(link);
       link.focus();
+      try {
+        window.dispatchEvent(new CustomEvent('vv-phone-cta'));
+      } catch (_) {
+        // ignore
+      }
     });
   });
 }

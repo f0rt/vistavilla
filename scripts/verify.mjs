@@ -5882,8 +5882,127 @@ async function assertEnquiry422TopPlacement(browserInst) {
   await page.close();
 }
 
+async function assertTrafficStats(browserInst) {
+  const statsPage = await browserInst.newPage();
+  const posted = [];
+  statsPage.on('request', (req) => {
+    if (req.url().includes('/api/stats') && req.method() === 'POST') {
+      posted.push(req.postData() || '');
+    }
+  });
+  try {
+    await statsPage.goto(publicPage('en'), { waitUntil: 'domcontentloaded', timeout: 20000 });
+    await statsPage.waitForTimeout(2500);
+    if (!posted.length) {
+      fail('Public page did not POST /api/stats after load');
+    } else {
+      let payload = {};
+      try {
+        payload = JSON.parse(posted[0]);
+      } catch (_) {
+        fail(`Stats payload is not JSON: ${posted[0]}`);
+      }
+      const keys = Object.keys(payload).sort().join(',');
+      if (payload.event !== 'view') fail(`Stats event should be view, got ${payload.event}`);
+      else if (payload.path !== '/en/') fail(`Stats path ${payload.path}`);
+      else if (payload.referrer && /[/?#]/.test(payload.referrer)) fail('Stats sent a full referrer');
+      else if (!['phone', 'computer'].includes(payload.device)) fail(`Stats device ${payload.device}`);
+      else if (typeof payload.visit !== 'boolean') fail('Stats missing visit flag');
+      else if (keys.includes('enquiry')) fail('Browser stats payload includes enquiry');
+      else pass('Public page sends a small /api/stats view after load');
+    }
+  } catch (err) {
+    fail(`Stats view request: ${err.message}`);
+  }
+  await statsPage.close();
+
+  const failPage = await browserInst.newPage();
+  await failPage.route('**/api/stats', (route) => route.abort('failed'));
+  await failPage.goto(publicPage('en'), { waitUntil: 'networkidle', timeout: 20000 });
+  const hero = await failPage.locator('h1').first().textContent();
+  if (!hero || !hero.includes('Mountain home')) fail('Public page broken when /api/stats fails');
+  else pass('Public page still renders when /api/stats fails');
+  await setStayDates(failPage, ENQUIRY_SAFE_CI, ENQUIRY_SAFE_CO);
+  await failPage.click('#inline-booking-cta');
+  await failPage.waitForSelector('#enquiry-backdrop:not([hidden])');
+  await failPage.fill('#form-name', 'Stats Fail Guest');
+  await failPage.fill('#form-contact', 'statsfail@example.test');
+  const enqResP = failPage.waitForResponse(
+    (r) => r.url().includes('/api/enquiry') && r.request().method() === 'POST',
+    { timeout: 15000 },
+  );
+  await failPage.click('#form-submit-btn');
+  const enqRes = await enqResP;
+  if (enqRes.status() !== 200) fail(`Enquiry with failed stats expected 200, got ${enqRes.status()}`);
+  else pass('Enquiry form still works when /api/stats fails');
+  await failPage.close();
+
+  const noPage = await browserInst.newPage();
+  const noPosts = [];
+  noPage.on('request', (req) => {
+    if (req.url().includes('/api/stats') && req.method() === 'POST') noPosts.push(req.postData() || '');
+  });
+  await noPage.goto(`${base}/en/?nostats=1`, { waitUntil: 'networkidle', timeout: 20000 });
+  const toast = await noPage.locator('#vv-toast').textContent().catch(() => '');
+  const urlClean = !new URL(noPage.url()).searchParams.has('nostats');
+  const flagged = await noPage.evaluate(() => localStorage.getItem('vistavilla_nostats'));
+  if (!toast.includes("This device won't be counted.")) fail(`nostats toast: ${toast}`);
+  else if (!urlClean) fail('nostats=1 was not removed from the address');
+  else if (flagged !== '1') fail('nostats flag not stored');
+  else pass('nostats=1 flags the browser, toasts, and cleans the URL');
+  await noPage.waitForTimeout(1500);
+  if (noPosts.length) fail('Flagged browser still POSTed /api/stats');
+  else pass('Flagged browser sends no stats');
+
+  await setStayDates(noPage, ENQUIRY_SAFE_CI, addDaysIso(ENQUIRY_SAFE_CI, 4));
+  await noPage.click('#inline-booking-cta');
+  await noPage.waitForSelector('#enquiry-backdrop:not([hidden])');
+  await noPage.fill('#form-name', 'No Stats Guest');
+  await noPage.fill('#form-contact', 'nostats@example.test');
+  const flaggedEnq = noPage.waitForRequest(
+    (r) => r.url().includes('/api/enquiry') && r.method() === 'POST',
+    { timeout: 15000 },
+  );
+  await noPage.click('#form-submit-btn');
+  const flaggedReq = await flaggedEnq;
+  const noStatsHeader = flaggedReq.headers()['x-vv-no-stats'];
+  if (noStatsHeader !== '1') fail(`Flagged enquiry missing X-VV-No-Stats, got ${noStatsHeader}`);
+  else pass('Flagged enquiry sends X-VV-No-Stats');
+  await noPage.close();
+
+  const again = await browserInst.newPage();
+  await again.goto(`${base}/en/?nostats=0`, { waitUntil: 'networkidle', timeout: 20000 });
+  const againToast = await again.locator('#vv-toast').textContent().catch(() => '');
+  const againFlag = await again.evaluate(() => localStorage.getItem('vistavilla_nostats'));
+  if (!againToast.includes('This device is counted again.')) fail(`nostats=0 toast: ${againToast}`);
+  else if (againFlag) fail('nostats=0 did not clear the flag');
+  else pass('nostats=0 restores counting');
+  await again.close();
+
+  const priv = await browserInst.newPage();
+  await priv.goto(publicPage('en'), { waitUntil: 'domcontentloaded' });
+  await priv.locator('[data-open-privacy]').first().click();
+  await priv.waitForSelector('#privacy-backdrop:not([hidden])');
+  const privText = await priv.locator('#privacy-body').innerText();
+  if (!privText.includes('We count visits to this site only as daily totals')) {
+    fail('Privacy modal missing EN counting paragraph');
+  } else pass('Privacy modal includes visit-counting paragraph');
+  await priv.close();
+
+  const bgPriv = await browserInst.newPage();
+  await bgPriv.goto(publicPage('bg'), { waitUntil: 'domcontentloaded' });
+  await bgPriv.locator('[data-open-privacy]').first().click();
+  await bgPriv.waitForSelector('#privacy-backdrop:not([hidden])');
+  const bgText = await bgPriv.locator('#privacy-body').innerText();
+  if (!bgText.includes('Броим посещенията на сайта само като общи дневни числа')) {
+    fail('Privacy modal missing BG counting paragraph');
+  } else pass('BG privacy modal includes visit-counting paragraph');
+  await bgPriv.close();
+}
+
 await assertAvailabilityChecks10to14(browser);
 await assertEnquiry422TopPlacement(browser);
+await assertTrafficStats(browser);
 
 const adminHost = 'admin.test';
 const adminApi = await playwrightRequest.newContext({
@@ -5984,6 +6103,44 @@ await runAdminCalendarVerify({
   pass,
   fail,
 });
+
+const pubStatsAdmin = await fetch(`${base}/admin/statistics`);
+if (pubStatsAdmin.status !== 404) fail(`Public host GET /admin/statistics expected 404, got ${pubStatsAdmin.status}`);
+else pass('Public host GET /admin/statistics returns 404');
+
+const statsNoCookie = await playwrightRequest.newContext({
+  baseURL: base,
+  extraHTTPHeaders: { Host: adminHost },
+});
+const statsLoginGate = await statsNoCookie.get('/admin/statistics', { maxRedirects: 0 });
+if (statsLoginGate.status() !== 302 && statsLoginGate.status() !== 307) {
+  fail(`Admin statistics without login expected redirect, got ${statsLoginGate.status()}`);
+} else pass('Statistics page requires login');
+await statsNoCookie.dispose();
+
+const statsAuthed = await adminFetch('/admin/statistics', { headers: { Cookie: sessionCookie } });
+const statsHtml = await statsAuthed.text();
+if (statsAuthed.status() !== 200 || !statsHtml.includes('>Statistics<')) fail('Logged-in statistics page missing');
+else if (!statsAuthed.headers()['x-robots-tag']?.includes('noindex')) fail('Statistics page missing noindex');
+else pass('Statistics page renders with noindex');
+
+const tabs360 = await browser.newPage();
+await tabs360.setViewportSize({ width: 360, height: 740 });
+await tabs360.goto(`http://admin.test:${PORT}/auth/login`, { waitUntil: 'networkidle' });
+await tabs360.fill('input[name="email"]', 'admin@example.com');
+await tabs360.locator('form[action="/auth/test-login"] button[type="submit"]').click();
+await tabs360.waitForURL('**/admin**');
+await tabs360.goto(`http://admin.test:${PORT}/admin/statistics`, { waitUntil: 'networkidle' });
+const tabFit = await tabs360.evaluate(() => {
+  const seg = document.querySelector('.seg');
+  if (!seg) return { ok: false, why: 'no .seg' };
+  const overflow = document.documentElement.scrollWidth > window.innerWidth + 1;
+  const labels = [...seg.querySelectorAll('a')].map((a) => a.textContent.trim());
+  return { ok: !overflow && labels.includes('Statistics') && labels.length === 4, overflow, labels, width: seg.getBoundingClientRect().width };
+});
+if (!tabFit.ok) fail(`Phone admin tabs at 360px: ${JSON.stringify(tabFit)}`);
+else pass('Admin phone tabs include Statistics and fit at 360px');
+await tabs360.close();
 
 
 const pubLeak = await fetch(`${base}/admin`);

@@ -20,6 +20,7 @@
     <li><a href="/admin" {{if eq .Tab "reservations"}}aria-current="page"{{end}}><span class="ico" aria-hidden="true">▤</span>Reservations</a></li>
     <li><a href="/admin/contacts" {{if eq .Tab "contacts"}}aria-current="page"{{end}}><span class="ico" aria-hidden="true">☺</span>Contacts</a></li>
     <li><a href="/admin/calendar" {{if eq .Tab "calendar"}}aria-current="page"{{end}}><span class="ico" aria-hidden="true">▦</span>Calendar</a></li>
+    <li><a href="/admin/statistics" {{if eq .Tab "statistics"}}aria-current="page"{{end}}><span class="ico" aria-hidden="true">▣</span>Statistics</a></li>
   </ul>
   <div class="side__foot">
     <div class="user"><span class="avatar" aria-hidden="true">{{.UserInitial}}</span><span class="user__t"><span class="user__n">{{.UserName}}</span><br><span class="user__e">{{.UserEmail}}</span></span></div>
@@ -45,6 +46,7 @@
   <a href="/admin" {{if eq .Tab "reservations"}}aria-current="page"{{end}}>Reservations</a>
   <a href="/admin/contacts" {{if eq .Tab "contacts"}}aria-current="page"{{end}}>Contacts</a>
   <a href="/admin/calendar" {{if eq .Tab "calendar"}}aria-current="page"{{end}}>Calendar</a>
+  <a href="/admin/statistics" {{if eq .Tab "statistics"}}aria-current="page"{{end}}>Statistics</a>
 </nav></div>
 {{end}}
 {{define "panel-top-actions"}}

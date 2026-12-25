@@ -15,90 +15,90 @@ import (
 )
 
 type enquiryInput struct {
-	Name             string  `json:"name" form:"name"`
-	Contact          string  `json:"contact" form:"contact"`
-	Note             string  `json:"note" form:"note"`
-	Optin            bool    `json:"optin" form:"optin"`
-	Checkin          string  `json:"checkin" form:"checkin"`
-	Checkout         string  `json:"checkout" form:"checkout"`
-	Adults           int     `json:"adults" form:"adults"`
-	Children         int     `json:"children" form:"children"`
-	Promo            string  `json:"promo" form:"promo"`
-	Nights           int     `json:"nights" form:"nights"`
-	Total            float64 `json:"total" form:"total"`
-	Lang             string  `json:"lang" form:"lang"`
-	Website          string  `json:"website" form:"website"`
-	FormStartedAt    int64   `json:"form_started_at" form:"form_started_at"`
-	ClientTimestamp  int64   `json:"client_timestamp" form:"client_timestamp"`
+	Name            string  `json:"name" form:"name"`
+	Contact         string  `json:"contact" form:"contact"`
+	Note            string  `json:"note" form:"note"`
+	Optin           bool    `json:"optin" form:"optin"`
+	Checkin         string  `json:"checkin" form:"checkin"`
+	Checkout        string  `json:"checkout" form:"checkout"`
+	Adults          int     `json:"adults" form:"adults"`
+	Children        int     `json:"children" form:"children"`
+	Promo           string  `json:"promo" form:"promo"`
+	Nights          int     `json:"nights" form:"nights"`
+	Total           float64 `json:"total" form:"total"`
+	Lang            string  `json:"lang" form:"lang"`
+	Website         string  `json:"website" form:"website"`
+	FormStartedAt   int64   `json:"form_started_at" form:"form_started_at"`
+	ClientTimestamp int64   `json:"client_timestamp" form:"client_timestamp"`
 }
 
 type enquiryRecord struct {
-	ReceivedAt   time.Time `json:"received_at"`
-	IP           string    `json:"ip"`
-	Name         string    `json:"name"`
-	Contact      string    `json:"contact"`
-	Note         string    `json:"note,omitempty"`
-	Optin        bool      `json:"optin"`
-	Checkin      string    `json:"checkin,omitempty"`
-	Checkout     string    `json:"checkout,omitempty"`
-	Adults       int       `json:"adults"`
-	Children     int       `json:"children"`
-	Promo        string    `json:"promo,omitempty"`
-	Nights       int       `json:"nights,omitempty"`
-	TotalEur            float64 `json:"total_eur"`
-	ClientTotalEur      float64 `json:"client_total_eur,omitempty"`
-	PrePromoTotalEur    float64 `json:"pre_promo_total_eur,omitempty"`
-	BookingPromoApplied     bool    `json:"booking_promo_applied,omitempty"`
-	BookingPromoPerNightEur float64 `json:"booking_promo_per_night_eur,omitempty"`
-	BookingPromoDiscountEur float64 `json:"booking_promo_discount_eur,omitempty"`
-	Lang                string  `json:"lang"`
-	TotalMismatch       bool    `json:"client_total_mismatch,omitempty"`
+	ReceivedAt              time.Time `json:"received_at"`
+	IP                      string    `json:"ip"`
+	Name                    string    `json:"name"`
+	Contact                 string    `json:"contact"`
+	Note                    string    `json:"note,omitempty"`
+	Optin                   bool      `json:"optin"`
+	Checkin                 string    `json:"checkin,omitempty"`
+	Checkout                string    `json:"checkout,omitempty"`
+	Adults                  int       `json:"adults"`
+	Children                int       `json:"children"`
+	Promo                   string    `json:"promo,omitempty"`
+	Nights                  int       `json:"nights,omitempty"`
+	TotalEur                float64   `json:"total_eur"`
+	ClientTotalEur          float64   `json:"client_total_eur,omitempty"`
+	PrePromoTotalEur        float64   `json:"pre_promo_total_eur,omitempty"`
+	BookingPromoApplied     bool      `json:"booking_promo_applied,omitempty"`
+	BookingPromoPerNightEur float64   `json:"booking_promo_per_night_eur,omitempty"`
+	BookingPromoDiscountEur float64   `json:"booking_promo_discount_eur,omitempty"`
+	Lang                    string    `json:"lang"`
+	TotalMismatch           bool      `json:"client_total_mismatch,omitempty"`
 }
 
 type serverConfig struct {
-	StaticDir         string
-	EnquiryLogPath    string
-	NewsletterLogPath string
-	ReservationsPath  string
-	AdminPublicURL    string
-	AdminEnabled      bool
-	BookingPromo      bookingPromoConfig
-	BookingRules   bookingRulesConfig
-	SMTPHost       string
-	SMTPPort       string
-	SMTPUser       string
-	SMTPPass       string
-	EnquiryTo           string
-	EnquiryFrom         string
-	EnquiryRecipients   []string
-	TelegramToken  string
-	TelegramChatID string
-	MinFillSeconds float64
-	SMTPDialTimeout  time.Duration
-	SMTPTotalTimeout time.Duration
+	StaticDir            string
+	EnquiryLogPath       string
+	NewsletterLogPath    string
+	ReservationsPath     string
+	AdminPublicURL       string
+	AdminEnabled         bool
+	BookingPromo         bookingPromoConfig
+	BookingRules         bookingRulesConfig
+	SMTPHost             string
+	SMTPPort             string
+	SMTPUser             string
+	SMTPPass             string
+	EnquiryTo            string
+	EnquiryFrom          string
+	EnquiryRecipients    []string
+	TelegramToken        string
+	TelegramChatID       string
+	MinFillSeconds       float64
+	SMTPDialTimeout      time.Duration
+	SMTPTotalTimeout     time.Duration
 	EnquiryWebhookURL    string
 	EnquiryWebhookSecret string
 }
 
 func loadConfig() serverConfig {
 	return serverConfig{
-		StaticDir:         envOr("STATIC_DIR", "."),
-		EnquiryLogPath:    envOr("ENQUIRY_LOG_PATH", "/data/enquiries.jsonl"),
-		NewsletterLogPath: envOr("NEWSLETTER_LOG_PATH", "/data/newsletter.jsonl"),
-		ReservationsPath:  envOr("RESERVATIONS_PATH", "/data/reservations.json"),
-		BookingPromo:      loadBookingPromoConfig(),
-		BookingRules:   loadBookingRulesConfig(),
-		SMTPHost:       envOr("SMTP_HOST", "smtp-relay.brevo.com"),
-		SMTPPort:       envOr("SMTP_PORT", "2525"),
-		SMTPUser:       os.Getenv("SMTP_USER"),
-		SMTPPass:       os.Getenv("SMTP_PASS"),
-		EnquiryTo:      os.Getenv("ENQUIRY_TO"),
-		EnquiryFrom:    os.Getenv("ENQUIRY_FROM"),
-		TelegramToken:  os.Getenv("TELEGRAM_BOT_TOKEN"),
-		TelegramChatID: os.Getenv("TELEGRAM_CHAT_ID"),
-		MinFillSeconds:        envFloat("MIN_FILL_SECONDS", 3),
-		EnquiryWebhookURL:     strings.TrimSpace(os.Getenv("ENQUIRY_WEBHOOK_URL")),
-		EnquiryWebhookSecret:  strings.TrimSpace(os.Getenv("ENQUIRY_WEBHOOK_SECRET")),
+		StaticDir:            envOr("STATIC_DIR", "."),
+		EnquiryLogPath:       envOr("ENQUIRY_LOG_PATH", "/data/enquiries.jsonl"),
+		NewsletterLogPath:    envOr("NEWSLETTER_LOG_PATH", "/data/newsletter.jsonl"),
+		ReservationsPath:     envOr("RESERVATIONS_PATH", "/data/reservations.json"),
+		BookingPromo:         loadBookingPromoConfig(),
+		BookingRules:         loadBookingRulesConfig(),
+		SMTPHost:             envOr("SMTP_HOST", "smtp-relay.brevo.com"),
+		SMTPPort:             envOr("SMTP_PORT", "2525"),
+		SMTPUser:             os.Getenv("SMTP_USER"),
+		SMTPPass:             os.Getenv("SMTP_PASS"),
+		EnquiryTo:            os.Getenv("ENQUIRY_TO"),
+		EnquiryFrom:          os.Getenv("ENQUIRY_FROM"),
+		TelegramToken:        os.Getenv("TELEGRAM_BOT_TOKEN"),
+		TelegramChatID:       os.Getenv("TELEGRAM_CHAT_ID"),
+		MinFillSeconds:       envFloat("MIN_FILL_SECONDS", 3),
+		EnquiryWebhookURL:    strings.TrimSpace(os.Getenv("ENQUIRY_WEBHOOK_URL")),
+		EnquiryWebhookSecret: strings.TrimSpace(os.Getenv("ENQUIRY_WEBHOOK_SECRET")),
 	}
 }
 
@@ -152,6 +152,10 @@ func bindEnquiry(c echo.Context) (enquiryInput, error) {
 }
 
 func handleEnquiry(cfg serverConfig, store *reservationStore) echo.HandlerFunc {
+	return handleEnquiryStats(cfg, store, nil)
+}
+
+func handleEnquiryStats(cfg serverConfig, store *reservationStore, stats *statsStore) echo.HandlerFunc {
 	return func(c echo.Context) error {
 		in, err := bindEnquiry(c)
 		if err != nil {
@@ -243,6 +247,10 @@ func handleEnquiry(cfg serverConfig, store *reservationStore) echo.HandlerFunc {
 
 		go deliverEnquiry(cfg, rec, resID)
 		go deliverEnquiryWebhook(cfg, resID, rec.ReceivedAt)
+
+		if stats != nil && !headerNoStats(c) {
+			stats.recordHit(statsHit{Event: "enquiry"})
+		}
 
 		return c.JSON(http.StatusOK, map[string]bool{"ok": true})
 	}
