@@ -2043,12 +2043,37 @@ const nightsBg = await page.evaluate(() => document.getElementById('hero-date-ni
 if (nightsBg !== '5 нощувки') fail(`Night count BG plural: ${nightsBg}`);
 else pass('Night count BG: 5 нощувки');
 
-await pickStayRangeInPicker(page, pickerOneCi, pickerOneCo);
-const nightsBgOne = await page.evaluate(
+const pickerTwoNightCo = addDaysIso(pickerOneCi, 2);
+await pickStayRangeInPicker(page, pickerOneCi, pickerTwoNightCo);
+const nightsBgTwo = await page.evaluate(
   () => document.getElementById('hero-date-nights')?.textContent,
 );
-if (nightsBgOne !== '1 нощувка') fail(`Night count BG singular: ${nightsBgOne}`);
-else pass('Night count BG: 1 нощувка');
+if (nightsBgTwo !== '2 нощувки') fail(`Night count BG 2-night min: ${nightsBgTwo}`);
+else pass('Night count BG: 2 нощувки (minimum stay)');
+
+await openDateRangePicker(page, 'checkin');
+await clickPickerDay(page, pickerOneCi);
+const oneNightCheckoutBg = await page.evaluate((coIso) => {
+  const btn = document.querySelector(`#date-range-picker button[data-iso="${coIso}"]`);
+  return {
+    disabled: Boolean(btn?.disabled),
+    ariaDisabled: btn?.getAttribute('aria-disabled'),
+  };
+}, pickerOneCo);
+if (!oneNightCheckoutBg.disabled || oneNightCheckoutBg.ariaDisabled !== 'true') {
+  fail(`1-night checkout disabled in picker BG: ${JSON.stringify(oneNightCheckoutBg)}`);
+} else pass('Picker BG: arrival+1 checkout disabled after check-in');
+await page.keyboard.press('Escape');
+
+await setStayDates(page, pickerOneCi, pickerOneCo);
+await page.waitForTimeout(100);
+const minStayInlineBg = await page.evaluate(() => {
+  const err = document.getElementById('hero-dates-error');
+  return { visible: err?.classList.contains('is-visible'), text: err?.textContent?.trim() };
+});
+if (minStayInlineBg.text !== 'Минималният престой е 2 нощувки.' || !minStayInlineBg.visible) {
+  fail(`BG min-stay inline error: ${JSON.stringify(minStayInlineBg)}`);
+} else pass('BG native date input shows min-stay error for 1 night');
 
 await page.click('[data-lang-btn="en"]');
 await page.waitForTimeout(120);
@@ -2058,11 +2083,24 @@ if (nightsEn !== '2 nights') fail(`Night count EN plural: ${nightsEn}`);
 else pass('Night count EN: 2 nights');
 await setStayDates(page, pickerEnOneCi, pickerEnOneCo);
 await page.waitForTimeout(100);
-const nightsEnOne = await page.evaluate(
-  () => document.getElementById('hero-date-nights')?.textContent,
-);
-if (nightsEnOne !== '1 night') fail(`Night count EN singular: ${nightsEnOne}`);
-else pass('Night count EN: 1 night');
+const minStayInlineEn = await page.evaluate(() => {
+  const err = document.getElementById('hero-dates-error');
+  return { visible: err?.classList.contains('is-visible'), text: err?.textContent?.trim() };
+});
+if (minStayInlineEn.text !== 'The minimum stay is 2 nights.' || !minStayInlineEn.visible) {
+  fail(`EN min-stay inline error: ${JSON.stringify(minStayInlineEn)}`);
+} else pass('EN native date input shows min-stay error for 1 night');
+
+await openDateRangePicker(page, 'checkin');
+await clickPickerDay(page, pickerEnOneCi);
+const oneNightCheckoutEn = await page.evaluate((coIso) => {
+  const btn = document.querySelector(`#date-range-picker button[data-iso="${coIso}"]`);
+  return { disabled: Boolean(btn?.disabled), ariaDisabled: btn?.getAttribute('aria-disabled') };
+}, pickerEnOneCo);
+if (!oneNightCheckoutEn.disabled || oneNightCheckoutEn.ariaDisabled !== 'true') {
+  fail(`1-night checkout disabled in picker EN: ${JSON.stringify(oneNightCheckoutEn)}`);
+} else pass('Picker EN: arrival+1 checkout disabled after check-in');
+await page.keyboard.press('Escape');
 await page.click('[data-lang-btn="bg"]');
 await page.waitForTimeout(120);
 
@@ -3046,6 +3084,76 @@ const dateErr = await page.evaluate(() => {
 if (!dateErr.visible || !dateErr.aria) fail(`Reversed checkout date error missing: ${JSON.stringify(dateErr)}`);
 else pass('Checkout ≤ check-in shows inline date error');
 
+const minStayApiBg = await page.evaluate(
+  async ({ origin, ci, co, started }) => {
+    const res = await fetch(`${origin}/api/enquiry`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Test',
+        contact: 'guest@example.com',
+        adults: 2,
+        children: 0,
+        checkin: ci,
+        checkout: co,
+        nights: 2,
+        lang: 'bg',
+        form_started_at: started,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    return { status: res.status, checkout: data.errors?.checkout };
+  },
+  {
+    origin: base,
+    ci: addDaysIso(ENQUIRY_SAFE_CI, 0),
+    co: addDaysIso(ENQUIRY_SAFE_CI, 1),
+    started: Date.now() - 10000,
+  },
+);
+if (minStayApiBg.status !== 422 || minStayApiBg.checkout !== 'Минималният престой е 2 нощувки.') {
+  fail(`API rejects 1-night BG: ${JSON.stringify(minStayApiBg)}`);
+} else pass('POST /api/enquiry rejects 1 night (BG)');
+
+await setStayDates(page, ENQUIRY_SAFE_CI, addDaysIso(ENQUIRY_SAFE_CI, 1));
+let enquiryPostsDuringMinStay = 0;
+await page.route('**/api/enquiry', async (route) => {
+  enquiryPostsDuringMinStay += 1;
+  await route.continue();
+});
+await page.evaluate(() => {
+  const backdrop = document.getElementById('enquiry-backdrop');
+  if (backdrop) backdrop.hidden = false;
+});
+await page.waitForSelector('#enquiry-backdrop:not([hidden])');
+await page.fill('#form-name', 'Min Stay');
+await page.fill('#form-contact', 'guest@example.com');
+await page.click('#form-submit-btn');
+await page.waitForTimeout(200);
+await page.unroute('**/api/enquiry');
+if (enquiryPostsDuringMinStay !== 0) {
+  fail(`1-night enquiry must not POST (got ${enquiryPostsDuringMinStay})`);
+} else pass('1-night client validation sends no enquiry request');
+const modalMinErr = await page.evaluate(() => {
+  const err = document.getElementById('err-enquiry-dates');
+  return err?.textContent?.includes('Минималният престой е 2 нощувки.');
+});
+if (!modalMinErr) fail('Enquiry modal shows BG min-stay error');
+else pass('Enquiry form inline min-stay error (BG)');
+await page.keyboard.press('Escape');
+
+await openDateRangePicker(page, 'checkin');
+await clickPickerDay(page, pickerOneCi);
+const kbOneNightBlocked = await page.evaluate((coIso) => {
+  const btn = document.querySelector(`#date-range-picker button[data-iso="${coIso}"]`);
+  return Boolean(btn?.disabled && btn?.getAttribute('aria-disabled') === 'true');
+}, pickerOneCo);
+if (!kbOneNightBlocked) fail('Keyboard: arrival+1 checkout must be disabled');
+else pass('Keyboard: arrival+1 checkout disabled in picker');
+await page.keyboard.press('Escape');
+
+await setStayDates(page, ENQUIRY_SAFE_CI, ENQUIRY_SAFE_CO);
+
 await page.click('.hero__open');
 await page.waitForSelector('#lightbox-backdrop:not([hidden])');
 const heroLbSrc = await page.locator('#lightbox-img').getAttribute('src');
@@ -3067,7 +3175,7 @@ await page.keyboard.press('Escape');
 
 await page.click('[data-lang-btn="en"]');
 const enCta = await page.locator('#inline-booking-cta span').textContent();
-if (!/(Miriana|Select dates|Send an enquiry)/i.test(enCta || '')) {
+if (!/(Miriana|Select dates|Send (an )?enquiry)/i.test(enCta || '')) {
   fail(`EN toggle did not update CTA copy: ${enCta}`);
 } else pass('EN language updates booking CTA');
 await page.click('[data-lang-btn="bg"]');
@@ -3962,13 +4070,7 @@ async function assertAvailabilityChecks10to14(browserInst) {
     await ap.waitForTimeout(60);
     await openPickerNavToIso(ap, '2027-07-20');
     await ap.locator('#date-range-picker button[data-iso="2027-07-17"]').click({ force: true });
-    await ap.waitForFunction(
-      () => {
-        const btn = document.querySelector('#date-range-picker button[data-iso="2027-07-18"]');
-        return btn && !btn.disabled;
-      },
-      { timeout: 8000 },
-    );
+    await ap.waitForTimeout(120);
     const checkout1718 = await ap.evaluate(() => {
       const day = (iso) => {
         const btn = document.querySelector(`#date-range-picker button[data-iso="${iso}"]`);
@@ -3980,31 +4082,21 @@ async function assertAvailabilityChecks10to14(browserInst) {
             }
           : null;
       };
-      const sample = ['2027-07-18', '2027-07-19', '2027-07-20', '2027-07-25'].map(day);
+      const sample = ['2027-07-18', '2027-07-19', '2027-07-26', '2027-07-28'].map(day);
       const enabled = sample.filter((d) => d && !d.btnDisabled).map((d) => d.iso);
       return { enabled, sample };
     });
     const d18 = checkout1718.sample?.find((d) => d?.iso === '2027-07-18');
-    const check13Ok =
-      checkout1718.enabled.length === 1 &&
-      checkout1718.enabled[0] === '2027-07-18' &&
-      d18?.unavailable &&
-      !d18?.btnDisabled;
+    const check13Ok = d18?.btnDisabled && checkout1718.enabled.length === 0;
     if (!check13Ok) {
-      fail(`Check 13 checkout Jul 17→18 only (${width}px ${lang} ${theme}): ${JSON.stringify(checkout1718)}`);
-    } else pass(`Check 13 checkout after 17 Jul only 18 Jul (${width}px ${lang} ${theme})`);
+      fail(`Check 13 checkout Jul 17 min 2 nights (${width}px ${lang} ${theme}): ${JSON.stringify(checkout1718)}`);
+    } else pass(`Check 13 Jul 17: no legal checkout (2-night min + blocked nights) (${width}px ${lang} ${theme})`);
 
     await ap.click('[data-date-trigger="hero-checkin"]');
     await ap.waitForTimeout(60);
     await openPickerNavToIso(ap, '2027-08-09');
     await ap.locator('#date-range-picker button[data-iso="2027-08-09"]').click({ force: true });
-    await ap.waitForFunction(
-      () => {
-        const btn = document.querySelector('#date-range-picker button[data-iso="2027-08-10"]');
-        return btn && !btn.disabled;
-      },
-      { timeout: 8000 },
-    );
+    await ap.waitForTimeout(120);
     const checkoutAug = await ap.evaluate(() => {
       const states = ['2027-08-10', '2027-08-11', '2027-08-12'].map((iso) => {
         const btn = document.querySelector(`#date-range-picker button[data-iso="${iso}"]`);
@@ -4018,14 +4110,10 @@ async function assertAvailabilityChecks10to14(browserInst) {
       return { enabled, states };
     });
     const aug10 = checkoutAug.states?.find((s) => s.iso === '2027-08-10');
-    const check14Ok =
-      checkoutAug.enabled.length === 1 &&
-      checkoutAug.enabled[0] === '2027-08-10' &&
-      aug10?.unavailable &&
-      !aug10?.btnDisabled;
+    const check14Ok = aug10?.btnDisabled && checkoutAug.enabled.length === 0;
     if (!check14Ok) {
-      fail(`Check 14 checkout Aug 9→10 only (${width}px ${lang} ${theme}): ${JSON.stringify(checkoutAug)}`);
-    } else pass(`Check 14 checkout after 9 Aug only 10 Aug (${width}px ${lang} ${theme})`);
+      fail(`Check 14 checkout Aug 9 min 2 nights (${width}px ${lang} ${theme}): ${JSON.stringify(checkoutAug)}`);
+    } else pass(`Check 14 Aug 9: no legal checkout (2-night min + closed 10 Aug) (${width}px ${lang} ${theme})`);
 
     const navSize = await ap.evaluate(() => {
       const prev = document.getElementById('date-picker-prev');
@@ -4071,7 +4159,7 @@ async function assertAvailabilityChecks10to14(browserInst) {
   await mayLead.locator('#date-range-picker button[data-iso="2027-05-12"]').click({ force: true });
   await mayLead.waitForFunction(
     () => {
-      const btn = document.querySelector('#date-range-picker button[data-iso="2027-05-13"]');
+      const btn = document.querySelector('#date-range-picker button[data-iso="2027-05-14"]');
       return btn && !btn.disabled;
     },
     { timeout: 12000 },
@@ -4088,12 +4176,13 @@ async function assertAvailabilityChecks10to14(browserInst) {
         strike: cs.textDecorationLine?.includes('line-through'),
       };
     };
-    return ['2027-05-13', '2027-05-16', '2027-05-20'].map(day);
+    return ['2027-05-13', '2027-05-14', '2027-05-16', '2027-05-20'].map(day);
   });
-  const check21Ok = distantCheckout.every(
-    (d) =>
-      !d.missing && !d.btnDisabled && !d.unavailable && !d.strike,
-  );
+  const may13 = distantCheckout.find((d) => d.iso === '2027-05-13');
+  const mayRest = distantCheckout.filter((d) => d.iso !== '2027-05-13');
+  const check21Ok =
+    may13?.btnDisabled &&
+    mayRest.every((d) => !d.missing && !d.btnDisabled && !d.unavailable && !d.strike);
   if (!check21Ok) {
     fail(`Check 21 May check-in >120d checkout not struck: ${JSON.stringify(distantCheckout)}`);
   } else pass('Check 21 distant empty-calendar checkout days enabled');
@@ -4104,13 +4193,7 @@ async function assertAvailabilityChecks10to14(browserInst) {
   await checkoutFade.click('[data-date-trigger="hero-checkin"]');
   await openPickerNavToIso(checkoutFade, '2027-07-17');
   await checkoutFade.locator('#date-range-picker button[data-iso="2027-07-17"]').click({ force: true });
-  await checkoutFade.waitForFunction(
-    () => {
-      const btn = document.querySelector('#date-range-picker button[data-iso="2027-07-18"]');
-      return btn && !btn.disabled;
-    },
-    { timeout: 8000 },
-  );
+  await checkoutFade.waitForTimeout(120);
   const fadeAudit = await checkoutFade.evaluate(() => {
     const day = (iso) => {
       const btn = document.querySelector(`#date-range-picker button[data-iso="${iso}"]`);
@@ -4129,7 +4212,7 @@ async function assertAvailabilityChecks10to14(browserInst) {
   const fadeOk =
     fadeAudit.gapCheckout?.unavailable &&
     fadeAudit.gapCheckout?.strike &&
-    !fadeAudit.gapCheckout?.btnDisabled &&
+    fadeAudit.gapCheckout?.btnDisabled &&
     fadeAudit.blocked?.unavailable &&
     fadeAudit.blocked?.strike &&
     fadeAudit.blocked?.btnDisabled &&
@@ -4144,13 +4227,7 @@ async function assertAvailabilityChecks10to14(browserInst) {
   await closedFade.click('[data-date-trigger="hero-checkin"]');
   await openPickerNavToIso(closedFade, '2027-08-09');
   await closedFade.locator('#date-range-picker button[data-iso="2027-08-09"]').click({ force: true });
-  await closedFade.waitForFunction(
-    () => {
-      const btn = document.querySelector('#date-range-picker button[data-iso="2027-08-10"]');
-      return btn && !btn.disabled;
-    },
-    { timeout: 8000 },
-  );
+  await closedFade.waitForTimeout(200);
   const closedFadeAudit = await closedFade.evaluate(() => {
     const btn = document.querySelector('#date-range-picker button[data-iso="2027-08-11"]');
     if (!btn) return { missing: true };
@@ -4205,13 +4282,7 @@ async function assertAvailabilityChecks10to14(browserInst) {
   await multiClose.click('[data-date-trigger="hero-checkin"]');
   await openPickerNavToIso(multiClose, '2027-09-04');
   await multiClose.locator('#date-range-picker button[data-iso="2027-09-04"]').click({ force: true });
-  await multiClose.waitForFunction(
-    () => {
-      const btn = document.querySelector('#date-range-picker button[data-iso="2027-09-05"]');
-      return btn && !btn.disabled;
-    },
-    { timeout: 8000 },
-  );
+  await multiClose.waitForTimeout(200);
   const multiCloseAudit = await multiClose.evaluate(() => {
     const day = (iso) => {
       const btn = document.querySelector(`#date-range-picker button[data-iso="${iso}"]`);
@@ -4227,27 +4298,26 @@ async function assertAvailabilityChecks10to14(browserInst) {
         outOfReachA11y: aria.includes('checkout out of reach'),
       };
     };
-  const enabledLegal = !document.querySelector('#date-range-picker button[data-iso="2027-09-06"]')?.disabled;
   return {
+      pickerOpen: !document.getElementById('date-range-picker')?.hidden,
       capDay: day('2027-09-05'),
       closedDay: day('2027-09-06'),
       fadedFree: day('2027-09-08'),
-      enabledPastCap: enabledLegal,
     };
   });
   const check23PickerOk =
+    multiCloseAudit.pickerOpen &&
     !multiCloseAudit.capDay?.missing &&
     multiCloseAudit.capDay?.unavailable &&
     multiCloseAudit.capDay?.strike &&
-    !multiCloseAudit.capDay?.btnDisabled &&
+    multiCloseAudit.capDay?.btnDisabled &&
     multiCloseAudit.closedDay?.unavailable &&
     multiCloseAudit.closedDay?.strike &&
     multiCloseAudit.closedDay?.btnDisabled &&
     multiCloseAudit.fadedFree?.disabled &&
     !multiCloseAudit.fadedFree?.unavailable &&
     !multiCloseAudit.fadedFree?.strike &&
-    multiCloseAudit.fadedFree?.outOfReachA11y &&
-    multiCloseAudit.enabledPastCap === false;
+    multiCloseAudit.fadedFree?.outOfReachA11y;
   if (!check23PickerOk) {
     fail(`Check 23 multi-day closure checkout cap/fade: ${JSON.stringify(multiCloseAudit)}`);
   } else pass('Check 23 multi-day owner closure caps checkout and fades beyond');

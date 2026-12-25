@@ -106,7 +106,7 @@ func TestEnquiryAvailability422(t *testing.T) {
 
 	rec := post(map[string]any{
 		"name": "guest", "contact": "guest@example.com", "adults": 2,
-		"checkin": "2027-07-18", "checkout": "2027-07-19", "nights": 1, "lang": "en", "form_started_at": started,
+		"checkin": "2027-07-18", "checkout": "2027-07-20", "nights": 2, "lang": "en", "form_started_at": started,
 	})
 	require.Equal(t, http.StatusUnprocessableEntity, rec.Code)
 	var resp map[string]map[string]string
@@ -133,7 +133,10 @@ func TestEnquiryAvailability422(t *testing.T) {
 		"name": "guest", "contact": "guest@example.com", "adults": 2,
 		"checkin": "2027-07-17", "checkout": "2027-07-18", "nights": 1, "total": 750, "lang": "en", "form_started_at": started,
 	})
-	require.Equal(t, http.StatusOK, rec.Code)
+	require.Equal(t, http.StatusUnprocessableEntity, rec.Code)
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &resp))
+	require.Equal(t, minStayError("en"), resp["errors"]["checkout"])
+	require.Len(t, store.doc.Reservations, nBefore+1)
 
 	store.mu.Lock()
 	store.doc.Reservations = append(store.doc.Reservations, reservation{
@@ -524,4 +527,27 @@ func TestGetAvailabilityMultiDayOwnerClosure(t *testing.T) {
 	require.NotContains(t, rec.Body.String(), `"blocked_checkin"`)
 	require.NotContains(t, rec.Body.String(), `"blocked_night"`)
 	require.Equal(t, []string{"2027-09-05", "2027-09-06", "2027-09-07"}, resp.Unavailable)
+}
+
+func TestAdminOneNightStayStillAllowed(t *testing.T) {
+	_, _, _, store := newAdminTestEcho(t)
+	id := "enq_onenight00001"
+	seedRes(t, store, reservation{
+		ID: id, Status: "received", Name: "One Night Guest", Contact: "g@test.com",
+		Checkin: "2027-06-01", Checkout: "2027-06-02", Nights: 1,
+	})
+	got, ok := store.get(id)
+	require.True(t, ok)
+	require.Equal(t, 1, got.Nights)
+
+	require.NoError(t, store.mutate(func(doc *reservationsDoc) error {
+		doc.Reservations = append(doc.Reservations, reservation{
+			ID: "enq_manual00001", Status: "approved", Name: "Manual", Contact: "m@test.com",
+			Checkin: "2027-10-01", Checkout: "2027-10-02", Nights: 1,
+		})
+		return nil
+	}))
+	got2, ok := store.get("enq_manual00001")
+	require.True(t, ok)
+	require.Equal(t, 1, got2.Nights)
 }

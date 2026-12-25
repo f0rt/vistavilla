@@ -9,6 +9,9 @@ export const SITE_CONFIG = {
   brandName: 'Vista Villa',
   siteUrl: 'https://vistavilla.estate/',
 
+  // Minimum stay for public booking enquiries (separate from API promo minNights).
+  minNights: 2,
+
   // Contact & direct booking
   host: {
     nameBg: 'Миряна',

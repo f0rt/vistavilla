@@ -1,3 +1,4 @@
+import { SITE_CONFIG } from './config.js';
 import { addDaysIso, parseIsoDate, promoLeadDays, sofiaTodayIso } from './pricing.js';
 import { formatStayNightsLabel, TRANSLATIONS } from './i18n.js';
 
@@ -58,6 +59,15 @@ export function createDateRangePicker(hooks) {
   function minBookingLeadDays() {
     const n = hooks.getMinBookingLeadDays?.();
     return typeof n === 'number' && n >= 0 ? n : 0;
+  }
+
+  function minStayNights() {
+    const n = SITE_CONFIG.minNights;
+    return typeof n === 'number' && n > 0 ? n : 2;
+  }
+
+  function earliestCheckoutIso(checkinIso) {
+    return addDaysIso(checkinIso, minStayNights());
   }
 
   function availability() {
@@ -133,7 +143,7 @@ export function createDateRangePicker(hooks) {
   function computeCheckoutContext(checkinIso) {
     const cap = maxCheckoutIso(checkinIso);
     let lastLegalCheckout = '';
-    let cur = addDaysIso(checkinIso, 1);
+    let cur = earliestCheckoutIso(checkinIso);
     while (cur <= cap) {
       if (stayWouldConflict(checkinIso, cur)) break;
       lastLegalCheckout = cur;
@@ -155,7 +165,7 @@ export function createDateRangePicker(hooks) {
   }
 
   function stayWouldConflict(ci, co) {
-    if (!ci || !co || co <= ci || !availabilityLoaded()) return true;
+    if (!ci || !co || co < earliestCheckoutIso(ci) || !availabilityLoaded()) return true;
     for (const d of availability().unavailable) {
       if (ci <= d && d < co) return true;
     }
@@ -168,7 +178,7 @@ export function createDateRangePicker(hooks) {
   }
 
   function isFadedOutOfReachCheckout(iso, checkinIso) {
-    if (!iso || !checkinIso || iso <= checkinIso || !availabilityLoaded()) return false;
+    if (!iso || !checkinIso || iso < earliestCheckoutIso(checkinIso) || !availabilityLoaded()) return false;
     if (isLegalCheckoutDay(iso, checkinIso)) return false;
     if (unavailableSet().has(iso)) return false;
     const cap = maxCheckoutIso(checkinIso);
@@ -176,7 +186,7 @@ export function createDateRangePicker(hooks) {
   }
 
   function isBlockedCheckoutDay(iso, checkinIso) {
-    if (!iso || !checkinIso || iso <= checkinIso) return false;
+    if (!iso || !checkinIso || iso < earliestCheckoutIso(checkinIso)) return false;
     if (isLegalCheckoutDay(iso, checkinIso)) return false;
     if (isFadedOutOfReachCheckout(iso, checkinIso)) return false;
     ensureCheckoutCtx();
@@ -190,7 +200,7 @@ export function createDateRangePicker(hooks) {
   }
 
   function isLegalCheckoutDay(iso, checkinIso) {
-    if (!iso || !checkinIso || iso <= checkinIso || !availabilityLoaded()) return false;
+    if (!iso || !checkinIso || iso < earliestCheckoutIso(checkinIso) || !availabilityLoaded()) return false;
     if (isPastOrLeadBlocked(iso) || isOutsideLoadedData(iso)) return false;
     ensureCheckoutCtx();
     const ctx = checkoutCtx;
@@ -235,7 +245,7 @@ export function createDateRangePicker(hooks) {
       return iso >= todayIso();
     }
     const ci = checkoutMinIso();
-    if (phase === 'checkout' && ci && iso <= ci) return true;
+    if (phase === 'checkout' && ci && iso < earliestCheckoutIso(ci)) return true;
     if (phase === 'checkin' && isUnavailableCheckinDay(iso)) return true;
     if (phase === 'checkout' && ci) {
       if (isLegalCheckoutDay(iso, ci)) return false;
@@ -251,7 +261,7 @@ export function createDateRangePicker(hooks) {
   }
 
   function rangeWouldCrossDisabled(fromIso, toIso) {
-    if (!fromIso || !toIso || toIso <= fromIso) return true;
+    if (!fromIso || !toIso || toIso < earliestCheckoutIso(fromIso)) return true;
     if (!availabilityLoaded()) return true;
     if (stayWouldConflict(fromIso, toIso)) return true;
     const cap = maxCheckoutIso(fromIso);
@@ -270,7 +280,7 @@ export function createDateRangePicker(hooks) {
       phase === 'checkout' &&
       hoverIso &&
       pendingCheckin &&
-      hoverIso > pendingCheckin &&
+      hoverIso >= earliestCheckoutIso(pendingCheckin) &&
       !rangeWouldCrossDisabled(pendingCheckin, hoverIso)
     ) {
       return hoverIso;
@@ -306,10 +316,12 @@ export function createDateRangePicker(hooks) {
       phase === 'checkout' &&
       pendingCheckin &&
       hoverIso &&
-      hoverIso > pendingCheckin &&
+      hoverIso >= earliestCheckoutIso(pendingCheckin) &&
       !rangeWouldCrossDisabled(pendingCheckin, hoverIso)
     ) {
-      if (iso > pendingCheckin && iso < hoverIso) classes.push('cal-day--preview-in-range');
+      if (iso >= earliestCheckoutIso(pendingCheckin) && iso < hoverIso) {
+        classes.push('cal-day--preview-in-range');
+      }
       if (iso === hoverIso) {
         classes.push('cal-day--preview-end');
         classes.push('cal-day--range-end');
@@ -573,7 +585,7 @@ export function createDateRangePicker(hooks) {
   }
 
   function preferFocusAfterCheckin(iso) {
-    const next = addDaysIso(iso, 1);
+    const next = earliestCheckoutIso(iso);
     focusIso = !isDisabled(next) ? next : iso;
   }
 
@@ -593,7 +605,9 @@ export function createDateRangePicker(hooks) {
       return;
     }
     const checkinIso = pendingCheckin || hooks.getCheckin();
-    if (!checkinIso || iso <= checkinIso || rangeWouldCrossDisabled(checkinIso, iso)) return;
+    if (!checkinIso || iso < earliestCheckoutIso(checkinIso) || rangeWouldCrossDisabled(checkinIso, iso)) {
+      return;
+    }
     hooks.onCommit(checkinIso, iso);
     closePicker(true);
     focusAfterClose();

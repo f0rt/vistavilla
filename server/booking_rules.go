@@ -7,6 +7,9 @@ import (
 	"time"
 )
 
+// MinStayNights is the minimum stay for public booking enquiries (independent of promo rules).
+const MinStayNights = 2
+
 type bookingRulesConfig struct {
 	MinLeadDays int
 	sofia       *time.Location
