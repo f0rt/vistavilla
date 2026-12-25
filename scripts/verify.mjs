@@ -7,10 +7,15 @@ import { runAdminCalendarVerify } from './verify-admin-calendar.mjs';
 import { fileURLToPath } from 'url';
 import { tmpdir } from 'os';
 import {
+  lastCurrentRateNightIso,
+  LONG_STAY_MONTHLY_NIGHTS,
+  LONG_STAY_MONTHLY_PERCENT,
+  LONG_STAY_WEEKLY_NIGHTS,
+  LONG_STAY_WEEKLY_PERCENT,
   RATE_CARD_MONTHLY_FEB_EUR,
   RATE_CARD_WEEKLY_FEB_EUR,
 } from '../js/pricing.js';
-import { HOUSE_RULES_LIST } from '../js/i18n.js';
+import { compactPromoWithParts, HOUSE_RULES_LIST } from '../js/i18n.js';
 import { EVENTS, EVENTS_PAGE } from '../js/events-data.js';
 import { GUIDE_PAGES } from '../js/guide-pages.js';
 import { PAGES, footerNavLinks } from './render-pages.mjs';
@@ -45,6 +50,7 @@ execSync(`go build -o ${serverBin} .`, { cwd: join(root, 'server') });
 
 try {
   execSync(`pkill -f vistavilla-verify-bin 2>/dev/null || true`);
+  execSync(`pkill -f vv-shot-bin 2>/dev/null || true`);
   execSync(`bash -c 'fuser -k ${PORT}/tcp 2>/dev/null || true'`);
 } catch {
   // ignore
@@ -63,9 +69,13 @@ writeFileSync(reservationsPath, `${JSON.stringify(buildVerifyStressReservationsS
 const verifySessionSecret = 'verify-test-session-secret-32chars!!';
 
 function spawnVerifyServer() {
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (key.startsWith('PROMO_')) delete env[key];
+  }
   return spawn(serverBin, [], {
     env: {
-      ...process.env,
+      ...env,
       PORT: String(PORT),
       STATIC_DIR: root,
       ENQUIRY_LOG_PATH: join(verifyDataDir, 'enquiries.jsonl'),
@@ -111,6 +121,65 @@ const fail = (msg) => {
   console.error(`✗ ${msg}`);
   failures.push(msg);
 };
+
+{
+  const stayUntil = lastCurrentRateNightIso();
+  if (stayUntil !== '2027-01-31') fail(`lastCurrentRateNightIso: ${stayUntil}`);
+  else pass('lastCurrentRateNightIso is the day before rateChangeDate');
+  const enSplit = compactPromoWithParts({
+    promoRate: 250,
+    stayUntilIso: stayUntil,
+    nextRate: 300,
+    fromIso: '2027-02-01',
+    lang: 'en',
+  });
+  const bgSplit = compactPromoWithParts({
+    promoRate: 250,
+    stayUntilIso: stayUntil,
+    nextRate: 300,
+    fromIso: '2027-02-01',
+    lang: 'bg',
+  });
+  const earlyEndWouldBe = compactPromoWithParts({
+    promoRate: 250,
+    stayUntilIso: '2027-01-02',
+    nextRate: 300,
+    fromIso: '2027-02-01',
+    lang: 'en',
+  });
+  if (
+    enSplit?.mode !== 'split' ||
+    !enSplit.until.includes('31') ||
+    !/January/i.test(enSplit.until) ||
+    bgSplit?.until.includes('януари') !== true ||
+    !bgSplit.until.includes('31')
+  ) {
+    fail(`With-promo stay date: EN ${JSON.stringify(enSplit)} BG ${JSON.stringify(bgSplit)}`);
+  } else pass('With-promo line uses last current-rate night, not a booking deadline');
+  if (!earlyEndWouldBe?.until.includes('2') || /31/.test(earlyEndWouldBe.until)) {
+    fail(`sanity: stayUntil 2 Jan should format 2 January, got ${JSON.stringify(earlyEndWouldBe)}`);
+  }
+  const enOnly = compactPromoWithParts({ promoRate: 300, lang: 'en', afterRateChange: true });
+  const bgOnly = compactPromoWithParts({ promoRate: 300, lang: 'bg', afterRateChange: true });
+  if (
+    enOnly?.mode !== 'current-only' ||
+    enOnly.lead !== 'With the promotion:' ||
+    enOnly.promo !== '€300' ||
+    enOnly.until ||
+    bgOnly?.lead !== 'С промоцията:' ||
+    bgOnly?.promo !== '€300'
+  ) {
+    fail(`With-promo after rate change: EN ${JSON.stringify(enOnly)} BG ${JSON.stringify(bgOnly)}`);
+  } else pass('With-promo after rate change is current rate minus promo only');
+  if (
+    LONG_STAY_WEEKLY_NIGHTS !== 7 ||
+    LONG_STAY_WEEKLY_PERCENT !== 15 ||
+    LONG_STAY_MONTHLY_NIGHTS !== 30 ||
+    LONG_STAY_MONTHLY_PERCENT !== 30
+  ) {
+    fail('Long-stay constants drifted from 7/15/30/30');
+  } else pass('Long-stay constants 7 / 15% / 30 / 30%');
+}
 
 const LEGAL_DRAFT_NEEDLES = [
   'информационен шаблон',
@@ -1312,20 +1381,38 @@ await assertVisibleHouseRules(browser, false);
 await assertVisibleHouseRules(browser, true);
 
 async function gotoPickerMonth(page, year, monthIndex) {
-  await page.locator('[data-date-trigger="hero-checkin"]').click();
-  await page.waitForSelector('#date-range-picker:not([hidden])');
+  const alreadyOpen = await page.evaluate(() => {
+    const el = document.getElementById('date-range-picker');
+    return Boolean(el && !el.hidden);
+  });
+  if (!alreadyOpen) {
+    await page.locator('[data-date-trigger="hero-checkin"]').click();
+    await page.waitForSelector('#date-range-picker:not([hidden])');
+  }
+  await page
+    .waitForFunction(
+      () => {
+        const el = document.getElementById('date-range-picker');
+        return el && !el.hidden && el.dataset.scrollSettled === '1' && getComputedStyle(el).pointerEvents !== 'none';
+      },
+      null,
+      { timeout: 5000 },
+    )
+    .catch(() => {});
+  const want = `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
   for (let i = 0; i < 24; i += 1) {
+    await page.waitForSelector('#date-picker-grid button[data-iso]', { timeout: 5000 });
     const at = await page.evaluate(() => {
-      const label = document.getElementById('date-picker-month-label')?.textContent || '';
       const first = document.querySelector('#date-picker-grid button[data-iso]')?.dataset.iso || '';
-      return { label, first };
+      return { first };
     });
-    if (at.first && at.first.startsWith(`${year}-${String(monthIndex + 1).padStart(2, '0')}`)) return;
+    if (at.first && at.first.startsWith(want)) return;
     const firstMonth = at.first ? Number(at.first.slice(5, 7)) - 1 : -1;
     const firstYear = at.first ? Number(at.first.slice(0, 4)) : year;
     const dir = firstYear > year || (firstYear === year && firstMonth > monthIndex) ? 'prev' : 'next';
-    await page.click(dir === 'prev' ? '#date-picker-prev' : '#date-picker-next');
-    await page.waitForTimeout(30);
+    const sel = dir === 'prev' ? '#date-picker-prev' : '#date-picker-next';
+    await page.locator(sel).click({ timeout: 8000 });
+    await page.waitForTimeout(40);
   }
   throw new Error(`could not reach ${year}-${monthIndex + 1}`);
 }
@@ -2542,6 +2629,17 @@ async function assertHomePageRebuild(browserInst) {
           if (!row.scroll) fail(`View row does not scroll sideways at ${width}: ${JSON.stringify(row)}`);
           if (row.page) fail(`Page scrolls sideways with view row at ${width}`);
           if (Math.abs(row.h - 178) > 2) fail(`View tile height ${row.h} at ${width}`);
+          const edge = await p.evaluate(() => {
+            const el = document.getElementById('view-row');
+            return {
+              right: Math.round(el.getBoundingClientRect().right),
+              vw: window.innerWidth,
+              page: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+            };
+          });
+          if (Math.abs(edge.right - edge.vw) > 2 || edge.page) {
+            fail(`View row should meet the screen edge at ${width}: ${JSON.stringify(edge)}`);
+          }
           else pass(`View row scrolls sideways, page does not (${width}px ${lang} ${theme})`);
         } else {
           const desk = await p.evaluate(() => {
@@ -2669,6 +2767,14 @@ async function assertHomePageRebuild(browserInst) {
   if (!calRules.includes('Минимум') || !calRules.includes('4') || !calRules.includes('пристигане')) {
     fail(`Phone calendar rules: ${calRules}`);
   } else pass('Phone calendar shows min stay and lead-time rules at the top');
+  const rulesGap = await cal.evaluate(() => {
+    const nights = document.getElementById('date-picker-night-count');
+    const week = document.querySelector('#date-picker-grid .date-picker__weekdays');
+    if (!nights || !week) return { gap: -1 };
+    return { gap: Math.round(week.getBoundingClientRect().top - nights.getBoundingClientRect().bottom) };
+  });
+  if (Math.abs(rulesGap.gap - 6) > 2) fail(`Calendar rules-to-weekdays gap: ${JSON.stringify(rulesGap)}`);
+  else pass('Phone calendar has ~6px between rules and weekdays');
   await cal.close();
 
   const janEv = await browserInst.newPage();
@@ -2714,6 +2820,138 @@ async function assertHomePageRebuild(browserInst) {
   });
   pass('Mobile bar returns when the yellow button leaves the screen');
   await bar.close();
+
+  for (const w of [360, 390, 412, 430]) {
+    const al = await browserInst.newPage();
+    await al.setViewportSize({ width: w, height: 800 });
+    await al.goto(base, { waitUntil: 'networkidle' });
+    const box = await al.evaluate(() => {
+      const hero = document.querySelector('.hero');
+      const photos = document.querySelector('.amenity-photos');
+      const card = document.querySelector('.booking-card');
+      const r = (el) => {
+        const b = el.getBoundingClientRect();
+        return { left: Math.round(b.left), width: Math.round(b.width) };
+      };
+      return { hero: r(hero), photos: r(photos), card: r(card) };
+    });
+    const same =
+      box.hero.left === box.photos.left &&
+      box.hero.left === box.card.left &&
+      box.hero.width === box.photos.width &&
+      box.hero.width === box.card.width;
+    if (!same) fail(`Stacked hero/amenities/booking width at ${w}px: ${JSON.stringify(box)}`);
+    else pass(`Hero, amenity photos and booking card share left/width at ${w}px`);
+    await al.close();
+  }
+
+  const facts = await browserInst.newPage();
+  await facts.setViewportSize({ width: 412, height: 800 });
+  await facts.goto(base, { waitUntil: 'networkidle' });
+  const factsPhone = await facts.evaluate(() =>
+    [...document.querySelectorAll('.amenity-facts li')].map((li) => (li.innerText || '').replace(/\s+/g, ' ').trim()),
+  );
+  if (
+    !factsPhone.some((t) => t.includes('пеша до басейни')) ||
+    !factsPhone.some((t) => /Wi-Fi 100/.test(t)) ||
+    factsPhone.some((t) => /пешадо|Wi-Fi100/.test(t))
+  ) {
+    fail(`Facts one-line spacing: ${JSON.stringify(factsPhone)}`);
+  } else pass('Amenity facts have a real space between bold and grey on phone');
+  await facts.setViewportSize({ width: 1280, height: 800 });
+  await facts.waitForTimeout(80);
+  const factsDesk = await facts.evaluate(() =>
+    [...document.querySelectorAll('.amenity-facts li')].map((li) => {
+      const b = li.querySelector('b');
+      const em = li.querySelector('em');
+      return {
+        twoLine: em.getBoundingClientRect().top >= b.getBoundingClientRect().bottom - 1,
+        displayB: getComputedStyle(b).display,
+        displayEm: getComputedStyle(em).display,
+      };
+    }),
+  );
+  if (!factsDesk.every((row) => row.twoLine && row.displayB === 'block' && row.displayEm === 'block')) {
+    fail(`Desktop facts should stay two lines: ${JSON.stringify(factsDesk)}`);
+  } else pass('Desktop amenity facts stay two lines');
+  await facts.close();
+
+  const fill = await browserInst.newPage();
+  await fill.setViewportSize({ width: 1024, height: 800 });
+  await fill.goto(base, { waitUntil: 'networkidle' });
+  const fillRow = await fill.evaluate(() => {
+    const row = document.getElementById('view-row');
+    const tiles = [...row.querySelectorAll('.photo-tile')].map((t) => t.getBoundingClientRect());
+    const rr = row.getBoundingClientRect();
+    const pad = parseFloat(getComputedStyle(row).paddingRight) || 0;
+    const lastRight = tiles[tiles.length - 1].right;
+    return {
+      widths: tiles.map((t) => Math.round(t.width)),
+      inner: Math.round(rr.width - pad),
+      lastRight: Math.round(lastRight),
+      contentRight: Math.round(rr.right - pad),
+      page: document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+    };
+  });
+  if (
+    fillRow.page ||
+    fillRow.widths.some((w) => w < 268) ||
+    Math.abs(fillRow.lastRight - fillRow.contentRight) > 3
+  ) {
+    fail(`View row should fill at 1024: ${JSON.stringify(fillRow)}`);
+  } else pass('View row tiles grow to fill the row at 1024px');
+  await fill.close();
+
+  const early = await browserInst.newPage();
+  await early.route('**/api/promo', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        active: true,
+        perNight: 50,
+        until: '2027-01-02',
+        minNights: 2,
+        minLeadDays: 4,
+        stacksWithCode: true,
+      }),
+    });
+  });
+  await early.setViewportSize({ width: 412, height: 800 });
+  await early.goto(publicPage('en'), { waitUntil: 'networkidle' });
+  const earlyCopy = await early.evaluate(() => ({
+    tag: document.getElementById('booking-promo-tag')?.textContent || '',
+    withLine: document.getElementById('booking-promo-with')?.innerText || '',
+  }));
+  if (!/2 Jan/i.test(earlyCopy.tag)) fail(`Yellow tag should keep booking deadline 2 Jan: ${earlyCopy.tag}`);
+  if (/2 January/i.test(earlyCopy.withLine) || !/31 January/i.test(earlyCopy.withLine)) {
+    fail(`With-promo must use last current-rate night, not PROMO_END: ${earlyCopy.withLine}`);
+  } else pass('PROMO_END=2 Jan: tag uses 2 Jan, with-promo uses 31 January');
+  await early.close();
+
+  const after = await browserInst.newPage();
+  await after.clock.install({ time: new Date('2027-02-10T12:00:00+02:00') });
+  await after.route('**/api/promo', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        active: true,
+        perNight: 50,
+        until: '2027-02-15',
+        minNights: 2,
+        minLeadDays: 4,
+        stacksWithCode: true,
+      }),
+    });
+  });
+  await after.setViewportSize({ width: 412, height: 800 });
+  await after.goto(base, { waitUntil: 'networkidle' });
+  const afterCopy = await after.evaluate(() => document.getElementById('booking-promo-with')?.innerText || '');
+  if (!afterCopy.includes('С промоцията') || !afterCopy.includes('€300') || /януари|февруари/i.test(afterCopy)) {
+    fail(`With-promo after rate change should be current-only €300: ${afterCopy}`);
+  } else pass('After rate change with active promo: “С промоцията: €300” only');
+  await after.close();
 }
 
 async function assertTelLinkAfterReveal(page) {
@@ -5497,6 +5735,12 @@ for (const p of featuredPaths) {
   }
 }
 pass('All featured amenity/view/hero image files exist on disk');
+{
+  const tileFiles = featuredPaths.filter((p) => p.startsWith('img/tiles/'));
+  const tileBytes = tileFiles.reduce((sum, p) => sum + statSync(join(root, p)).size, 0);
+  if (tileBytes > 280 * 1024) fail(`Home tiles ${tileBytes} bytes (need ≤ 280 KB)`);
+  else pass(`Home tile images ${tileBytes} bytes (≤ 280 KB)`);
+}
 
 async function assertConversionFoldCtas(browserInst) {
   const foldPage = await browserInst.newPage();

@@ -378,8 +378,9 @@ svg.i.l {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  align-self: start;
+  width: 100%;
   min-width: 0;
+  align-self: stretch;
 }
 .hero {
   position: relative;
@@ -811,6 +812,7 @@ body.date-picker-open .sel {
     min-height: 0;
     line-height: 1.35;
     white-space: normal;
+    margin-bottom: 6px;
   }
 }
 .date-picker__weekdays {
@@ -1435,7 +1437,6 @@ body.date-picker-open .sel {
   overflow-x: auto;
   overflow-y: hidden;
   min-width: 0;
-  max-width: 100%;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
@@ -1444,8 +1445,9 @@ body.date-picker-open .sel {
   display: none;
 }
 .view-row .photo-tile {
-  flex: 0 0 268px;
-  width: 268px;
+  flex: 1 0 268px;
+  width: auto;
+  min-width: 268px;
   height: 178px;
 }
 .view-row__all {
@@ -2375,6 +2377,12 @@ body:not([data-page='events']):not([data-page='guide']) main {
 }
 
 @media (max-width: 1099px) {
+  .view-row {
+    width: calc(100% + 16px);
+    max-width: none;
+    margin-right: -16px;
+    padding-right: 16px;
+  }
   .amenity-facts li {
     padding: 10px 0;
     font-size: 13px;
@@ -2611,6 +2619,11 @@ body:not([data-page='events']):not([data-page='guide']) main {
 @media (max-width: 359px) {
   .container {
     width: min(100% - 16px, 1328px);
+  }
+  .view-row {
+    width: calc(100% + 8px);
+    margin-right: -8px;
+    padding-right: 8px;
   }
   .site-header__inner {
     gap: 4px;

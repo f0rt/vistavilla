@@ -908,11 +908,16 @@ export function createDateRangePicker(hooks) {
     const southBudget = Math.max(0, Math.ceil(maxRootH - headH - bodyH - loadErrH - pad));
     const southNatural = southEl?.scrollHeight ?? 0;
     const slack = pad;
-    if (southEl && pickerNatural > maxRootH + slack) {
+    const canScrollSouth = southBudget >= Math.min(southNatural, 64);
+    if (pickerNatural > maxRootH + slack) {
       root.style.maxHeight = `${maxRootH}px`;
-      southEl.style.flexShrink = '1';
-      southEl.style.maxHeight = `${southBudget}px`;
-      southEl.style.overflowY = 'auto';
+      if (southEl && canScrollSouth) {
+        southEl.style.flexShrink = '1';
+        southEl.style.maxHeight = `${southBudget}px`;
+        southEl.style.overflowY = 'auto';
+      } else if (southEl) {
+        southEl.style.minHeight = `${southNatural}px`;
+      }
     } else {
       root.style.maxHeight = `${Math.max(maxRootH, pickerNatural)}px`;
       if (southEl) southEl.style.minHeight = `${southNatural}px`;

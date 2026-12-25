@@ -8,10 +8,15 @@ import {
   formatHumanDate,
   getStartingNightlyRate,
   getTodayIso,
+  lastCurrentRateNightIso,
   parseIsoDate,
   sofiaTodayIso,
   sofiaAtOrAfterRateChange,
   showsSeasonalPromoBadge,
+  LONG_STAY_MONTHLY_NIGHTS,
+  LONG_STAY_MONTHLY_PERCENT,
+  LONG_STAY_WEEKLY_NIGHTS,
+  LONG_STAY_WEEKLY_PERCENT,
   RATE_CARD_MONTHLY_FEB_EUR,
   RATE_CARD_MONTHLY_JAN_EUR,
   RATE_CARD_WEEKLY_FEB_EUR,
@@ -574,10 +579,10 @@ function renderCompactBookingCopy() {
     rulesEl.hidden = false;
     rulesEl.textContent = formatStayRulesLine(
       publicMinStayNights(),
-      7,
-      15,
-      30,
-      30,
+      LONG_STAY_WEEKLY_NIGHTS,
+      LONG_STAY_WEEKLY_PERCENT,
+      LONG_STAY_MONTHLY_NIGHTS,
+      LONG_STAY_MONTHLY_PERCENT,
       state.lang
     );
   }
@@ -596,23 +601,25 @@ function renderCompactBookingCopy() {
   }
 
   if (open) {
-    const current = SITE_CONFIG.pricing.currentTier.nightlyEur;
-    const next = SITE_CONFIG.pricing.nextTier.nightlyEur;
-    const promoRate = Math.max(0, current - apiPromo.perNight);
-    const nextPromo = Math.max(0, next - apiPromo.perNight);
+    const promoRate = Math.max(0, getStartingNightlyRate() - apiPromo.perNight);
+    const nextPromo = Math.max(0, SITE_CONFIG.pricing.nextTier.nightlyEur - apiPromo.perNight);
     if (tag) {
       tag.hidden = false;
       tag.textContent = formatCompactPromoTag(apiPromo.perNight, apiPromo.until, state.lang);
     }
     if (withEl) {
-      const parts = compactPromoWithParts(
+      const parts = compactPromoWithParts({
         promoRate,
-        apiPromo.until,
-        nextPromo,
-        SITE_CONFIG.pricing.rateChangeDate,
-        state.lang
-      );
-      if (parts) {
+        stayUntilIso: lastCurrentRateNightIso(),
+        nextRate: nextPromo,
+        fromIso: SITE_CONFIG.pricing.rateChangeDate,
+        lang: state.lang,
+        afterRateChange: afterChange,
+      });
+      if (parts?.mode === 'current-only') {
+        withEl.hidden = false;
+        withEl.innerHTML = `${escapeHtml(parts.lead)} <b>${escapeHtml(parts.promo)}</b>`;
+      } else if (parts?.mode === 'split') {
         withEl.hidden = false;
         withEl.innerHTML = `${escapeHtml(parts.lead)} <b>${escapeHtml(parts.promo)} ${escapeHtml(parts.untilWord)} ${escapeHtml(parts.until)}</b>,<br><b>${escapeHtml(parts.next)} ${escapeHtml(parts.fromWord)} ${escapeHtml(parts.from)}</b>`;
       } else {

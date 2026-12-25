@@ -1130,13 +1130,32 @@ export function formatDayMonthLong(iso, lang = 'bg') {
   }).format(dt);
 }
 
-export function compactPromoWithParts(promoRate, untilIso, nextRate, fromIso, lang = 'bg') {
-  if (!(promoRate > 0) || !untilIso || !fromIso) return null;
+/**
+ * Compact “With the promotion” line.
+ * stayUntilIso is the last stay night at the current rate (day before rateChangeDate),
+ * not the promo booking deadline.
+ * @param {{ promoRate: number, stayUntilIso?: string, nextRate?: number, fromIso?: string, lang?: string, afterRateChange?: boolean }} opts
+ */
+export function compactPromoWithParts({
+  promoRate,
+  stayUntilIso,
+  nextRate,
+  fromIso,
+  lang = 'bg',
+  afterRateChange = false,
+} = {}) {
+  if (!(promoRate > 0)) return null;
+  const lead = lang === 'en' ? 'With the promotion:' : 'С промоцията:';
+  if (afterRateChange) {
+    return { mode: 'current-only', lead, promo: formatEur(promoRate, lang) };
+  }
+  if (!stayUntilIso || !fromIso || !(nextRate > 0)) return null;
   return {
-    lead: lang === 'en' ? 'With the promotion:' : 'С промоцията:',
+    mode: 'split',
+    lead,
     promo: formatEur(promoRate, lang),
     untilWord: lang === 'en' ? 'until' : 'до',
-    until: formatDayMonthLong(untilIso, lang),
+    until: formatDayMonthLong(stayUntilIso, lang),
     next: formatEur(nextRate, lang),
     fromWord: lang === 'en' ? 'from' : 'от',
     from: formatDayMonthLong(fromIso, lang),
