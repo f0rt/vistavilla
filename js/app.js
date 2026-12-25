@@ -145,8 +145,6 @@ const availabilityState = {
 
 let availabilityInFlight = null;
 
-const SVG_CHECK = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 13l4 4L19 7"/></svg>`;
-const SVG_INFO = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></svg>`;
 const SVG_CLOCK = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>`;
 const SVG_ALERT = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v5M12 16.5h.01"/></svg>`;
 
@@ -267,6 +265,7 @@ function applyLanguage(lang) {
   renderRulesAndDirect();
   renderDistanceChips();
   renderHostRules();
+  renderHouseRulesList();
   renderPrivacyBody();
   renderMobileGallery();
   renderGuestsUI();
@@ -304,20 +303,8 @@ function applyLanguage(lang) {
 
 function renderRulesAndDirect() {
   const dict = t();
-  const knownEl = document.getElementById('rules-known-list');
-  const detailsEl = document.getElementById('rules-details-list');
   const directEl = document.getElementById('direct-points-list');
 
-  if (knownEl) {
-    knownEl.innerHTML = dict.rulesKnown
-      .map((item) => `<li>${SVG_CHECK}<span>${escapeHtml(item)}</span></li>`)
-      .join('');
-  }
-  if (detailsEl) {
-    detailsEl.innerHTML = dict.rulesDetails
-      .map((item) => `<li>${SVG_INFO}<span>${escapeHtml(item)}</span></li>`)
-      .join('');
-  }
   if (directEl) {
     directEl.innerHTML = dict.directPoints
       .map(
@@ -362,6 +349,16 @@ function renderHostRules() {
     .join('');
   hydrateIcons(hostRules);
   initPhoneCTAs();
+}
+
+function houseRulesListInner(dict) {
+  return (dict.houseRulesList || []).map((item) => `<li>${escapeHtml(item)}</li>`).join('');
+}
+
+function renderHouseRulesList() {
+  const el = document.getElementById('house-rules-list');
+  if (!el) return;
+  el.innerHTML = houseRulesListInner(t());
 }
 
 function hydrateIcons(root = document) {

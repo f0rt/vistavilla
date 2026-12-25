@@ -10,6 +10,7 @@ import {
   RATE_CARD_MONTHLY_FEB_EUR,
   RATE_CARD_WEEKLY_FEB_EUR,
 } from '../js/pricing.js';
+import { HOUSE_RULES_LIST } from '../js/i18n.js';
 
 const root = join(fileURLToPath(new URL('.', import.meta.url)), '..');
 const artifactsDir = '/opt/cursor/artifacts';
@@ -657,6 +658,61 @@ async function assertPagesCompleteJsOff() {
   else pass('JS-off EN nav/mosaic home labels');
 }
 
+function auditHouseRulesListVisibility(lines) {
+  const card = document.querySelector('.house-rules-card');
+  if (!card) return { ok: false, why: 'no .house-rules-card' };
+  const overflow = document.documentElement.scrollWidth > document.documentElement.clientWidth + 1;
+  if (overflow) return { ok: false, why: `horizontal overflow at ${window.innerWidth}px` };
+  for (const line of lines) {
+    const hits = [];
+    const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = tw.nextNode())) {
+      if ((n.textContent || '').includes(line)) hits.push(n.parentElement);
+    }
+    if (hits.length !== 1) return { ok: false, why: `“${line}” count=${hits.length}` };
+    const el = hits[0];
+    if (!card.contains(el)) return { ok: false, why: `“${line}” not in .house-rules-card` };
+    let p = el;
+    while (p) {
+      if (p.hidden || p.hasAttribute('hidden')) return { ok: false, why: `“${line}” hidden ancestor` };
+      const cs = getComputedStyle(p);
+      if (cs.display === 'none' || cs.visibility === 'hidden') {
+        return { ok: false, why: `“${line}” css-hidden ancestor` };
+      }
+      p = p.parentElement;
+    }
+    const r = el.getBoundingClientRect();
+    if (r.width <= 0 || r.height <= 0) return { ok: false, why: `“${line}” zero box` };
+  }
+  return { ok: true };
+}
+
+async function assertVisibleHouseRules(browserInst, jsOn) {
+  const mode = jsOn ? 'JS-on' : 'JS-off';
+  for (const lang of ['bg', 'en']) {
+    const ctx = await browserInst.newContext({
+      javaScriptEnabled: jsOn,
+      viewport: { width: 320, height: 900 },
+    });
+    const page = await ctx.newPage();
+    await page.goto(publicPage(lang), { waitUntil: jsOn ? 'networkidle' : 'domcontentloaded' });
+    await page.evaluate(() => document.getElementById('house-rules')?.scrollIntoView({ block: 'center' }));
+    const audit = await page.evaluate(auditHouseRulesListVisibility, HOUSE_RULES_LIST[lang]);
+    if (!audit.ok) fail(`house-rules-list ${mode} ${lang}: ${audit.why}`);
+    else pass(`house-rules-list visible once in card (${mode} ${lang})`);
+    if (jsOn) {
+      await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+      const light = await page.evaluate(auditHouseRulesListVisibility, HOUSE_RULES_LIST[lang]);
+      await page.evaluate(() => document.documentElement.removeAttribute('data-theme'));
+      const dark = await page.evaluate(auditHouseRulesListVisibility, HOUSE_RULES_LIST[lang]);
+      if (!light.ok) fail(`house-rules-list light ${lang}: ${light.why}`);
+      else if (!dark.ok) fail(`house-rules-list dark ${lang}: ${dark.why}`);
+    }
+    await ctx.close();
+  }
+}
+
 async function assertTitleDescH1StableAfterJs(browserInst) {
   for (const lang of ['bg', 'en']) {
     const html = await (await fetch(publicPage(lang))).text();
@@ -942,6 +998,8 @@ const browser = await chromium.launch({
   args: ['--host-resolver-rules=MAP admin.test 127.0.0.1'],
 });
 await assertTitleDescH1StableAfterJs(browser);
+await assertVisibleHouseRules(browser, false);
+await assertVisibleHouseRules(browser, true);
 await assertStoredLangIgnored(browser);
 await assertStaleStayDropped(browser);
 await assertClockFebNo300(browser);

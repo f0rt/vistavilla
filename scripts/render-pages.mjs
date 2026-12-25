@@ -134,6 +134,10 @@ function houseRulesInner(dict) {
   ).join('');
 }
 
+function houseRulesListInner(dict) {
+  return (dict.houseRulesList || []).map((item) => `<li>${escapeHtml(item)}</li>`).join('');
+}
+
 function distanceChipsInner(dict) {
   return (dict.locationChips || [])
     .map(
@@ -334,6 +338,7 @@ export function renderPageHtml(sourceHtml, page) {
   if (page.id === 'home') {
     html = addBookingId(html);
     html = replaceInnerById(html, 'house-rules', houseRulesInner(dict));
+    html = replaceInnerById(html, 'house-rules-list', houseRulesListInner(dict));
     html = replaceInnerById(html, 'distances-chips', distanceChipsInner(dict));
   }
   if (html.includes('id="footer-operator"')) {

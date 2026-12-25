@@ -139,6 +139,25 @@ export const GALLERY_PHOTOS = [
   },
 ];
 
+export const HOUSE_RULES_LIST = {
+  bg: [
+    'Минимален престой: 2 нощувки',
+    'Настаняване след 14:00, напускане до 11:00',
+    'Безплатно частно паркиране',
+    'Туристическият данък е включен в цената',
+    'При месечен престой са включени ток, вода, дърва и почистване',
+    'Часовете на трансфера до гондолата се уточняват в ски магазина на хотела',
+  ],
+  en: [
+    'Minimum stay: 2 nights',
+    'Check-in after 14:00, check-out by 11:00',
+    'Free private parking',
+    'Tourist tax is included in the price',
+    'Monthly stays include electricity, water, firewood and cleaning',
+    'Gondola shuttle times vary; guests check with the hotel ski shop',
+  ],
+};
+
 export const TRANSLATIONS = {
   bg: {
     metaTitle: 'Vista Villa: дом с камина под наем в Катарино, до Банско',
@@ -215,6 +234,7 @@ export const TRANSLATIONS = {
     rateMonthFuture: '€210/нощ до 31.01 · от 01.02: €7\u00A0350',
     hostSectionTitle: 'Вашият домакин',
     houseRulesTitle: 'Правила',
+    houseRulesList: HOUSE_RULES_LIST.bg,
     datePickPlaceholder: 'Изберете',
     datePickerPrevMonth: 'Предишен месец',
     datePickerNextMonth: 'Следващ месец',
@@ -402,25 +422,6 @@ export const TRANSLATIONS = {
     calcSubtitle:
       'Календарът показва дни, в които не можете да се настаните — изберете свободни дати; домакинът потвърждава лично.',
     rulesTitle: 'Правила и удобства на престоя',
-    rulesKnownTitle: 'Основни правила',
-    rulesKnown: [
-      'Капацитет: до 8 гости (максимум 4 възрастни и 4 деца в 2 спални)',
-      'Минимален престой: 2 нощувки',
-      'Настаняване след 14:00, напускане до 11:00',
-      'Безплатно частно паркиране',
-      'Туристическият данък е включен в цената',
-      'При месечен престой са включени ток, вода, дърва и почистване',
-      'Без домашни любимци',
-      'Без тютюнопушене в помещенията',
-      'Без партита и шумни събирания',
-      'Камина, 3 климатика, пералня и сушилня, 100 Mbps Wi-Fi',
-    ],
-    rulesDetailsTitle: 'Потвърждава се при запитване',
-    rulesDetails: [
-      'Начин на плащане и фактура',
-      'Условия за анулация',
-      'Часовете на трансфера до гондолата се уточняват в ски магазина на хотела',
-    ],
     directTitle: 'Защо да резервирате директно',
     directPoints: [
       {
@@ -618,6 +619,7 @@ export const TRANSLATIONS = {
     rateMonthFuture: '€210/night until Jan 31 · from Feb 1: €7,350',
     hostSectionTitle: 'Your host',
     houseRulesTitle: 'House rules',
+    houseRulesList: HOUSE_RULES_LIST.en,
     datePickPlaceholder: 'Select',
     datePickerPrevMonth: 'Previous month',
     datePickerNextMonth: 'Next month',
@@ -805,25 +807,6 @@ export const TRANSLATIONS = {
     calcSubtitle:
       'The calendar marks dates you cannot book — choose open dates; the host still confirms personally.',
     rulesTitle: 'House rules & practical details',
-    rulesKnownTitle: 'Key rules',
-    rulesKnown: [
-      'Capacity: up to 8 guests (maximum 4 adults and 4 children across 2 bedrooms)',
-      'Minimum stay: 2 nights',
-      'Check-in after 14:00, check-out by 11:00',
-      'Free private parking',
-      'Tourist tax is included in the price',
-      'Monthly stays include electricity, water, firewood and cleaning',
-      'No pets allowed',
-      'No smoking indoors',
-      'No parties or events',
-      'Fireplace, 3 AC units, washer & dryer, 100 Mbps Wi-Fi',
-    ],
-    rulesDetailsTitle: 'Confirmed upon enquiry',
-    rulesDetails: [
-      'Payment methods and invoicing',
-      'Cancellation policy',
-      'Gondola shuttle times vary; guests check with the hotel ski shop',
-    ],
     directTitle: 'Why book direct',
     directPoints: [
       {

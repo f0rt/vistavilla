@@ -173,6 +173,44 @@ func TestSitemapHreflangLastmod(t *testing.T) {
 	require.Contains(t, body, `hreflang="x-default"`)
 }
 
+func TestPublicRobotsNotShadowedWhenAdminEnabled(t *testing.T) {
+	root, err := filepath.Abs("..")
+	require.NoError(t, err)
+	e, art, _, _ := newAdminTestEcho(t)
+	art.cfg.StaticDir = root
+	e.Pre(removeTrailingSlashKeepingEnglish())
+	registerPublicStatic(e, root)
+
+	do := func(method, path, host string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest(method, path, nil)
+		req.Host = host
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		return rec
+	}
+
+	publicGet := do(http.MethodGet, "/robots.txt", "vistavilla.estate")
+	require.Equal(t, http.StatusOK, publicGet.Code)
+	require.Contains(t, publicGet.Body.String(), "Sitemap:")
+	require.NotContains(t, publicGet.Body.String(), "Disallow: /")
+
+	publicHead := do(http.MethodHead, "/robots.txt", "vistavilla.estate")
+	require.Equal(t, http.StatusOK, publicHead.Code)
+	require.Empty(t, publicHead.Body.Bytes())
+
+	adminGet := do(http.MethodGet, "/robots.txt", "admin.test")
+	require.Equal(t, http.StatusOK, adminGet.Code)
+	require.Contains(t, adminGet.Body.String(), "Disallow: /")
+
+	for _, path := range []string{"/", "/en/", "/sitemap.xml"} {
+		rec := do(http.MethodGet, path, "vistavilla.estate")
+		require.Equal(t, http.StatusOK, rec.Code, path)
+		if path == "/sitemap.xml" {
+			require.Contains(t, rec.Body.String(), "<urlset")
+		}
+	}
+}
+
 func TestAdminHostHidesEnglishPage(t *testing.T) {
 	root, err := filepath.Abs("..")
 	require.NoError(t, err)
