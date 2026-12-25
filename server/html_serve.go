@@ -84,20 +84,21 @@ type publicHTMLPage struct {
 	Path string
 	File string
 	Lang string
+	Name string
 }
 
 func publicHTMLPages() []publicHTMLPage {
 	return []publicHTMLPage{
-		{Path: "/", File: "index.html", Lang: "bg"},
-		{Path: "/en/", File: "en/index.html", Lang: "en"},
-		{Path: "/sabitia-bansko-razlog", File: "sabitia-bansko-razlog.html", Lang: "bg"},
-		{Path: "/en/events-bansko-razlog", File: "en/events-bansko-razlog.html", Lang: "en"},
-		{Path: "/ski-bansko-katarino", File: "ski-bansko-katarino.html", Lang: "bg"},
-		{Path: "/en/skiing-bansko-katarino", File: "en/skiing-bansko-katarino.html", Lang: "en"},
-		{Path: "/kak-da-stignete-ot-sofia", File: "kak-da-stignete-ot-sofia.html", Lang: "bg"},
-		{Path: "/en/getting-here-from-sofia", File: "en/getting-here-from-sofia.html", Lang: "en"},
-		{Path: "/sedmichen-i-mesechen-prestoy", File: "sedmichen-i-mesechen-prestoy.html", Lang: "bg"},
-		{Path: "/en/weekly-and-monthly-stays", File: "en/weekly-and-monthly-stays.html", Lang: "en"},
+		{Path: "/", File: "index.html", Lang: "bg", Name: "Home"},
+		{Path: "/en/", File: "en/index.html", Lang: "en", Name: "Home"},
+		{Path: "/sabitia-bansko-razlog", File: "sabitia-bansko-razlog.html", Lang: "bg", Name: "Events"},
+		{Path: "/en/events-bansko-razlog", File: "en/events-bansko-razlog.html", Lang: "en", Name: "Events"},
+		{Path: "/ski-bansko-katarino", File: "ski-bansko-katarino.html", Lang: "bg", Name: "Skiing"},
+		{Path: "/en/skiing-bansko-katarino", File: "en/skiing-bansko-katarino.html", Lang: "en", Name: "Skiing"},
+		{Path: "/kak-da-stignete-ot-sofia", File: "kak-da-stignete-ot-sofia.html", Lang: "bg", Name: "Getting here"},
+		{Path: "/en/getting-here-from-sofia", File: "en/getting-here-from-sofia.html", Lang: "en", Name: "Getting here"},
+		{Path: "/sedmichen-i-mesechen-prestoy", File: "sedmichen-i-mesechen-prestoy.html", Lang: "bg", Name: "Weekly and monthly stays"},
+		{Path: "/en/weekly-and-monthly-stays", File: "en/weekly-and-monthly-stays.html", Lang: "en", Name: "Weekly and monthly stays"},
 	}
 }
 

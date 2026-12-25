@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+{{template "panel-head" .}}
+<title>Vista Villa admin — Statistics</title>
+</head>
+<body class="panel-page">
+<div class="shell">
+{{template "panel-side" .}}
+<div class="content">
+{{template "panel-mbar" .}}
+{{template "panel-seg" .}}
+<div class="topbar">
+  <div><h1>Statistics</h1><p class="subtitle">Daily totals from this site’s own counter.</p></div>
+  <div class="top-actions">
+    <button type="button" class="iconbtn themebtn" aria-label="Switch theme"><span class="ic-sun" aria-hidden="true">☀</span><span class="ic-moon" aria-hidden="true">☾</span></button>
+  </div>
+</div>
+<nav class="crumb" aria-label="Breadcrumb"><a href="/admin">Admin</a><span aria-hidden="true">›</span><span class="cur" aria-current="page">Statistics</span></nav>
+<div class="main stats-main">
+<nav class="stats-period" aria-label="Period">
+  <a href="/admin/statistics?days=7" {{if eq .S.Days 7}}aria-current="page"{{end}}>7 days</a>
+  <a href="/admin/statistics?days=30" {{if eq .S.Days 30}}aria-current="page"{{end}}>30 days</a>
+  <a href="/admin/statistics?days=90" {{if eq .S.Days 90}}aria-current="page"{{end}}>90 days</a>
+</nav>
+<p class="stats-range">{{.S.PeriodLabel}}</p>
+{{if and (not .S.Empty) (not .S.HasEarlier)}}
+<p class="stats-no-earlier">No earlier data to compare with yet.</p>
+{{end}}
+
+{{if .S.Empty}}
+<div class="box stats-empty">
+  <h2>No visits counted yet</h2>
+  <p>Totals will appear here after the first public page view is recorded.</p>
+</div>
+{{else}}
+
+<section class="stats-kpis" aria-label="Overview">
+  <article class="box stat-card">
+    <h2>Visits</h2>
+    <p class="stat-num">{{.S.Visits}}</p>
+    {{if .S.HasEarlier}}<p class="stat-delta">{{.S.VisitsDelta.Text}}</p>{{end}}
+  </article>
+  <article class="box stat-card">
+    <h2>Page views</h2>
+    <p class="stat-num">{{.S.Views}}</p>
+    {{if .S.HasEarlier}}<p class="stat-delta">{{.S.ViewsDelta.Text}}</p>{{end}}
+  </article>
+</section>
+
+<section class="box" aria-labelledby="h-visits-chart">
+  <div class="stat-chart-head">
+    <h2 id="h-visits-chart">Visits by day</h2>
+    {{if .S.VisitMost}}<p class="stat-chart-most">{{.S.VisitMost}}</p>{{end}}
+  </div>
+  {{.S.VisitChart}}
+  {{if .S.ChartFirst}}
+  <p class="stat-chart-axis"><span>{{.S.ChartFirst}}</span><span>{{.S.ChartLast}}</span></p>
+  {{end}}
+  <table class="sr-only">
+    <caption>Visits per day</caption>
+    <thead><tr><th scope="col">Day</th><th scope="col">Visits</th></tr></thead>
+    <tbody>
+    {{range .S.VisitBars}}<tr><th scope="row">{{.Label}}</th><td>{{.Value}}</td></tr>{{end}}
+    </tbody>
+  </table>
+</section>
+
+<section class="box" aria-labelledby="h-views-chart">
+  <div class="stat-chart-head">
+    <h2 id="h-views-chart">Page views by day</h2>
+    {{if .S.ViewMost}}<p class="stat-chart-most">{{.S.ViewMost}}</p>{{end}}
+  </div>
+  {{.S.ViewChart}}
+  {{if .S.ChartFirst}}
+  <p class="stat-chart-axis"><span>{{.S.ChartFirst}}</span><span>{{.S.ChartLast}}</span></p>
+  {{end}}
+  <table class="sr-only">
+    <caption>Page views per day</caption>
+    <thead><tr><th scope="col">Day</th><th scope="col">Page views</th></tr></thead>
+    <tbody>
+    {{range .S.ViewBars}}<tr><th scope="row">{{.Label}}</th><td>{{.Value}}</td></tr>{{end}}
+    </tbody>
+  </table>
+</section>
+
+<section class="box" aria-labelledby="h-pages">
+  <h2 id="h-pages">Page views by page</h2>
+  <table class="stats-table">
+    <thead><tr><th scope="col">Page</th><th scope="col">Views</th>{{if $.S.HasEarlier}}<th scope="col">Change</th>{{end}}</tr></thead>
+    <tbody>
+    {{range .S.Pages}}<tr><th scope="row">{{.Name}}</th><td class="num">{{.Count}}</td>{{if $.S.HasEarlier}}<td>{{.Delta.Text}}</td>{{end}}</tr>{{end}}
+    </tbody>
+  </table>
+</section>
+
+<section class="box" aria-labelledby="h-sources">
+  <h2 id="h-sources">Where visits come from</h2>
+  {{if .S.Sources}}
+  <table class="stats-table">
+    <thead><tr><th scope="col">Source</th><th scope="col">Visits</th>{{if $.S.HasEarlier}}<th scope="col">Change</th>{{end}}</tr></thead>
+    <tbody>
+    {{range .S.Sources}}<tr><th scope="row">{{.Name}}</th><td class="num">{{.Count}}</td>{{if $.S.HasEarlier}}<td>{{.Delta.Text}}</td>{{end}}</tr>{{end}}
+    </tbody>
+  </table>
+  {{else}}
+  <p class="stats-muted">No visits in this period.</p>
+  {{end}}
+</section>
+
+<section class="box" aria-labelledby="h-device">
+  <h2 id="h-device">Phone or computer</h2>
+  <table class="stats-table">
+    <thead><tr><th scope="col">Device</th><th scope="col">Visits</th>{{if .S.HasEarlier}}<th scope="col">Change</th>{{end}}</tr></thead>
+    <tbody>
+    <tr><th scope="row">Phone</th><td class="num">{{.S.DevicePhone}}</td>{{if .S.HasEarlier}}<td>{{.S.DevicePhoneDelta.Text}}</td>{{end}}</tr>
+    <tr><th scope="row">Computer</th><td class="num">{{.S.DeviceComputer}}</td>{{if .S.HasEarlier}}<td>{{.S.DeviceComputerDelta.Text}}</td>{{end}}</tr>
+    </tbody>
+  </table>
+</section>
+
+<section class="box" aria-labelledby="h-actions">
+  <h2 id="h-actions">Actions</h2>
+  <dl class="stats-actions">
+    <div><dt>Dates chosen</dt><dd><span class="stat-num stat-num--sm">{{.S.Dates}}</span>{{if .S.HasEarlier}} <span class="stat-delta">{{.S.DatesDelta.Text}}</span>{{end}}</dd></div>
+    <div><dt>Enquiries sent</dt><dd><span class="stat-num stat-num--sm">{{.S.Enquiry}}</span>{{if .S.HasEarlier}} <span class="stat-delta">{{.S.EnquiryDelta.Text}}</span>{{end}}</dd></div>
+    <div><dt>Phone number tapped</dt><dd><span class="stat-num stat-num--sm">{{.S.Phone}}</span>{{if .S.HasEarlier}} <span class="stat-delta">{{.S.PhoneDelta.Text}}</span>{{end}}</dd></div>
+    <div><dt>Enquiries per 100 visits</dt><dd><span class="stat-num stat-num--sm">{{.S.RateText}}</span> <span class="stats-muted">{{.S.RateRaw}}</span></dd></div>
+  </dl>
+</section>
+
+<p class="stats-note">Counted since {{.S.SincePretty}}. Visits aren't unique visitors: one person can make several.</p>
+{{end}}
+
+<p class="stats-nostats box">Don’t count this device: open <a href="{{.S.NostatsOn}}">{{.S.NostatsOn}}</a> once on each of your devices. To count again, open <a href="{{.S.NostatsOff}}">{{.S.NostatsOff}}</a>.</p>
+</div>
+</div>
+</div>
+{{template "panel-theme-script" .}}
+</body>
+</html>

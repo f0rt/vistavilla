@@ -1,12 +1,15 @@
 package main
 
 import (
+	"context"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/labstack/echo/v4"
@@ -65,8 +68,13 @@ func main() {
 		}
 	}
 
+	statsPath := envOr("STATS_PATH", filepath.Join(filepathDir(adminCfg.ReservationsPath), "stats.json"))
+	stats := newStatsStore(statsPath)
+	stats.startFlusher()
+
 	var mailer mailSender = &smtpGuestMailer{cfg: cfg}
 	adminRT := newAdminRuntime(cfg, adminCfg, store, backup, mailer, trustedProxies)
+	adminRT.stats = stats
 
 	e := echo.New()
 	e.HideBanner = true
@@ -105,6 +113,7 @@ func main() {
 			return c.String(http.StatusTooManyRequests, "rate limit exceeded")
 		},
 	})
+	statsLimiter := newIPRateStore(120, time.Minute)
 
 	staticRoot, err := filepath.Abs(cfg.StaticDir)
 	if err != nil {
@@ -125,12 +134,13 @@ func main() {
 	api.GET("/config", handleConfigAPI(cfg.BookingRules))
 	api.GET("/availability", handleAvailabilityAPI(store))
 	if rateMax > 0 {
-		api.POST("/enquiry", handleEnquiry(cfg, store), enquiryLimiter)
+		api.POST("/enquiry", handleEnquiryStats(cfg, store, stats), enquiryLimiter)
 		api.POST("/newsletter", handleNewsletter(cfg), enquiryLimiter)
 	} else {
-		api.POST("/enquiry", handleEnquiry(cfg, store))
+		api.POST("/enquiry", handleEnquiryStats(cfg, store, stats))
 		api.POST("/newsletter", handleNewsletter(cfg))
 	}
+	api.POST("/stats", handleStats(stats, adminCfg, statsLimiter))
 
 	registerPublicStatic(e, staticRoot)
 
@@ -146,9 +156,19 @@ func main() {
 
 	addr := envOr("PORT", "8080")
 	log.Printf("listening on :%s static=%s reservations=%s", addr, staticRoot, adminCfg.ReservationsPath)
+	go func() {
+		ch := make(chan os.Signal, 1)
+		signal.Notify(ch, os.Interrupt, syscall.SIGTERM)
+		<-ch
+		stats.Close()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = e.Shutdown(ctx)
+	}()
 	if err := e.Start(":" + addr); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
+	stats.Close()
 }
 
 func fileExists(path string) bool {

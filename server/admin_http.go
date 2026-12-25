@@ -17,14 +17,15 @@ import (
 var enqIDRe = regexp.MustCompile(`^enq_[0-9a-f]{16}$`)
 
 type adminRuntime struct {
-	cfg      serverConfig
-	admin    adminConfig
-	store    *reservationStore
-	backup   *backupManager
-	mailer   mailSender
-	trusted  []*net.IPNet
-	now      func() time.Time
+	cfg       serverConfig
+	admin     adminConfig
+	store     *reservationStore
+	backup    *backupManager
+	mailer    mailSender
+	trusted   []*net.IPNet
+	now       func() time.Time
 	templates *template.Template
+	stats     *statsStore
 }
 
 func newAdminRuntime(cfg serverConfig, admin adminConfig, store *reservationStore, backup *backupManager, mailer mailSender, trusted []*net.IPNet) *adminRuntime {
@@ -65,6 +66,7 @@ func registerAdminRoutes(e *echo.Echo, a *adminRuntime, oauthLimiter echo.Middle
 	e.GET("/admin/reservations/:id", a.handlePanelReservation, gate, noindex, sess)
 
 	a.registerCalendarRoutes(e, gate, noindex, sess, sessOrRead)
+	e.GET("/admin/statistics", a.handlePanelStatistics, gate, noindex, sess)
 
 	e.GET("/admin/legacy", a.handleAdminList, gate, noindex, sess, legacy)
 	e.GET("/admin/legacy/reservations/:id", a.handleAdminDetail, gate, noindex, sess, legacy)
@@ -199,8 +201,8 @@ func (a *adminRuntime) handleAdminList(c echo.Context) error {
 	rs := a.store.listByStatus(status)
 	type item struct {
 		ID, Name, DateRange, Total, Age, NightsLabel, OverlapLine string
-		BadgeOverlap, BadgeOverlapNew, BadgeMissingDates            bool
-		BadgePhone, BadgeMismatch, BadgeNotSent                     bool
+		BadgeOverlap, BadgeOverlapNew, BadgeMissingDates          bool
+		BadgePhone, BadgeMismatch, BadgeNotSent                   bool
 	}
 	var items []item
 	now := a.nowTime()
@@ -323,18 +325,18 @@ func (a *adminRuntime) renderDetail(c echo.Context, r reservation) error {
 		"ShowConfirm": showConfirm, "DraftReply": confirmDraft, "DraftAction": draftAction,
 		"DraftEdit": draftEdit, "HistoryHTML": formatHistoryList(r.History),
 		"DateRange": formatDisplayDate(r.Checkin) + " – " + formatDisplayDate(r.Checkout),
-		"Total": euroDisplay(r.TotalEurText), "PromoLabel": promo,
+		"Total":     euroDisplay(r.TotalEurText), "PromoLabel": promo,
 		"OverlapNewLine": overlapNew, "OverlapWarning": overlapWarn, "OverlapBlocked": overlapBlocked,
 		"OverlapAllowOverride": overlapAllowOverride, "ApproveConflict": approveConflict,
 		"OverlapEarliestDisplay": overlapEarliest,
-		"Pending": r.Pending, "PendingLine": pendingLine, "PendingSeconds": pendingSec,
+		"Pending":                r.Pending, "PendingLine": pendingLine, "PendingSeconds": pendingSec,
 		"StatusBadge": statusBadge(r.Status), "GuestsLabel": guestsLabel(r.Adults, r.Children),
 		"NightsLabel": nightsLabel(r.Nights), "TelHref": telHref(r.Contact),
 		"ReplyNotSent": showNotSent, "ShowNotSentPanel": showNotSent,
 		"DeliveryDetail": detail, "StillNotSentLine": showStillNotSentPanelLine(r),
 		"MismatchLine": formatMismatchLine(r), "IsPhoneGuest": isPhone,
 		"ConfirmPrimary": confirmPrimaryLabel(draftAction, confirmCh),
-		"PhoneInstead": confirmPhoneInsteadLabel(draftAction), "ConfirmChannel": confirmChLabel,
+		"PhoneInstead":   confirmPhoneInsteadLabel(draftAction), "ConfirmChannel": confirmChLabel,
 		"ShowSentResult": r.Decision != nil && !showNotSent && r.Pending == nil && !showConfirm,
 		"SentResultLine": sentLine,
 	}

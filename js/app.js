@@ -1185,6 +1185,9 @@ function syncDates(field, value, options = {}) {
   updateBookingCtas();
   dateRangePicker?.refreshNightCount();
   persistStay();
+  if (!options.skipStats && state.checkin && state.checkout) {
+    sendTrafficEvent('dates');
+  }
 }
 
 function updateHeroNightCount() {
@@ -2062,9 +2065,11 @@ async function handleEnquirySubmit(event) {
   submitBtn.textContent = dict.formSubmitting;
 
   try {
+    const enquiryHeaders = { 'Content-Type': 'application/json', Accept: 'application/json' };
+    if (isNoStatsDevice()) enquiryHeaders['X-VV-No-Stats'] = '1';
     const res = await fetch('/api/enquiry', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      headers: enquiryHeaders,
       body: JSON.stringify(body),
     });
 
@@ -2650,16 +2655,199 @@ function bootstrap() {
   if (state.checkin) {
     const ci = state.checkin;
     const co = state.checkout;
-    syncDates('checkin', ci, { skipCheckoutSuggest: true });
-    if (co) syncDates('checkout', co, { skipCheckoutSuggest: true });
+    syncDates('checkin', ci, { skipCheckoutSuggest: true, skipStats: true });
+    if (co) syncDates('checkout', co, { skipCheckoutSuggest: true, skipStats: true });
   } else if (calMonth) {
-    syncDates('checkin', '', { clearCheckout: true, skipCheckoutSuggest: true });
+    syncDates('checkin', '', { clearCheckout: true, skipCheckoutSuggest: true, skipStats: true });
   }
   if (hasBooking && calMonth) {
     window.requestAnimationFrame(() => {
       scrollToHeroDatePicker({ month: calMonth });
     });
   }
+  initTrafficStats();
+}
+
+const NOSTATS_KEY = 'vistavilla_nostats';
+const trafficOnce = { dates: false, phone: false };
+
+function isNoStatsDevice() {
+  try {
+    return localStorage.getItem(NOSTATS_KEY) === '1';
+  } catch (_) {
+    return false;
+  }
+}
+
+function showSiteToast(message) {
+  if (!message) return;
+  document.getElementById('vv-toast')?.remove();
+  const el = document.createElement('div');
+  el.id = 'vv-toast';
+  el.className = 'vv-toast';
+  el.setAttribute('role', 'status');
+  el.textContent = message;
+  document.body.appendChild(el);
+  window.setTimeout(() => el.remove(), 5000);
+}
+
+function applyNoStatsParam() {
+  let params;
+  try {
+    params = new URLSearchParams(window.location.search);
+  } catch (_) {
+    return;
+  }
+  if (!params.has('nostats')) return;
+  const v = params.get('nostats');
+  const lang = pageLangFromPath();
+  let msg = '';
+  if (v === '1') {
+    let saved = false;
+    try {
+      localStorage.setItem(NOSTATS_KEY, '1');
+      saved = localStorage.getItem(NOSTATS_KEY) === '1';
+    } catch (_) {
+      saved = false;
+    }
+    if (saved) {
+      msg = lang === 'bg' ? 'Това устройство няма да се брои.' : "This device won't be counted.";
+    } else {
+      msg = lang === 'bg' ? 'Настройката не можа да се запази в този браузър.' : "The setting couldn't be saved in this browser.";
+    }
+  } else if (v === '0') {
+    try {
+      localStorage.removeItem(NOSTATS_KEY);
+    } catch (_) {
+      // storage blocked
+    }
+    msg = lang === 'bg' ? 'Това устройство отново се брои.' : 'This device is counted again.';
+  }
+  params.delete('nostats');
+  const q = params.toString();
+  const next = `${window.location.pathname}${q ? `?${q}` : ''}${window.location.hash}`;
+  try {
+    window.history.replaceState(null, '', next);
+  } catch (_) {
+    // ignore
+  }
+  if (msg) showSiteToast(msg);
+}
+
+function referrerDomain() {
+  const ref = document.referrer;
+  if (!ref) return '';
+  try {
+    return new URL(ref).hostname;
+  } catch (_) {
+    return '';
+  }
+}
+
+function utmSourceValue() {
+  try {
+    return new URLSearchParams(window.location.search).get('utm_source') || '';
+  } catch (_) {
+    return '';
+  }
+}
+
+function trafficDevice() {
+  try {
+    if (navigator.userAgentData && typeof navigator.userAgentData.mobile === 'boolean') {
+      return navigator.userAgentData.mobile ? 'phone' : 'computer';
+    }
+  } catch (_) {
+    // ignore
+  }
+  return /Mobi|Android|iPhone|iPod|iPad|webOS|BlackBerry|IEMobile/i.test(navigator.userAgent)
+    ? 'phone'
+    : 'computer';
+}
+
+function isExternalVisit() {
+  let type = 'navigate';
+  try {
+    const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0];
+    if (nav && nav.type) type = nav.type;
+  } catch (_) {
+    // ignore
+  }
+  if (type !== 'navigate') return false;
+  const ref = document.referrer;
+  if (!ref) return true;
+  try {
+    return new URL(ref).host !== window.location.host;
+  } catch (_) {
+    return true;
+  }
+}
+
+function postTraffic(payload) {
+  const body = JSON.stringify(payload);
+  try {
+    if (navigator.sendBeacon) {
+      const blob = new Blob([body], { type: 'application/json' });
+      if (navigator.sendBeacon('/api/stats', blob)) return;
+    }
+  } catch (_) {
+    // fall through
+  }
+  try {
+    fetch('/api/stats', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+      keepalive: true,
+    }).catch(() => {});
+  } catch (_) {
+    // silent
+  }
+}
+
+function sendTrafficEvent(eventName, extra = {}) {
+  if (isNoStatsDevice()) return;
+  if (eventName === 'dates') {
+    if (trafficOnce.dates) return;
+    trafficOnce.dates = true;
+  }
+  if (eventName === 'phone') {
+    if (trafficOnce.phone) return;
+    trafficOnce.phone = true;
+  }
+  const payload = {
+    path: window.location.pathname || '/',
+    event: eventName,
+    referrer: referrerDomain(),
+    device: trafficDevice(),
+    visit: eventName === 'view' ? isExternalVisit() : false,
+  };
+  const utm = utmSourceValue();
+  if (utm) payload.utm_source = utm;
+  Object.assign(payload, extra);
+  postTraffic(payload);
+}
+
+function whenIdleAfterLoad(fn) {
+  const run = () => {
+    if (typeof requestIdleCallback === 'function') {
+      requestIdleCallback(() => fn(), { timeout: 2500 });
+    } else {
+      window.setTimeout(fn, 0);
+    }
+  };
+  if (document.readyState === 'complete') run();
+  else window.addEventListener('load', run, { once: true });
+}
+
+function initTrafficStats() {
+  applyNoStatsParam();
+  window.addEventListener('vv-phone-cta', () => sendTrafficEvent('phone'));
+  document.addEventListener('click', (e) => {
+    const a = e.target && e.target.closest ? e.target.closest('a[href^="tel:"]') : null;
+    if (a) sendTrafficEvent('phone');
+  });
+  whenIdleAfterLoad(() => sendTrafficEvent('view'));
 }
 
 if (typeof window !== 'undefined') {
