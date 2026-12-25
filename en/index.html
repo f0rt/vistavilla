@@ -244,16 +244,12 @@
         <div class="hero-layout__amenities section" id="amenities" aria-labelledby="amenities-heading">
           <h2 id="amenities-heading" class="section__title" data-i18n="amenitiesTitle">Amenities</h2>
           <div class="amenity-photos">
-            <button type="button" class="photo-tile photo-tile--wide" data-open-lightbox="balcony">
-              <img src="/img/tiles/balcony.webp" alt="Balcony with two armchairs, a small table and a view of pines and mountains" data-i18n-alt="photoBalconyAlt" width="804" height="540" loading="lazy" decoding="async">
-              <span class="photo-tile__label"><b data-i18n="tileBalcony">Balcony</b><span data-i18n="tileBalconySub">view of Pirin</span></span>
-            </button>
             <button type="button" class="photo-tile" data-open-lightbox="bedroom-1-alt">
               <img src="/img/tiles/bedroom.webp" alt="Double bedroom seen from the foot of the bed, with a window and dark curtains" data-i18n-alt="photoBedroomAlt" width="540" height="396" loading="lazy" decoding="async">
               <span class="photo-tile__label"><b data-i18n="tileBedrooms">2 bedrooms</b><span data-i18n="tileGuests">up to 8 guests</span></span>
             </button>
             <button type="button" class="photo-tile" data-open-lightbox="living-room-fireplace">
-              <img src="/img/tiles/fireplace.webp" alt="Living room with a stone fireplace, grey corner sofa and tall windows facing the mountains" data-i18n-alt="photoFireplaceAlt" width="540" height="396" loading="lazy" decoding="async">
+              <img src="/img/tiles/fireplace.webp" alt="Living room with a stone fireplace, grey corner sofa and tall windows facing the mountains" data-i18n-alt="photoFireplaceAlt" width="500" height="410" loading="lazy" decoding="async">
               <span class="photo-tile__label"><b data-i18n="tileFireplace">Fireplace</b><span data-i18n="tileFireplaceSub">in the living room</span></span>
             </button>
             <button type="button" class="photo-tile" data-open-lightbox="kitchen">
@@ -265,6 +261,10 @@
               <span class="photo-tile__label"><b data-i18n="tileBathroom">Bathroom</b><span data-i18n="tileBathroomSub">with shower</span></span>
             </button>
             <ul class="amenity-facts">
+              <li>
+                <span class="tile__icon"><i data-i="balcony"></i></span>
+                <div><b data-i18n="tileBalcony">Balcony</b> <em data-i18n="tileBalconySub">with a view of Pirin</em></div>
+              </li>
               <li>
                 <span class="tile__icon"><i data-i="pool"></i></span>
                 <div><b data-i18n="tilePoolDist">100–120 m walk</b> <em data-i18n="tilePoolSub">to pools &amp; SPA</em></div>
@@ -361,17 +361,17 @@
                 <div class="stp">
                   <span class="stp__label" data-i18n="labelAdults">Adults</span>
                   <div class="stp__controls">
-                    <button type="button" class="stp__btn" data-guest-step="adults:-1" aria-label="-"><i data-i="minus" class="s"></i></button>
+                    <button type="button" class="stp__btn" data-guest-step="adults:-1" aria-label="One fewer adult" data-i18n-aria-label="guestFewerAdults"><i data-i="minus" class="s"></i></button>
                     <span class="stp__val num" data-guest-count="adults">2</span>
-                    <button type="button" class="stp__btn" data-guest-step="adults:1" aria-label="+"><i data-i="plus" class="s"></i></button>
+                    <button type="button" class="stp__btn" data-guest-step="adults:1" aria-label="One more adult" data-i18n-aria-label="guestMoreAdults"><i data-i="plus" class="s"></i></button>
                   </div>
                 </div>
                 <div class="stp">
                   <span class="stp__label" data-i18n="labelChildren">Children</span>
                   <div class="stp__controls">
-                    <button type="button" class="stp__btn" data-guest-step="children:-1" aria-label="-"><i data-i="minus" class="s"></i></button>
+                    <button type="button" class="stp__btn" data-guest-step="children:-1" aria-label="One fewer child" data-i18n-aria-label="guestFewerChildren"><i data-i="minus" class="s"></i></button>
                     <span class="stp__val num" data-guest-count="children">0</span>
-                    <button type="button" class="stp__btn" data-guest-step="children:1" aria-label="+"><i data-i="plus" class="s"></i></button>
+                    <button type="button" class="stp__btn" data-guest-step="children:1" aria-label="One more child" data-i18n-aria-label="guestMoreChildren"><i data-i="plus" class="s"></i></button>
                   </div>
                 </div>
               </div>

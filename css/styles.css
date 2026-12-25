@@ -1154,10 +1154,6 @@ body.date-picker-open .sel {
   gap: 8px;
   margin: 0 0 10px;
 }
-.promo-pills:empty {
-  display: none;
-  margin: 0;
-}
 .promo-pill {
   display: inline-flex;
   align-items: center;
@@ -1335,7 +1331,7 @@ body.date-picker-open .sel {
 }
 .photo-tile {
   position: relative;
-  height: 132px;
+  height: 112px;
   border-radius: var(--radius-md);
   overflow: hidden;
   border: 1px solid var(--line);
@@ -1346,10 +1342,6 @@ body.date-picker-open .sel {
   width: 100%;
   cursor: pointer;
 }
-.photo-tile--wide {
-  grid-column: 1 / -1;
-  height: 212px;
-}
 .photo-tile img {
   position: absolute;
   inset: 0;
@@ -1357,6 +1349,9 @@ body.date-picker-open .sel {
   height: 100%;
   max-width: none;
   object-fit: cover;
+}
+.amenity-photos [data-open-lightbox="living-room-fireplace"] img {
+  object-position: 50% 0;
 }
 .photo-tile::after {
   content: '';
@@ -1386,12 +1381,6 @@ body.date-picker-open .sel {
   font-weight: 650;
   line-height: 1.25;
   color: #fff;
-}
-.photo-tile--wide .photo-tile__label {
-  font-size: 14px;
-}
-.photo-tile--wide .photo-tile__label b {
-  font-size: 19px;
 }
 .photo-tile:focus-visible {
   outline: 2px solid var(--cta-bg);
@@ -2446,8 +2435,7 @@ body:not([data-page='events']):not([data-page='guide']) main {
   .booking-card:not(.is-dates-set):not(.is-code-on) .promo-toggle-wrap,
   .booking-card:not(.is-dates-set):not(.is-code-on) #promo-row,
   .booking-card:not(.is-dates-set):not(.is-code-on) #promo-error,
-  .booking-card:not(.is-dates-set):not(.is-code-on) #promo-notice,
-  .booking-card:not(.is-dates-set):not(.is-code-on) #booking-promo-pills {
+  .booking-card:not(.is-dates-set):not(.is-code-on) #promo-notice {
     display: none;
   }
   .booking-card:not(.is-dates-set) #booking-totals {
@@ -2488,32 +2476,32 @@ body:not([data-page='events']):not([data-page='guide']) main {
     padding-bottom: 0;
   }
   .amenity-photos {
-    grid-template-columns: 2fr 1fr 1fr;
-    grid-auto-rows: 118px;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
   }
   .photo-tile {
-    height: auto;
-  }
-  .photo-tile--wide {
-    grid-column: 1;
-    grid-row: 1 / 3;
-    height: auto;
+    height: 152px;
   }
   .amenity-facts {
     display: grid;
-    grid-template-columns: 1fr 1fr 1fr;
-    padding: 0 6px;
-    align-items: center;
-    height: 62px;
+    grid-template-columns: 1fr 1.15fr;
+    column-gap: 24px;
+    padding: 2px 16px;
+    height: auto;
   }
   .amenity-facts li {
-    padding: 0 12px;
+    height: 52px;
+    padding: 0;
     line-height: 1.25;
-    font-size: 13.5px;
+    font-size: 14px;
+    gap: 12px;
   }
   .amenity-facts li + li {
     border-top: 0;
-    border-left: 1px solid var(--line);
+    border-left: 0;
+  }
+  .amenity-facts li:nth-child(n + 3) {
+    border-top: 1px solid var(--line);
   }
   .amenity-facts b,
   .amenity-facts em {

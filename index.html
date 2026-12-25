@@ -244,16 +244,12 @@
         <div class="hero-layout__amenities section" id="amenities" aria-labelledby="amenities-heading">
           <h2 id="amenities-heading" class="section__title" data-i18n="amenitiesTitle">Удобства</h2>
           <div class="amenity-photos">
-            <button type="button" class="photo-tile photo-tile--wide" data-open-lightbox="balcony">
-              <img src="/img/tiles/balcony.webp" alt="Балкон с два фотьойла, масичка и гледка към борове и планина" data-i18n-alt="photoBalconyAlt" width="804" height="540" loading="lazy" decoding="async">
-              <span class="photo-tile__label"><b data-i18n="tileBalcony">Балкон</b><span data-i18n="tileBalconySub">гледка към Пирин</span></span>
-            </button>
             <button type="button" class="photo-tile" data-open-lightbox="bedroom-1-alt">
               <img src="/img/tiles/bedroom.webp" alt="Спалня с двойно легло, гледана откъм краката на леглото, с прозорец и тъмни завеси" data-i18n-alt="photoBedroomAlt" width="540" height="396" loading="lazy" decoding="async">
               <span class="photo-tile__label"><b data-i18n="tileBedrooms">2 спални</b><span data-i18n="tileGuests">до 8 гости</span></span>
             </button>
             <button type="button" class="photo-tile" data-open-lightbox="living-room-fireplace">
-              <img src="/img/tiles/fireplace.webp" alt="Дневна с каменна камина, сив ъглов диван и високи прозорци към планината" data-i18n-alt="photoFireplaceAlt" width="540" height="396" loading="lazy" decoding="async">
+              <img src="/img/tiles/fireplace.webp" alt="Дневна с каменна камина, сив ъглов диван и високи прозорци към планината" data-i18n-alt="photoFireplaceAlt" width="500" height="410" loading="lazy" decoding="async">
               <span class="photo-tile__label"><b data-i18n="tileFireplace">Камина</b><span data-i18n="tileFireplaceSub">в дневната</span></span>
             </button>
             <button type="button" class="photo-tile" data-open-lightbox="kitchen">
@@ -265,6 +261,10 @@
               <span class="photo-tile__label"><b data-i18n="tileBathroom">Баня</b><span data-i18n="tileBathroomSub">с душ</span></span>
             </button>
             <ul class="amenity-facts">
+              <li>
+                <span class="tile__icon"><i data-i="balcony"></i></span>
+                <div><b data-i18n="tileBalcony">Балкон</b> <em data-i18n="tileBalconySub">с гледка към Пирин</em></div>
+              </li>
               <li>
                 <span class="tile__icon"><i data-i="pool"></i></span>
                 <div><b data-i18n="tilePoolDist">100–120 м пеша</b> <em data-i18n="tilePoolSub">до басейни и СПА</em></div>
@@ -361,17 +361,17 @@
                 <div class="stp">
                   <span class="stp__label" data-i18n="labelAdults">Възрастни</span>
                   <div class="stp__controls">
-                    <button type="button" class="stp__btn" data-guest-step="adults:-1" aria-label="-"><i data-i="minus" class="s"></i></button>
+                    <button type="button" class="stp__btn" data-guest-step="adults:-1" aria-label="Един възрастен по-малко" data-i18n-aria-label="guestFewerAdults"><i data-i="minus" class="s"></i></button>
                     <span class="stp__val num" data-guest-count="adults">2</span>
-                    <button type="button" class="stp__btn" data-guest-step="adults:1" aria-label="+"><i data-i="plus" class="s"></i></button>
+                    <button type="button" class="stp__btn" data-guest-step="adults:1" aria-label="Още един възрастен" data-i18n-aria-label="guestMoreAdults"><i data-i="plus" class="s"></i></button>
                   </div>
                 </div>
                 <div class="stp">
                   <span class="stp__label" data-i18n="labelChildren">Деца</span>
                   <div class="stp__controls">
-                    <button type="button" class="stp__btn" data-guest-step="children:-1" aria-label="-"><i data-i="minus" class="s"></i></button>
+                    <button type="button" class="stp__btn" data-guest-step="children:-1" aria-label="Едно дете по-малко" data-i18n-aria-label="guestFewerChildren"><i data-i="minus" class="s"></i></button>
                     <span class="stp__val num" data-guest-count="children">0</span>
-                    <button type="button" class="stp__btn" data-guest-step="children:1" aria-label="+"><i data-i="plus" class="s"></i></button>
+                    <button type="button" class="stp__btn" data-guest-step="children:1" aria-label="Още едно дете" data-i18n-aria-label="guestMoreChildren"><i data-i="plus" class="s"></i></button>
                   </div>
                 </div>
               </div>
