@@ -739,7 +739,7 @@ body.date-picker-open .sel {
 }
 .date-night-count {
   margin: 0;
-  padding: 2px 2px 0;
+  padding: 2px 2px 8px;
   margin-top: 2px;
   font-size: 12px;
   font-weight: 600;
@@ -748,6 +748,10 @@ body.date-picker-open .sel {
 @media (max-width: 1099px) {
   .date-night-count {
     padding-left: 10px;
+  }
+  #booking .micro-note {
+    font-size: 13px;
+    line-height: 1.61;
   }
 }
 .date-picker {
@@ -1308,6 +1312,9 @@ body.date-picker-open .sel {
   font-size: 13.5px;
   color: var(--muted);
   text-align: center;
+}
+#booking .micro-note span {
+  text-wrap: balance;
 }
 
 /* Feature tiles */
