@@ -5,7 +5,7 @@ Static one-page direct-booking website for **Vista Villa** (Katarino, Razlog, ne
 ## Key Highlights
 
 - **Direct bookings only** — No third-party platform links; the date picker loads `/api/availability` (`from`, `to`, `unavailable` dates only — no guest names, stay boundaries, or closure reasons on the public page).
-- **Transparent EUR-first pricing** — `€300/night` (`€2,100/week`, `€9,000/month`) until **31 January 2027**, updating to `€350/night` (`€2,450/week`, `€10,500/month`) from **1 February 2027**, with BGN equivalent (`1 EUR = 1.95583 BGN`) and accurate night-by-night calculation across the boundary.
+- **Transparent EUR-first pricing** — `€300/night` with **7-night** stays at `€1,785` and **30-night** stays at `€6,300` until **31 January 2027**, updating to `€350/night` with **7-night** stays at `€2,082.50` and **30-night** stays at `€7,350` from **1 February 2027**, with BGN equivalent (`1 EUR = 1.95583 BGN`) and accurate night-by-night calculation across the boundary.
 - **Unified booking path** — Every `"Провери дати"` (`Check dates`) CTA leads to the same synced flow (floating hero card & enquiry form on desktop; sticky bottom bar & accessible bottom sheet on phone).
 - **Accessible & responsive (320px – 1440px+)** — WCAG AA+ color contrast pairs (`#F6F1E8` Sand, `#123226` Pine, `#1F4D3A` Forest, `#B4531A` Copper), `>= 44px` touch targets, `3px` Forest focus rings, visible form labels above inputs, plain-language inline validation, and `prefers-reduced-motion` support.
 - **Bilingual (`BG | EN`)** — Defaults to `<html lang="bg">` with instant client-side switching to English.

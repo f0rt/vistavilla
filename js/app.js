@@ -10,8 +10,11 @@ import {
   getTodayIso,
   parseIsoDate,
   sofiaTodayIso,
+  sofiaAtOrAfterRateChange,
   showsSeasonalPromoBadge,
+  RATE_CARD_MONTHLY_FEB_EUR,
   RATE_CARD_MONTHLY_JAN_EUR,
+  RATE_CARD_WEEKLY_FEB_EUR,
   RATE_CARD_WEEKLY_JAN_EUR,
 } from './pricing.js';
 import {
@@ -48,6 +51,69 @@ const state = {
 };
 
 const THEME_STORAGE_KEY = 'vistavilla_theme';
+const STAY_STORAGE_KEY = 'vistavilla_stay';
+
+function pageLangFromPath(pathname = window.location.pathname) {
+  return pathname === '/en' || pathname === '/en/' || pathname.startsWith('/en/') ? 'en' : 'bg';
+}
+
+function langPagePath(lang) {
+  return lang === 'en' ? '/en/' : '/';
+}
+
+function persistStay() {
+  try {
+    sessionStorage.setItem(
+      STAY_STORAGE_KEY,
+      JSON.stringify({
+        checkin: state.checkin,
+        checkout: state.checkout,
+        adults: state.adults,
+        children: state.children,
+        promoCode: state.promoCode,
+      }),
+    );
+  } catch (_) {
+    // Ignore storage errors in private browsing
+  }
+}
+
+function clampStayGuests(adults, children) {
+  const { maxAdults, maxChildren, maxGuests, defaultAdults, defaultChildren } = SITE_CONFIG.property;
+  let a = Number(adults);
+  let c = Number(children);
+  if (!Number.isFinite(a)) a = defaultAdults;
+  if (!Number.isFinite(c)) c = defaultChildren;
+  a = Math.max(1, Math.min(maxAdults, Math.round(a)));
+  c = Math.max(0, Math.min(maxChildren, Math.round(c)));
+  if (a + c > maxGuests) c = Math.max(0, maxGuests - a);
+  return { adults: a, children: c };
+}
+
+function restoreStay() {
+  try {
+    const raw = sessionStorage.getItem(STAY_STORAGE_KEY);
+    if (!raw) return;
+    const saved = JSON.parse(raw);
+    if (!saved || typeof saved !== 'object') return;
+    const guests = clampStayGuests(saved.adults, saved.children);
+    state.adults = guests.adults;
+    state.children = guests.children;
+    if (typeof saved.promoCode === 'string') state.promoCode = saved.promoCode;
+    const today = sofiaTodayIso();
+    const ci = typeof saved.checkin === 'string' ? saved.checkin : '';
+    const co = typeof saved.checkout === 'string' ? saved.checkout : '';
+    if (ci && co && ci >= today && co > ci) {
+      state.checkin = ci;
+      state.checkout = co;
+    } else {
+      state.checkin = '';
+      state.checkout = '';
+    }
+  } catch (_) {
+    // Ignore
+  }
+}
 
 /** @type {ReturnType<typeof createDateRangePicker>|null} */
 let dateRangePicker = null;
@@ -106,11 +172,6 @@ function applyLanguage(lang) {
   document.querySelectorAll('[data-sync-date]').forEach((input) => {
     input.setAttribute('lang', dateLang);
   });
-  try {
-    localStorage.setItem('vistavilla_lang', state.lang);
-  } catch (_) {
-    // Ignore storage errors in private browsing
-  }
 
   const dict = t();
   document.title = dict.metaTitle;
@@ -123,21 +184,19 @@ function applyLanguage(lang) {
   document.querySelectorAll('[data-lang-btn]').forEach((btn) => {
     const isActive = btn.getAttribute('data-lang-btn') === state.lang;
     const inHeader = Boolean(btn.closest('.site-header'));
+    const target = btn.getAttribute('data-lang-btn');
     btn.classList.toggle('is-current', isActive);
-    if (inHeader && compactHeaderLang) {
-      btn.removeAttribute('aria-pressed');
-      btn.removeAttribute('aria-current');
-      if (isActive) {
-        btn.removeAttribute('aria-label');
-      } else {
-        const target = btn.getAttribute('data-lang-btn');
-        const label = target === 'en' ? 'Switch to English' : 'Превключи на български';
-        btn.setAttribute('aria-label', label);
-      }
-    } else {
+    btn.setAttribute('href', langPagePath(target) + window.location.hash);
+    btn.removeAttribute('aria-pressed');
+    if (isActive) {
+      btn.setAttribute('aria-current', 'page');
       btn.removeAttribute('aria-label');
+    } else {
       btn.removeAttribute('aria-current');
-      btn.setAttribute('aria-pressed', String(isActive));
+      btn.setAttribute('aria-label', target === 'en' ? dict.langSwitchToEn : dict.langSwitchToBg);
+    }
+    if (inHeader && compactHeaderLang && isActive) {
+      btn.removeAttribute('aria-current');
     }
   });
 
@@ -292,6 +351,8 @@ function renderHostRules() {
     { icon: 'nopets', text: dict.hostRuleNoPets },
     { icon: 'nosmoke', text: dict.hostRuleNoSmoke },
     { icon: 'noparty', text: dict.hostRuleNoParty },
+    { icon: 'snow', text: dict.tileAc },
+    { icon: 'washer', text: dict.factLaundryValue },
   ];
   hostRules.innerHTML = items
     .map(
@@ -331,6 +392,7 @@ function applyPromoFromInput() {
     state.promoCode = '';
     state.promoPercent = 0;
     renderPricingUI();
+    persistStay();
     return;
   }
   const entry = SITE_CONFIG.pricing.promoCodes?.[code];
@@ -343,11 +405,13 @@ function applyPromoFromInput() {
     }
     if (input) input.setAttribute('aria-invalid', 'true');
     renderPricingUI();
+    persistStay();
     return;
   }
   state.promoCode = code;
   state.promoPercent = entry.percentOff;
   renderPricingUI();
+  persistStay();
 }
 
 function removeVista10Promo() {
@@ -357,6 +421,7 @@ function removeVista10Promo() {
   state.promoPercent = 0;
   clearPromoFieldError();
   renderPricingUI();
+  persistStay();
 }
 
 function getStayPricing() {
@@ -499,8 +564,9 @@ function renderBookingPromoTeaser(pricing) {
   const condEl = document.getElementById('booking-promo-callout-cond');
   const heroBadge = document.getElementById('hero-promo-badge');
   const apiActive = Boolean(apiPromo?.active && apiPromo.perNight > 0 && apiPromo.until);
+  const stillOpen = apiActive && sofiaTodayIso() <= apiPromo.until;
 
-  if (apiActive) {
+  if (stillOpen) {
     const title = formatBookingPromoTitle(state.lang);
     const desc = formatBookingPromoDescription(
       apiPromo.perNight,
@@ -951,6 +1017,7 @@ function syncDates(field, value, options = {}) {
   renderPricingUI();
   updateBookingCtas();
   dateRangePicker?.refreshNightCount();
+  persistStay();
 }
 
 function updateHeroNightCount() {
@@ -1100,6 +1167,7 @@ function stepGuests(type, delta) {
     if (state.adults + next <= maxGuests) state.children = next;
   }
   renderGuestsUI();
+  persistStay();
 }
 
 function renderGuestsUI() {
@@ -1255,11 +1323,17 @@ function renderPricingUI() {
     }
   }
 
+  const afterChange = sofiaAtOrAfterRateChange();
   document.querySelectorAll('[data-week-eur]').forEach((el) => {
-    el.textContent = formatEur(RATE_CARD_WEEKLY_JAN_EUR, state.lang);
+    el.textContent = formatEur(afterChange ? RATE_CARD_WEEKLY_FEB_EUR : RATE_CARD_WEEKLY_JAN_EUR, state.lang);
   });
   document.querySelectorAll('[data-month-eur]').forEach((el) => {
-    el.textContent = formatEur(RATE_CARD_MONTHLY_JAN_EUR, state.lang);
+    el.textContent = formatEur(afterChange ? RATE_CARD_MONTHLY_FEB_EUR : RATE_CARD_MONTHLY_JAN_EUR, state.lang);
+  });
+  const futureRate = document.getElementById('booking-future-rate');
+  if (futureRate) futureRate.hidden = afterChange;
+  document.querySelectorAll('.rate-card__sub').forEach((el) => {
+    el.hidden = afterChange;
   });
 
   const mobileRateEl = document.getElementById('mobile-bar-rate');
@@ -1939,12 +2013,12 @@ function initScrollSpy() {
    Event Wiring & Bootstrap
    ========================================================================== */
 function initEvents() {
-  // Language switch
   document.querySelectorAll('[data-lang-btn]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      applyLanguage(btn.getAttribute('data-lang-btn'));
+      persistStay();
     });
   });
+  window.addEventListener('pagehide', persistStay);
 
   // Synced date fields
   document.querySelectorAll('[data-sync-date]').forEach((input) => {
@@ -2324,15 +2398,20 @@ function bootstrap() {
   initMobileMenu();
   void loadBookingApi();
 
-  // Determine initial language (default Bulgarian per review)
-  let savedLang = 'bg';
-  try {
-    const stored = localStorage.getItem('vistavilla_lang');
-    if (stored === 'bg' || stored === 'en') savedLang = stored;
-  } catch (_) {
-    // Ignore
+  restoreStay();
+  if (state.promoCode) {
+    const promoInput = document.getElementById('promo-code');
+    if (promoInput) promoInput.value = state.promoCode;
+    const entry = SITE_CONFIG.pricing.promoCodes?.[state.promoCode];
+    state.promoPercent = entry ? entry.percentOff : 0;
   }
-  applyLanguage(savedLang);
+  applyLanguage(pageLangFromPath());
+  if (state.checkin) {
+    const ci = state.checkin;
+    const co = state.checkout;
+    syncDates('checkin', ci, { skipCheckoutSuggest: true });
+    if (co) syncDates('checkout', co, { skipCheckoutSuggest: true });
+  }
 }
 
 if (typeof window !== 'undefined') {

@@ -4,7 +4,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/labstack/echo/v4"
@@ -16,12 +15,8 @@ func newStaticRouter(t *testing.T) *echo.Echo {
 	root, err := filepath.Abs("..")
 	require.NoError(t, err)
 	e := echo.New()
-	e.GET("/*", func(c echo.Context) error {
-		if strings.HasPrefix(c.Request().URL.Path, "/api/") {
-			return serveNotFound(c)
-		}
-		return staticFile(root, c)
-	})
+	e.Pre(removeTrailingSlashKeepingEnglish())
+	registerPublicStatic(e, root)
 	return e
 }
 
