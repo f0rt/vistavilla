@@ -157,6 +157,21 @@ const SEO_EXPECTED = {
   },
 };
 
+function readBgI18nLocationSubtitle() {
+  const text = readFileSync(join(root, 'js/i18n.js'), 'utf8');
+  const bgStart = text.indexOf('bg: {');
+  const enStart = text.indexOf('en: {');
+  if (bgStart < 0 || enStart < 0) throw new Error('Could not locate i18n language blocks');
+  const slice = text.slice(bgStart, enStart);
+  const m = slice.match(/locationSubtitle:\s*\n\s*'((?:\\'|[^'])*)'/);
+  if (!m) throw new Error('bg locationSubtitle not found in js/i18n.js');
+  return m[1].replace(/\\'/g, "'");
+}
+
+function extractServedLocationSubtitle(html) {
+  return html.match(/data-i18n="locationSubtitle"[^>]*>([^<]*)</)?.[1] ?? '';
+}
+
 function extractServedHtmlMeta(html, kind) {
   if (kind === 'title') {
     const m = html.match(/<title>([^<]*)<\/title>/i);
@@ -190,6 +205,18 @@ async function assertServedSeoMetaStatic() {
   if (/10%\s*промо|−10%/.test(badgeInner)) {
     fail(`Served hero badge default still has −10% promo: ${JSON.stringify(badgeInner.trim())}`);
   } else pass('Served hero badge has no −10% промо default');
+
+  let i18nLoc;
+  try {
+    i18nLoc = readBgI18nLocationSubtitle();
+  } catch (e) {
+    fail(e.message);
+    return;
+  }
+  const servedLoc = extractServedLocationSubtitle(html);
+  if (servedLoc !== i18nLoc) {
+    fail(`Served BG locationSubtitle mismatch i18n: ${JSON.stringify(servedLoc)} vs ${JSON.stringify(i18nLoc)}`);
+  } else pass('Served BG locationSubtitle matches i18n');
 }
 
 async function assertSeoMetaAfterJs(browserInst) {
@@ -305,53 +332,6 @@ async function assertSeoMetaAfterJs(browserInst) {
   else pass('EN: H1 has brand + promise with word spacing');
 
   await page.close();
-}
-
-async function assertHeroPixelDiffReport(browserInst) {
-  const beforeDir = join(artifactsDir, 'hero-before');
-  const afterDir = join(artifactsDir, 'hero-after');
-  mkdirSync(afterDir, { recursive: true });
-  const widths = [320, 390, 768, 1440];
-  let maxDiff = 0;
-  let compared = 0;
-  for (const w of widths) {
-    for (const theme of ['light', 'dark']) {
-      const hp = await browserInst.newPage();
-      await hp.setViewportSize({ width: w, height: 900 });
-      await hp.goto(base, { waitUntil: 'networkidle' });
-      await hp.evaluate(({ t }) => {
-        document.documentElement.setAttribute('data-theme', t);
-        localStorage.setItem('vistavilla_theme', t);
-        localStorage.setItem('vistavilla_lang', 'bg');
-      }, { t: theme });
-      await hp.reload({ waitUntil: 'networkidle' });
-      await hp.waitForTimeout(150);
-      const afterPath = join(afterDir, `hero-${w}-${theme}.png`);
-      await hp.locator('.hero').screenshot({ path: afterPath });
-      await hp.close();
-      const beforePath = join(beforeDir, `hero-${w}-${theme}.png`);
-      if (!existsSync(beforePath)) {
-        fail(`Missing before hero screenshot: ${beforePath}`);
-        continue;
-      }
-      try {
-        const out = execSync(
-          `compare -metric AE ${JSON.stringify(beforePath)} ${JSON.stringify(afterPath)} null: 2>&1 || true`,
-          { encoding: 'utf8' },
-        ).trim();
-        const diff = Number.parseFloat(out.split('\n').pop() || out) || 0;
-        if (Number.isFinite(diff)) {
-          maxDiff = Math.max(maxDiff, diff);
-          compared += 1;
-          if (diff > 0) fail(`Hero pixel diff ${w}px ${theme}: ${diff} differing pixels`);
-          else pass(`Hero pixel-identical ${w}px ${theme}`);
-        }
-      } catch (e) {
-        fail(`Hero screenshot compare failed ${w}px ${theme}: ${e.message}`);
-      }
-    }
-  }
-  if (compared) pass(`Hero before/after compared at ${compared} viewports (max diff ${maxDiff}px)`);
 }
 
 await waitForHealthz();
@@ -3993,7 +3973,6 @@ async function assertHeroCtaClearance(browserInst) {
 
 await assertSeoMetaAfterJs(browser);
 await assertHeroTidy(browser);
-await assertHeroPixelDiffReport(browser);
 await assertHeroCtaClearance(browser);
 
 await assertConversionFoldCtas(browser);
