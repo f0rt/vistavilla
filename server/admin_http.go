@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -81,13 +82,20 @@ func registerAdminRoutes(e *echo.Echo, a *adminRuntime, oauthLimiter echo.Middle
 	a.registerClosedRangeAPI(e, gate, noindex, sessOrRead)
 
 	e.GET("/robots.txt", a.handleAdminRobots, gate, adminHostOnlyMiddleware(a.admin))
+	e.HEAD("/robots.txt", a.handleAdminRobots, gate, adminHostOnlyMiddleware(a.admin))
 }
 
 func (a *adminRuntime) handleAdminRobots(c echo.Context) error {
-	if !a.admin.hostMatches(c.Request().Host) {
-		return c.NoContent(http.StatusNotFound)
+	if a.admin.hostMatches(c.Request().Host) {
+		body := "User-agent: *\nDisallow: /\n"
+		if c.Request().Method == http.MethodHead {
+			c.Response().Header().Set("Content-Type", "text/plain; charset=utf-8")
+			c.Response().Header().Set("Content-Length", strconv.Itoa(len(body)))
+			return c.NoContent(http.StatusOK)
+		}
+		return c.String(http.StatusOK, body)
 	}
-	return c.String(http.StatusOK, "User-agent: *\nDisallow: /\n")
+	return staticFile(a.cfg.StaticDir, c)
 }
 
 func (a *adminRuntime) handleAuthLogin(c echo.Context) error {

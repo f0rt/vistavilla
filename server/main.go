@@ -71,7 +71,7 @@ func main() {
 	e := echo.New()
 	e.HideBanner = true
 	e.IPExtractor = ipExtractorForTrustedProxies(trustedProxies)
-	e.Pre(middleware.RemoveTrailingSlash())
+	e.Pre(removeTrailingSlashKeepingEnglish())
 	e.Use(middleware.Secure())
 	e.Use(middleware.Gzip())
 	e.Use(middleware.BodyLimit("16K"))
@@ -132,12 +132,7 @@ func main() {
 		api.POST("/newsletter", handleNewsletter(cfg))
 	}
 
-	e.GET("/*", func(c echo.Context) error {
-		if strings.HasPrefix(c.Request().URL.Path, "/api/") {
-			return serveNotFound(c)
-		}
-		return staticFile(staticRoot, c)
-	})
+	registerPublicStatic(e, staticRoot)
 
 	if adminCfg.Enabled {
 		go func() {

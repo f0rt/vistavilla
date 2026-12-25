@@ -250,11 +250,16 @@ svg.i.l {
   font-weight: 600;
 }
 .lang-switch__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-width: 44px;
   min-height: 44px;
   padding: 0 8px;
   border-radius: 999px;
   color: var(--muted);
+  font: inherit;
+  cursor: pointer;
 }
 .lang-switch__btn.is-current,
 .lang-switch__btn[aria-pressed='true'] {
@@ -1480,6 +1485,21 @@ body.date-picker-open .sel {
 }
 .house-rules-card .rules {
   margin-top: 0;
+}
+.house-rules-card #house-rules-list {
+  margin: 14px 0 0;
+  padding: 0 0 0 1.2em;
+  list-style: disc;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--ink);
+  overflow-wrap: break-word;
+}
+.house-rules-card #house-rules-list li {
+  margin: 0 0 6px;
+}
+.house-rules-card #house-rules-list li:last-child {
+  margin-bottom: 0;
 }
 .host-card__bio {
   margin: 0;

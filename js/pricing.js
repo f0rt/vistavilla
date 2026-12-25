@@ -196,10 +196,14 @@ export function calculateStayPrice(checkinIso, checkoutIso) {
  * Get the active starting nightly rate for today's date.
  * @returns {number}
  */
-export function getStartingNightlyRate() {
-  const today = parseIsoDate(getTodayIso());
+export function sofiaAtOrAfterRateChange() {
+  const today = parseIsoDate(sofiaTodayIso());
   const changeDt = parseIsoDate(SITE_CONFIG.pricing.rateChangeDate);
-  if (today && changeDt && today.getTime() >= changeDt.getTime()) {
+  return Boolean(today && changeDt && today.getTime() >= changeDt.getTime());
+}
+
+export function getStartingNightlyRate() {
+  if (sofiaAtOrAfterRateChange()) {
     return SITE_CONFIG.pricing.nextTier.nightlyEur;
   }
   return SITE_CONFIG.pricing.currentTier.nightlyEur;
@@ -216,8 +220,7 @@ export function showsSeasonalPromoBadge(checkinIso, checkoutIso) {
   if (!changeDt) return false;
 
   if (!checkinIso || !checkoutIso) {
-    const today = parseIsoDate(getTodayIso());
-    return Boolean(today && today.getTime() < changeDt.getTime());
+    return !sofiaAtOrAfterRateChange();
   }
 
   const calc = calculateStayPrice(checkinIso, checkoutIso);
