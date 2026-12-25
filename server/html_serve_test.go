@@ -499,6 +499,63 @@ func TestEventsPageRedirects(t *testing.T) {
 	}
 }
 
+func TestPublicFooterLinks(t *testing.T) {
+	e := newStaticRouter(t)
+	bgLinks := []struct {
+		id   string
+		href string
+		text string
+	}{
+		{"events", "/sabitia-bansko-razlog", "Събития край Банско и Разлог"},
+		{"ski", "/ski-bansko-katarino", "Ски в Банско от Катарино"},
+		{"getting-here", "/kak-da-stignete-ot-sofia", "Как да стигнете от София"},
+		{"stays", "/sedmichen-i-mesechen-prestoy", "Престой за седмица или месец"},
+	}
+	enLinks := []struct {
+		id   string
+		href string
+		text string
+	}{
+		{"events", "/en/events-bansko-razlog", "Events near Bansko and Razlog"},
+		{"ski", "/en/skiing-bansko-katarino", "Skiing in Bansko from Katarino"},
+		{"getting-here", "/en/getting-here-from-sofia", "Getting here from Sofia"},
+		{"stays", "/en/weekly-and-monthly-stays", "Stays for a week or a month"},
+	}
+	cases := []struct {
+		path  string
+		links []struct {
+			id   string
+			href string
+			text string
+		}
+	}{
+		{"/", bgLinks},
+		{"/sabitia-bansko-razlog", bgLinks},
+		{"/ski-bansko-katarino", bgLinks},
+		{"/kak-da-stignete-ot-sofia", bgLinks},
+		{"/sedmichen-i-mesechen-prestoy", bgLinks},
+		{"/en/", enLinks},
+		{"/en/events-bansko-razlog", enLinks},
+		{"/en/skiing-bansko-katarino", enLinks},
+		{"/en/getting-here-from-sofia", enLinks},
+		{"/en/weekly-and-monthly-stays", enLinks},
+	}
+	for _, tc := range cases {
+		body := doReq(e, http.MethodGet, tc.path).Body.String()
+		footerStart := strings.Index(body, `<footer class="site-footer"`)
+		footerEnd := strings.Index(body, `</footer>`)
+		require.Greater(t, footerStart, 0, tc.path)
+		require.Greater(t, footerEnd, footerStart, tc.path)
+		footer := body[footerStart:footerEnd]
+		require.NotContains(t, footer, `lang-switch`, tc.path)
+		require.Equal(t, 1, strings.Count(body, `class="lang-switch"`), tc.path)
+		for _, l := range tc.links {
+			needle := `href="` + l.href + `" data-footer-guide="` + l.id + `">` + l.text + `</a>`
+			require.Contains(t, footer, needle, tc.path+" "+l.id)
+		}
+	}
+}
+
 func TestAPIPostTrailingSlashNotRedirected(t *testing.T) {
 	e := echo.New()
 	e.Pre(removeTrailingSlashKeepingEnglish())

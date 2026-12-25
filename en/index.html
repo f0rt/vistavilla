@@ -516,32 +516,35 @@
   </main>
 
   <footer class="site-footer">
-    <div class="container site-footer__inner">
-      <a class="brand" href="#top">
-        <img class="lg-dark" src="/img/logo-gold.png" width="38" height="38" alt="">
-        <img class="lg-light" src="/img/logo-espresso.png" width="38" height="38" alt="">
-        <span class="brand__text">
-          <span class="brand__name">Vista Villa</span>
-          <span class="brand__loc" data-i18n="locationTagline">KATARINO · PIRIN</span>
-        </span>
-      </a>
-      <div class="site-footer__meta">
-        <span id="footer-operator">Vista Villa · Katarino, Razlog municipality · Floor of a house · Direct bookings</span>
-        <a class="events-page-link" href="/en/events-bansko-razlog" data-footer-guide="events"><span>Events near Bansko and Razlog</span><span class="events-page-link__arrow" aria-hidden="true">→</span></a>
-        <a class="events-page-link" href="/en/skiing-bansko-katarino" data-footer-guide="ski"><span>Skiing in Bansko while staying in Katarino</span><span class="events-page-link__arrow" aria-hidden="true">→</span></a>
-        <a class="events-page-link" href="/en/getting-here-from-sofia" data-footer-guide="getting-here"><span>Getting to Vista Villa from Sofia</span><span class="events-page-link__arrow" aria-hidden="true">→</span></a>
-        <a class="events-page-link" href="/en/weekly-and-monthly-stays" data-footer-guide="stays"><span>Week or month stays at Vista Villa</span><span class="events-page-link__arrow" aria-hidden="true">→</span></a>
-        <div class="site-footer__actions">
-          <button type="button" class="phone-cta phone-cta--footer tabular" data-phone-cta>
-            <span class="phone-cta__icon" aria-hidden="true"><i data-i="phone" class="s"></i></span><span class="phone-cta__text" data-i18n="phoneShowBtn">Call Miriana</span>
-          </button>
-          <button type="button" class="link-btn" data-open-privacy data-i18n="footerPrivacy">Privacy</button>
-        </div>
+    <div class="container">
+      <div class="site-footer__grid">
+      <div class="site-footer__about">
+        <a class="brand" href="#top">
+          <img class="lg-dark" src="/img/logo-gold.png" width="38" height="38" alt="">
+          <img class="lg-light" src="/img/logo-espresso.png" width="38" height="38" alt="">
+          <span class="brand__text">
+            <span class="brand__name">Vista Villa</span>
+            <span class="brand__loc" data-i18n="locationTagline">KATARINO · PIRIN</span>
+          </span>
+        </a>
+        <p id="footer-operator">Katarino, Razlog municipality<br>Floor of a house · Direct bookings</p>
+        <button type="button" class="phone-cta phone-cta--footer site-footer__call tabular" data-phone-cta>
+          <span class="phone-cta__icon" aria-hidden="true"><i data-i="phone" class="s"></i></span><span class="phone-cta__text" data-i18n="phoneShowBtn">Call Miriana</span>
+        </button>
       </div>
-      <div class="lang-switch" role="group" aria-label="Language" data-i18n-aria-label="langSwitchAria">
-          <a class="lang-switch__btn" href="/" hreflang="bg" data-lang-btn="bg" aria-label="Превключи на български">BG</a>
-          <a class="lang-switch__btn is-current" href="/en/" hreflang="en" data-lang-btn="en" aria-current="page">EN</a>
-        </div>
+      <nav class="site-footer__nav" aria-labelledby="footer-nav-heading">
+        <h2 class="site-footer__nav-title" id="footer-nav-heading" data-i18n="footerGuidesHeading">Guides</h2>
+        <ul class="site-footer__links">
+          <li><a href="/en/events-bansko-razlog" data-footer-guide="events">Events near Bansko and Razlog</a></li>
+          <li><a href="/en/skiing-bansko-katarino" data-footer-guide="ski">Skiing in Bansko from Katarino</a></li>
+          <li><a href="/en/getting-here-from-sofia" data-footer-guide="getting-here">Getting here from Sofia</a></li>
+          <li><a href="/en/weekly-and-monthly-stays" data-footer-guide="stays">Stays for a week or a month</a></li>
+        </ul>
+      </nav>
+      </div>
+      <div class="site-footer__base">
+        <button type="button" class="link-btn site-footer__privacy" data-open-privacy data-i18n="footerPrivacy">Privacy</button>
+      </div>
     </div>
   </footer>
 

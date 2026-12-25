@@ -458,6 +458,10 @@ export const TRANSLATIONS = {
     locationComplexNote:
       'В комплекса (платено, при хотела): термални басейни и зареждане за електромобили. Наличността не е гарантирана.',
     eventsHomeLink: 'Събития край Банско и Разлог',
+    footerGuidesHeading: 'Полезно',
+    footerLinkSki: 'Ски в Банско от Катарино',
+    footerLinkGettingHere: 'Как да стигнете от София',
+    footerLinkStays: 'Престой за седмица или месец',
     openGoogleMaps: 'Отвори в Google Maps',
     openGoogleDirections: 'Упътване',
     opensInNewTab: 'отваря се в нов раздел',
@@ -858,6 +862,10 @@ export const TRANSLATIONS = {
     locationComplexNote:
       'In the complex (paid, at the hotel): thermal pools and EV charging. Availability is not guaranteed.',
     eventsHomeLink: 'Events near Bansko and Razlog',
+    footerGuidesHeading: 'Guides',
+    footerLinkSki: 'Skiing in Bansko from Katarino',
+    footerLinkGettingHere: 'Getting here from Sofia',
+    footerLinkStays: 'Stays for a week or a month',
     openGoogleMaps: 'Open in Google Maps',
     openGoogleDirections: 'Directions',
     opensInNewTab: 'opens in new tab',

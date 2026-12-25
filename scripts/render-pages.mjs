@@ -533,25 +533,42 @@ function fillGuidePage(html, page) {
   return html;
 }
 
-function footerPageLinksInner(lang) {
+export function footerOperatorInner(lang) {
+  const op = SITE_CONFIG.operator[lang];
+  return `${escapeHtml(op.line1)}<br>${escapeHtml(op.line2)}`;
+}
+
+export function footerNavLinks(lang) {
+  const dict = TRANSLATIONS[lang];
   const events = EVENTS_PAGE[lang];
-  const links = [
+  const guideFooterText = {
+    ski: dict.footerLinkSki,
+    'getting-here': dict.footerLinkGettingHere,
+    stays: dict.footerLinkStays,
+  };
+  return [
     { id: 'events', href: events.slug, text: events.homeLink },
-    ...GUIDE_PAGES.map((g) => ({ id: g.id, href: g[lang].slug, text: g[lang].h1 })),
+    ...GUIDE_PAGES.map((g) => ({
+      id: g.id,
+      href: g[lang].slug,
+      text: guideFooterText[g.id],
+    })),
   ];
-  return links
+}
+
+function footerLinksListInner(lang) {
+  return footerNavLinks(lang)
     .map(
       (l) =>
-        `<a class="events-page-link" href="${attr(l.href)}" data-footer-guide="${attr(l.id)}"><span>${escapeHtml(l.text)}</span><span class="events-page-link__arrow" aria-hidden="true">→</span></a>`,
+        `<li><a href="${attr(l.href)}" data-footer-guide="${attr(l.id)}">${escapeHtml(l.text)}</a></li>`,
     )
-    .join('\n        ');
+    .join('\n          ');
 }
 
 function rewriteFooterPageLinks(html, lang) {
-  const inner = footerPageLinksInner(lang);
   const replaced = html.replace(
-    /(<span id="footer-operator">[\s\S]*?<\/span>)[\s\S]*?(<div class="site-footer__actions">)/,
-    `$1\n        ${inner}\n        $2`,
+    /(<ul class="site-footer__links">)[\s\S]*?(<\/ul>)/,
+    `$1\n          ${footerLinksListInner(lang)}\n        $2`,
   );
   if (!replaced.includes('data-footer-guide="ski"')) {
     throw new Error('Could not rewrite footer page links');
@@ -601,11 +618,7 @@ export function renderPageHtml(sourceHtml, page) {
     html = rewriteFooterPageLinks(html, page.lang);
   }
   if (html.includes('id="footer-operator"')) {
-    html = replaceInnerById(
-      html,
-      'footer-operator',
-      escapeHtml(page.lang === 'bg' ? SITE_CONFIG.operator.bg : SITE_CONFIG.operator.en),
-    );
+    html = replaceInnerById(html, 'footer-operator', footerOperatorInner(page.lang));
   }
   html = rootRelativeAssets(html);
   if (!html.endsWith('\n')) html += '\n';

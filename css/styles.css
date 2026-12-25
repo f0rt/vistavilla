@@ -70,7 +70,7 @@ body {
   color: var(--ink);
   -webkit-font-smoothing: antialiased;
   overflow-x: hidden;
-  padding-bottom: 100px;
+  padding-bottom: 0;
 }
 
 body.no-scroll {
@@ -332,8 +332,7 @@ svg.i.l {
   box-shadow: inset 0 0 0 1px var(--cta-bg);
 }
 .phone-cta--footer {
-  min-height: 44px;
-  margin-right: 8px;
+  min-height: 48px;
 }
 .call-link {
   display: none;
@@ -1892,39 +1891,121 @@ body.date-picker-open .sel {
 
 /* Footer */
 .site-footer {
-  margin-top: 48px;
-  padding: 28px 0 36px;
+  margin-top: 0;
+  padding: 26px 0 2px;
   background: var(--foot);
   border-top: 1px solid var(--line);
 }
-.site-footer__inner {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
+body:not([data-page='events']):not([data-page='guide']) main {
+  padding-bottom: 36px;
 }
-.site-footer__inner .lang-switch {
-  width: fit-content;
-  align-self: flex-start;
+@media (max-width: 1099px) {
+  body:not([data-page='events']):not([data-page='guide']) .site-footer {
+    padding-bottom: calc(2px + 100px + env(safe-area-inset-bottom, 0));
+  }
 }
-.site-footer__meta {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
+.site-footer__grid {
+  display: grid;
+  gap: 20px;
+}
+.site-footer__about .brand {
+  justify-self: start;
+}
+.site-footer__about #footer-operator {
+  margin: 10px 0 16px;
   font-size: 14px;
+  line-height: 1.5;
   color: var(--muted);
+  max-width: 34ch;
 }
-.site-footer__actions {
+.site-footer__call {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  width: 100%;
+  font-size: 15px;
+  background: var(--bg);
+  border: 1px solid var(--btnline);
+  box-shadow: none;
+}
+.site-footer__call:hover {
+  background: var(--inset);
+}
+.site-footer__call .phone-cta__icon,
+.site-footer__call svg,
+.site-footer__call i {
+  color: var(--accent-label);
+}
+.site-footer__nav-title {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+  line-height: 1.4;
+}
+.site-footer__links {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.site-footer__links a {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
+  align-items: center;
+  min-height: 44px;
+  font-size: 15px;
+  color: var(--ink);
+  font-weight: 500;
+  text-decoration: none;
 }
-.site-footer__meta a,
-.site-footer__meta .link-btn {
+.site-footer__links a:hover,
+.site-footer__links a:focus-visible,
+.site-footer__privacy:hover,
+.site-footer__privacy:focus-visible {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.site-footer__privacy:focus-visible {
+  outline: 2px solid var(--cta-bg);
+  outline-offset: 2px;
+}
+.site-footer__base {
+  margin-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.site-footer__privacy {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-  text-decoration: underline;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ink);
+  text-decoration: none;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+@media (min-width: 760px) {
+  .site-footer {
+    padding-top: 36px;
+  }
+  .site-footer__grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+    gap: 48px;
+  }
+  .site-footer__call {
+    width: auto;
+    padding: 0 22px;
+  }
+  .site-footer__links {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 32px;
+  }
+  .site-footer__base {
+    margin-top: 26px;
+  }
 }
 .enquiry-modal {
   display: flex;
@@ -2291,11 +2372,6 @@ body.date-picker-open .sel {
     gap: 32px;
     align-items: start;
   }
-  .site-footer__inner {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-  }
 }
 
 @media (max-width: 1099px) {
@@ -2591,11 +2667,11 @@ body.date-picker-open .sel {
 }
 
 /* Events page + home events link */
-body[data-page='events'] {
-  padding-bottom: 24px;
-}
 .events-page {
-  padding: 28px 0 48px;
+  padding: 28px 0 36px;
+}
+.events-page__close > :last-child {
+  margin-bottom: 0;
 }
 @media (min-width: 760px) {
   .events-page {
@@ -2849,14 +2925,6 @@ body[data-page='events'] {
 }
 .events-page-link__arrow {
   text-decoration: none;
-}
-.site-footer__actions {
-  gap: 12px;
-}
-.site-footer__actions .link-btn {
-  padding-inline: 0;
-  margin-inline: 0;
-  align-self: flex-start;
 }
 .date-picker {
   display: flex;
