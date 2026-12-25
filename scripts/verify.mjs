@@ -1058,6 +1058,48 @@ async function assertFooterViewportLayout(browserInst) {
     else pass(`home ${path} privacy clears mobile bar at ${width}px`);
     await p.close();
   }
+  for (const { path, width } of [
+    { path: '/', width: 390 },
+    { path: '/', width: 1280 },
+    { path: '/en/events-bansko-razlog', width: 390 },
+    { path: '/en/events-bansko-razlog', width: 1280 },
+  ]) {
+    const p = await browserInst.newPage();
+    await p.setViewportSize({ width, height: 2000 });
+    await p.goto(`${base}${path}`, { waitUntil: 'networkidle' });
+    await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    const m = await p.evaluate(() => {
+      const footer = document.querySelector('.site-footer');
+      const base = document.querySelector('.site-footer__base');
+      const call = document.querySelector('.site-footer__call');
+      const links = [...document.querySelectorAll('.site-footer__links a')];
+      const lastLink = links[links.length - 1];
+      const footerDocBottom = footer
+        ? footer.getBoundingClientRect().bottom + window.scrollY
+        : 0;
+      const scrollEnd = document.documentElement.scrollHeight;
+      const lineTop = base?.getBoundingClientRect().top ?? 0;
+      const lastLinkBottom = lastLink?.getBoundingClientRect().bottom ?? 0;
+      const callBottom = call?.getBoundingClientRect().bottom ?? 0;
+      return {
+        footerFlush: Math.abs(footerDocBottom - scrollEnd) <= 1,
+        gapLinkToLine: lineTop - lastLinkBottom,
+        gapCallToLine: lineTop - callBottom,
+        innerWidth: window.innerWidth,
+      };
+    });
+    if (!m.footerFlush) fail(`${path} footer not flush with page bottom at ${width}px`);
+    else pass(`${path} footer flush with page bottom at ${width}px`);
+    if (width === 390) {
+      if (Math.abs(m.gapLinkToLine - 8) > 1) fail(`${path} link-to-line gap ${m.gapLinkToLine}px at 390 (want 8px)`);
+      else pass(`${path} 8px gap from last guide link to divider at 390px`);
+    }
+    if (width === 1280) {
+      if (Math.abs(m.gapCallToLine - 26) > 1) fail(`${path} call-to-line gap ${m.gapCallToLine}px at 1280 (want 26px)`);
+      else pass(`${path} 26px gap from call button to divider at 1280px`);
+    }
+    await p.close();
+  }
 }
 
 async function assertVista10BothLangs(browserInst) {

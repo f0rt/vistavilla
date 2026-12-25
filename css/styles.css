@@ -1904,7 +1904,6 @@ body:not([data-page='events']):not([data-page='guide']) main {
   outline-offset: 2px;
 }
 .site-footer__base {
-  grid-column: 1 / -1;
   margin-top: 8px;
   border-top: 1px solid var(--line);
 }
@@ -1912,7 +1911,9 @@ body:not([data-page='events']):not([data-page='guide']) main {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
+  margin: 0;
   font-size: 13px;
+  font-weight: 400;
   color: var(--ink);
   text-decoration: none;
   padding: 0;
