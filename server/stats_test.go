@@ -216,6 +216,21 @@ func TestStatsSourceClassification(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, srcOtherSites, src)
 	require.Equal(t, srcGoogle, classifyVisitSource("google", "facebook.com"))
+	require.Equal(t, srcAI, classifyUTMMust(t, "chatgpt.com"))
+	require.Equal(t, srcAI, classifyUTMMust(t, "perplexity.ai"))
+	require.Equal(t, srcFacebook, classifyUTMMust(t, "facebook.com"))
+	require.Equal(t, srcOLX, classifyUTMMust(t, "olx.bg"))
+	require.Equal(t, srcAirbnb, classifyUTMMust(t, "airbnb.com"))
+	require.Equal(t, srcGoogle, classifyReferrerHost(referrerHostOnly("android-app://com.google.android.googlequicksearchbox/")))
+	require.Equal(t, srcOtherSites, classifyReferrerHost("mail.google.com"))
+	require.Equal(t, srcOtherSites, classifyReferrerHost("com.google.android.gm"))
+}
+
+func classifyUTMMust(t *testing.T, utm string) string {
+	t.Helper()
+	src, ok := classifyUTM(utm)
+	require.True(t, ok)
+	return src
 }
 
 func TestStatsPeriodComparison(t *testing.T) {
@@ -226,15 +241,18 @@ func TestStatsPeriodComparison(t *testing.T) {
 	}}
 	view := buildStatsView(doc, now, 30)
 	require.False(t, view.Empty)
+	require.False(t, view.HasEarlier)
 	require.Equal(t, 15, view.Visits)
-	require.Equal(t, "No earlier data", view.VisitsDelta.Text)
+	require.Empty(t, view.VisitsDelta.Text)
 	require.Contains(t, view.SincePretty, "2026")
 
 	doc.Since = "2026-10-01"
 	doc.Days["2026-11-01"] = &statsDay{Visits: 8, Views: 8}
 	view = buildStatsView(doc, now, 30)
+	require.True(t, view.HasEarlier)
 	require.True(t, view.VisitsDelta.HasEarlier)
-	require.NotEqual(t, "No earlier data", view.VisitsDelta.Text)
+	require.NotEmpty(t, view.VisitsDelta.Text)
+	require.NotContains(t, view.VisitsDelta.Text, "No earlier data")
 
 	empty := buildStatsView(statsDoc{Days: map[string]*statsDay{}}, now, 30)
 	require.True(t, empty.Empty)
@@ -324,6 +342,29 @@ func TestStatsPageFilledPeriodAndNoDivisionByZero(t *testing.T) {
 	require.Contains(t, html, "https://vistavilla.estate/?nostats=1")
 	require.Contains(t, html, `role="img"`)
 	require.Contains(t, html, "<caption>Visits per day</caption>")
+	require.Contains(t, html, "No earlier data to compare with yet.")
+	require.NotContains(t, html, `<th scope="col">Change</th>`)
+	require.NotContains(t, html, `class="stat-delta"`)
+	require.Contains(t, html, "19 Dec")
+	require.Contains(t, html, "25 Dec")
+	require.Contains(t, html, "Most: 2 on 25 Dec")
+}
+
+func TestStatsPageChangeColumnWhenEarlierPeriodExists(t *testing.T) {
+	e, art, _, _ := newAdminTestEcho(t)
+	t.Setenv("VV_NOW", "2026-12-25T12:00:00+02:00")
+	art.stats.mu.Lock()
+	art.stats.doc.Since = "2026-10-01"
+	art.stats.doc.Days["2026-11-20"] = &statsDay{Visits: 10, Views: 12, DevicePhone: 10, Pages: map[string]int{"/": 12}, Sources: map[string]int{srcOLX: 10}}
+	art.stats.doc.Days["2026-12-20"] = &statsDay{Visits: 8, Views: 9, DevicePhone: 8, Pages: map[string]int{"/": 9}, Sources: map[string]int{srcOLX: 8}}
+	art.stats.mu.Unlock()
+	cookie := loginAdmin(t, e)
+	html := getAdminHTML(t, e, cookie, "/admin/statistics")
+	require.Contains(t, html, `<th scope="col">Change</th>`)
+	require.Contains(t, html, `class="stat-delta"`)
+	require.NotContains(t, html, "No earlier data to compare with yet.")
+	require.Contains(t, html, "26 Nov")
+	require.Contains(t, html, "Most:")
 }
 
 func TestStatsParallelHitsSafe(t *testing.T) {

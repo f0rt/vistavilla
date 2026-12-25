@@ -34,6 +34,8 @@ var referrerDomainRules = []struct {
 }{
 	{"gemini.google.com", srcAI},
 	{"copilot.microsoft.com", srcAI},
+	{"mail.google.com", srcOtherSites},
+	{"com.google.android.googlequicksearchbox", srcGoogle},
 	{"chat.openai.com", srcAI},
 	{"chatgpt.com", srcAI},
 	{"perplexity.ai", srcAI},
@@ -180,6 +182,13 @@ func classifyUTM(utm string) (source string, present bool) {
 	}
 	if s, ok := utmSourceMap[u]; ok {
 		return s, true
+	}
+	host := referrerHostOnly(u)
+	if host == "" {
+		host = strings.TrimSuffix(u, ".")
+	}
+	if src := classifyReferrerHost(host); src != srcDirect {
+		return src, true
 	}
 	return srcOtherSites, true
 }

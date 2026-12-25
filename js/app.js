@@ -2518,12 +2518,18 @@ function applyNoStatsParam() {
   const lang = pageLangFromPath();
   let msg = '';
   if (v === '1') {
+    let saved = false;
     try {
       localStorage.setItem(NOSTATS_KEY, '1');
+      saved = localStorage.getItem(NOSTATS_KEY) === '1';
     } catch (_) {
-      // storage blocked
+      saved = false;
     }
-    msg = lang === 'bg' ? 'Това устройство няма да се брои.' : "This device won't be counted.";
+    if (saved) {
+      msg = lang === 'bg' ? 'Това устройство няма да се брои.' : "This device won't be counted.";
+    } else {
+      msg = lang === 'bg' ? 'Настройката не можа да се запази в този браузър.' : "The setting couldn't be saved in this browser.";
+    }
   } else if (v === '0') {
     try {
       localStorage.removeItem(NOSTATS_KEY);

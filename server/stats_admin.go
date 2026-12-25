@@ -34,9 +34,14 @@ type statsDayPoint struct {
 type statsView struct {
 	Days                int
 	Empty               bool
+	HasEarlier          bool
 	Since               string
 	SincePretty         string
 	PeriodLabel         string
+	ChartFirst          string
+	ChartLast           string
+	VisitMost           string
+	ViewMost            string
 	Visits              int
 	Views               int
 	Dates               int
@@ -105,6 +110,7 @@ func buildStatsView(doc statsDoc, now time.Time, periodDays int) statsView {
 	v := statsView{
 		Days:           periodDays,
 		Empty:          empty,
+		HasEarlier:     hasEarlier,
 		Since:          doc.Since,
 		PeriodLabel:    fmt.Sprintf("%s – %s", prettyDay(curStart), prettyDay(today)),
 		Visits:         cur.Visits,
@@ -157,6 +163,12 @@ func buildStatsView(doc statsDoc, now time.Time, periodDays int) statsView {
 	})
 	v.VisitChart = barChartSVG(v.VisitBars, "Visits per day")
 	v.ViewChart = barChartSVG(v.ViewBars, "Page views per day")
+	if n := len(v.VisitBars); n > 0 {
+		v.ChartFirst = v.VisitBars[0].Label
+		v.ChartLast = v.VisitBars[n-1].Label
+	}
+	v.VisitMost = seriesMost(v.VisitBars)
+	v.ViewMost = seriesMost(v.ViewBars)
 	return v
 }
 
@@ -187,7 +199,7 @@ func sumStatsRange(doc statsDoc, from, to time.Time) statsDay {
 
 func makeDelta(curr, prev int, hasEarlier bool) statsDelta {
 	if !hasEarlier {
-		return statsDelta{Text: "No earlier data", HasEarlier: false}
+		return statsDelta{HasEarlier: false}
 	}
 	d := curr - prev
 	sign := ""
@@ -314,4 +326,19 @@ func barChartSVG(points []statsDayPoint, title string) template.HTML {
 
 func prettyDay(t time.Time) string {
 	return t.Format("2 Jan 2006")
+}
+
+func seriesMost(points []statsDayPoint) string {
+	max := 0
+	label := ""
+	for _, p := range points {
+		if p.Value > max {
+			max = p.Value
+			label = p.Label
+		}
+	}
+	if max == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Most: %d on %s", max, label)
 }
