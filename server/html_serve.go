@@ -61,10 +61,21 @@ func redirectKeepQuery(c echo.Context, path string) error {
 
 func removeTrailingSlashKeepingEnglish() echo.MiddlewareFunc {
 	return middleware.RemoveTrailingSlashWithConfig(middleware.TrailingSlashConfig{
-		RedirectCode: http.StatusMovedPermanently,
 		Skipper: func(c echo.Context) bool {
 			p := originalURLPath(c.Request())
-			return p == "/en" || p == "/en/"
+			if p == "/en" || p == "/en/" {
+				return true
+			}
+			method := c.Request().Method
+			if method != http.MethodGet && method != http.MethodHead {
+				return false
+			}
+			if !strings.HasSuffix(p, "/") || p == "/" {
+				return false
+			}
+			trimmed := strings.TrimSuffix(p, "/")
+			page, ok := lookupPublicPageByPath(trimmed)
+			return ok && page.Path == trimmed
 		},
 	})
 }

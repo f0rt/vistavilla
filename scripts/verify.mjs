@@ -1083,6 +1083,20 @@ const earlyTapDayIso = (() => {
 const browser = await chromium.launch({
   args: ['--host-resolver-rules=MAP admin.test 127.0.0.1'],
 });
+
+async function assertNoPageErrors(browserInst) {
+  for (const path of ['/', '/en/', EVENT_PATHS.bg, EVENT_PATHS.en]) {
+    const page = await browserInst.newPage();
+    const errors = [];
+    page.on('pageerror', (err) => errors.push(String(err)));
+    await page.goto(`${base}${path}`, { waitUntil: 'networkidle' });
+    if (errors.length) fail(`pageerror on ${path}: ${errors.join(' | ')}`);
+    else pass(`no pageerror on ${path}`);
+    await page.close();
+  }
+}
+
+await assertNoPageErrors(browser);
 await assertTitleDescH1StableAfterJs(browser);
 await assertVisibleHouseRules(browser, false);
 await assertVisibleHouseRules(browser, true);
@@ -1224,6 +1238,64 @@ async function assertEventsCalendarAndLayout(browserInst) {
     fail(`jazz stay button should open August with no dates: ${JSON.stringify(opened)}`);
   } else pass('event stay button opens the booking calendar on openMonth with no dates');
   await stay.close();
+
+  const mod = await browserInst.newPage();
+  await mod.goto(`${base}${EVENT_PATHS.bg}`, { waitUntil: 'networkidle' });
+  const stored = await mod.evaluate(() => {
+    document.addEventListener('click', (e) => e.preventDefault(), true);
+    const a = document.querySelector('#jazz-festival a[data-event-month]');
+    if (!a) throw new Error('missing jazz stay link');
+    const extras = [{ ctrlKey: true }, { metaKey: true }, { shiftKey: true }, { button: 1 }];
+    for (const extra of extras) {
+      a.dispatchEvent(
+        new MouseEvent('click', { bubbles: true, cancelable: true, button: extra.button ?? 0, ...extra })
+      );
+    }
+    return sessionStorage.getItem('vistavilla_cal_month');
+  });
+  if (stored) fail(`modified click stored vistavilla_cal_month: ${stored}`);
+  else pass('Ctrl/Cmd/Shift/middle click does not store vistavilla_cal_month');
+  await mod.close();
+
+  for (const { width, height } of [
+    { width: 1280, height: 800 },
+    { width: 412, height: 795 },
+  ]) {
+    const p = await browserInst.newPage();
+    await p.setViewportSize({ width, height });
+    await p.goto(`${base}/`, { waitUntil: 'networkidle' });
+    await p.evaluate(() => {
+      const header = document.querySelector('.site-header');
+      const trigger = document.querySelector('[data-date-trigger="hero-checkin"]');
+      if (!trigger) return;
+      const hb = header?.getBoundingClientRect().bottom ?? 0;
+      window.scrollTo({ top: window.scrollY + trigger.getBoundingClientRect().top - hb - 8 });
+    });
+    await gotoPickerMonth(p, 2027, 7);
+    await p.waitForFunction(
+      () => document.getElementById('date-range-picker')?.dataset.scrollSettled === '1',
+      null,
+      { timeout: 5000 }
+    );
+    await p.evaluate(() => window.dispatchEvent(new Event('resize')));
+    await p.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const south = await p.evaluate(() => {
+      const el = document.getElementById('date-picker-south');
+      const picker = document.getElementById('date-range-picker');
+      const r = picker?.getBoundingClientRect();
+      return {
+        sh: el?.scrollHeight ?? 0,
+        ch: el?.clientHeight ?? 0,
+        pickerH: picker?.offsetHeight ?? 0,
+        maxH: picker?.style.maxHeight || '',
+        top: r ? Math.round(r.top) : 0,
+        vh: window.innerHeight,
+      };
+    });
+    if (south.sh > south.ch) fail(`August 2027 south scrolls at ${width}x${height}: ${JSON.stringify(south)}`);
+    else pass(`August 2027 south fits at ${width}x${height}`);
+    await p.close();
+  }
 }
 
 await assertEventsCalendarAndLayout(browser);

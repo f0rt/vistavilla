@@ -2540,6 +2540,9 @@ body[data-page='events'] {
     padding: 16px;
     overflow: visible;
   }
+  .events-card:not(:has(.events-card__media)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .events-card__media {
     border-radius: 12px;
     overflow: hidden;

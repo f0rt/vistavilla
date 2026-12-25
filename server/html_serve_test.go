@@ -369,7 +369,25 @@ func TestEventsPageRedirects(t *testing.T) {
 		rec := doReq(e, http.MethodGet, tc.from)
 		require.Equal(t, http.StatusMovedPermanently, rec.Code, tc.from)
 		require.Equal(t, tc.to, rec.Header().Get("Location"), tc.from)
+		head := doReq(e, http.MethodHead, tc.from)
+		require.Equal(t, http.StatusMovedPermanently, head.Code, "HEAD "+tc.from)
+		require.Equal(t, tc.to, head.Header().Get("Location"), "HEAD "+tc.from)
 	}
+}
+
+func TestAPIPostTrailingSlashNotRedirected(t *testing.T) {
+	e := echo.New()
+	e.Pre(removeTrailingSlashKeepingEnglish())
+	e.POST("/api/enquiry", func(c echo.Context) error {
+		return c.NoContent(http.StatusNoContent)
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/enquiry/", strings.NewReader("{}"))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	e.ServeHTTP(rec, req)
+	require.NotEqual(t, http.StatusMovedPermanently, rec.Code)
+	require.NotEqual(t, http.StatusFound, rec.Code)
+	require.Equal(t, http.StatusNoContent, rec.Code)
 }
 
 func TestHeadSitemapRobotsNoBody(t *testing.T) {

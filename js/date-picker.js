@@ -800,8 +800,7 @@ export function createDateRangePicker(hooks) {
       top = Math.max(minTop, rect.top - 4 - pickerH);
     }
     root.style.top = `${top}px`;
-    const maxRootH = window.innerHeight - margin - top;
-    root.style.maxHeight = `${maxRootH}px`;
+    const maxRootH = Math.ceil(window.innerHeight - margin - top);
     const headH = headEl?.offsetHeight ?? 0;
     const loadErrH = loadErrorEl && !loadErrorEl.hidden ? loadErrorEl.offsetHeight + 8 : 0;
     const pad = 16;
@@ -809,10 +808,26 @@ export function createDateRangePicker(hooks) {
       bodyEl.style.maxHeight = '';
       bodyEl.style.overflow = 'visible';
     }
-    const bodyH = bodyEl?.offsetHeight ?? 0;
-    const southBudget = Math.max(0, maxRootH - headH - bodyH - loadErrH - pad);
     if (southEl) {
+      southEl.style.maxHeight = '';
+      southEl.style.minHeight = '';
+      southEl.style.flexShrink = '0';
+      southEl.style.overflowY = 'hidden';
+    }
+    root.style.maxHeight = 'none';
+    const pickerNatural = root.scrollHeight;
+    const bodyH = bodyEl?.offsetHeight ?? 0;
+    const southBudget = Math.max(0, Math.ceil(maxRootH - headH - bodyH - loadErrH - pad));
+    const southNatural = southEl?.scrollHeight ?? 0;
+    const slack = pad;
+    if (southEl && pickerNatural > maxRootH + slack) {
+      root.style.maxHeight = `${maxRootH}px`;
+      southEl.style.flexShrink = '1';
       southEl.style.maxHeight = `${southBudget}px`;
+      southEl.style.overflowY = 'auto';
+    } else {
+      root.style.maxHeight = `${Math.max(maxRootH, pickerNatural)}px`;
+      if (southEl) southEl.style.minHeight = `${southNatural}px`;
     }
   }
 
